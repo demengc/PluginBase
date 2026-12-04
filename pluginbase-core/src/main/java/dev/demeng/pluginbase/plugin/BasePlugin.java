@@ -97,16 +97,54 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
     enable();
   }
 
+  /**
+   * Runs {@link #disable()}, then tears down the framework. Every teardown stage runs even if
+   * {@link #disable()} or an earlier stage throws. The first failure is rethrown once teardown
+   * completes, with any later failures attached as suppressed exceptions.
+   */
   @Override
   public final void onDisable() {
+    Throwable failure = null;
+    try {
+      disable();
+    } catch (final Throwable t) {
+      failure = t;
+      throw t;
+    } finally {
+      shutdownFramework(failure);
+    }
+  }
 
-    disable();
+  private void shutdownFramework(@Nullable final Throwable disableFailure) {
+    Throwable failure = disableFailure;
+    failure = runShutdownStage(failure, () -> this.terminableRegistry.closeAndReportException());
+    failure = runShutdownStage(failure, BaseExecutors::shutdown);
+    failure = runShutdownStage(failure, ServerProperties::clearCache);
+    failure = runShutdownStage(failure, () -> BaseManager.setPlugin(null));
 
-    this.terminableRegistry.closeAndReportException();
-    BaseExecutors.shutdown();
+    if (disableFailure != null) {
+      return;
+    }
+    if (failure instanceof RuntimeException e) {
+      throw e;
+    }
+    if (failure instanceof Error e) {
+      throw e;
+    }
+  }
 
-    ServerProperties.clearCache();
-    BaseManager.setPlugin(null);
+  @Nullable
+  private static Throwable runShutdownStage(
+      @Nullable final Throwable failure, @NotNull final Runnable stage) {
+    try {
+      stage.run();
+    } catch (final RuntimeException | Error e) {
+      if (failure == null) {
+        return e;
+      }
+      failure.addSuppressed(e);
+    }
+    return failure;
   }
 
   /** Executes at early plugin startup. */
