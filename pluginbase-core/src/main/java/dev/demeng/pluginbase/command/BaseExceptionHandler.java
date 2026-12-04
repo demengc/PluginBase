@@ -100,7 +100,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * <p>Locale key: {@code commands.missing-location-parameter}
    */
   @Override
-  public void onInvalidWorld(
+  public void onMissingLocationParameter(
       final MissingLocationParameterException e, final BukkitCommandActor actor) {
     Text.tell(
         actor.sender(),

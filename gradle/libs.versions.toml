@@ -1,35 +1,34 @@
 [versions]
-shadow = "9.4.1"
-spotless = "8.5.1"
-errorprone-plugin = "5.1.0"
-errorprone-core = "2.42.0"
-nmcp = "1.5.0"
+shadow = "9.6.1"
+spotless = "8.12.0"
+errorprone-plugin = "5.2.0"
+errorprone-core = "2.53.0"
 
 spigot-api = "26.3-R0.1-SNAPSHOT"
 annotations = "26.1.0"
 jsr305 = "3.0.2"
-lombok = "1.18.46"
+lombok = "1.18.48"
 
-authlib = "6.0.57"
-lamp = "4.0.0-rc.17"
+authlib = "10.0.77"
+lamp = "4.0.1"
 xseries = "14.0.0"
-adventure-api = "4.26.1"
-adventure-text-minimessage = "4.26.1"
-adventure-text-serializer-legacy = "4.26.1"
+adventure-api = "5.2.0"
+adventure-text-minimessage = "5.2.0"
+adventure-text-serializer-legacy = "5.2.0"
 expiringmap = "0.5.11"
 
-hikaricp = "7.0.2"
+hikaricp = "7.1.0"
 sqlstreams = "1.0.0"
 
-mongodb-driver = "5.7.0"
+mongodb-driver = "5.16.0"
 
-jedis = "7.5.0"
+jedis = "8.1.0"
 commons-pool2 = "2.13.1"
 
-junit-jupiter = "6.0.3"
+junit-jupiter = "6.1.3"
 assertj = "3.27.7"
-mockito = "5.23.0"
-guava = "33.6.0-jre"
+mockito = "5.25.0"
+guava = "33.8.0-jre"
 h2 = "2.5.252"
 slf4j = "2.0.20"
 
@@ -74,4 +73,3 @@ lamp = ["lamp-common", "lamp-bukkit", "lamp-brigadier"]
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 errorprone = { id = "net.ltgt.errorprone", version.ref = "errorprone-plugin" }
-nmcp-settings = { id = "com.gradleup.nmcp.settings", version.ref = "nmcp" }

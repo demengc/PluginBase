@@ -393,9 +393,6 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
     return BukkitLamp.builder(this)
         .exceptionHandler(new BaseExceptionHandler())
         .dispatcherSettings(
-            settings ->
-                settings
-                    .maximumFailedAttempts(10)
-                    .failureHandler(BaseFailureHandler.baseFailureHandler()));
+            settings -> settings.failureHandler(BaseFailureHandler.baseFailureHandler()));
   }
 }
