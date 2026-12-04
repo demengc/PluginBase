@@ -21,14 +21,19 @@ PluginBase integrates [Lamp 4.x](https://github.com/Revxrsal/Lamp), an annotatio
 
 Full Lamp documentation: [https://github.com/Revxrsal/Lamp/wiki](https://github.com/Revxrsal/Lamp/wiki)
 
+> **Imports use the relocated package.** Lamp is shaded into `pluginbase-core` and relocated from
+> `revxrsal.commands` to `dev.demeng.pluginbase.lib.lamp`. Import Lamp classes from the relocated
+> package, for example `dev.demeng.pluginbase.lib.lamp.annotation.Command`. Adjust imports the
+> same way when copying examples from the Lamp wiki.
+
 ## Creating the Command Handler
 
 `createCommandHandler()` returns a `Lamp.Builder<BukkitCommandActor>`. Call `.build()` to produce the `Lamp` instance, then register command classes on it.
 
 ```java
+import dev.demeng.pluginbase.lib.lamp.Lamp;
+import dev.demeng.pluginbase.lib.lamp.bukkit.actor.BukkitCommandActor;
 import dev.demeng.pluginbase.plugin.BasePlugin;
-import revxrsal.commands.Lamp;
-import revxrsal.commands.bukkit.actor.BukkitCommandActor;
 
 public class MyPlugin extends BasePlugin {
 
@@ -45,9 +50,9 @@ You can customize the builder before calling `.build()`, for example to add sugg
 ## Defining a Command
 
 ```java
-import revxrsal.commands.annotation.Command;
-import revxrsal.commands.annotation.Description;
-import revxrsal.commands.bukkit.annotation.CommandPermission;
+import dev.demeng.pluginbase.lib.lamp.annotation.Command;
+import dev.demeng.pluginbase.lib.lamp.annotation.Description;
+import dev.demeng.pluginbase.lib.lamp.bukkit.annotation.CommandPermission;
 import dev.demeng.pluginbase.text.Text;
 import org.bukkit.entity.Player;
 
@@ -94,8 +99,8 @@ Custom parameter types can be registered through the builder. See Lamp's documen
 `@Default` supplies a fallback value when the argument is omitted. `@Optional` makes the parameter nullable instead.
 
 ```java
-import revxrsal.commands.annotation.Default;
-import revxrsal.commands.annotation.Optional;
+import dev.demeng.pluginbase.lib.lamp.annotation.Default;
+import dev.demeng.pluginbase.lib.lamp.annotation.Optional;
 
 @Command("heal")
 public void heal(Player sender, @Default("me") Player target) {
@@ -151,8 +156,8 @@ public void shopSell(Player sender, Material item, @Default("1") int amount) {
 | `@Flag`    | Named parameter that accepts a value      | `--message "Woosh!"`     |
 
 ```java
-import revxrsal.commands.annotation.Flag;
-import revxrsal.commands.annotation.Switch;
+import dev.demeng.pluginbase.lib.lamp.annotation.Flag;
+import dev.demeng.pluginbase.lib.lamp.annotation.Switch;
 
 @Command("teleport")
 @CommandPermission("myplugin.teleport")
@@ -176,7 +181,7 @@ public void teleport(
 ## Cooldowns with @Cooldown
 
 ```java
-import revxrsal.commands.annotation.Cooldown;
+import dev.demeng.pluginbase.lib.lamp.annotation.Cooldown;
 import java.util.concurrent.TimeUnit;
 
 @Command("heal")
@@ -197,7 +202,7 @@ When a player is on cooldown, PluginBase's `BaseExceptionHandler` sends a locali
 `@Suggest` provides a fixed list of tab-completion values.
 
 ```java
-import revxrsal.commands.annotation.Suggest;
+import dev.demeng.pluginbase.lib.lamp.annotation.Suggest;
 
 @Command("difficulty")
 @CommandPermission("myplugin.difficulty")
@@ -211,10 +216,10 @@ public void setDifficulty(Player sender, @Suggest({"easy", "normal", "hard"}) St
 `@SuggestWith` references a class that implements `SuggestionProvider<BukkitCommandActor>`.
 
 ```java
-import revxrsal.commands.annotation.SuggestWith;
-import revxrsal.commands.autocomplete.SuggestionProvider;
-import revxrsal.commands.bukkit.actor.BukkitCommandActor;
-import revxrsal.commands.node.ExecutionContext;
+import dev.demeng.pluginbase.lib.lamp.annotation.SuggestWith;
+import dev.demeng.pluginbase.lib.lamp.autocomplete.SuggestionProvider;
+import dev.demeng.pluginbase.lib.lamp.bukkit.actor.BukkitCommandActor;
+import dev.demeng.pluginbase.lib.lamp.node.ExecutionContext;
 
 public class WarpSuggestionProvider implements SuggestionProvider<BukkitCommandActor> {
 
@@ -255,7 +260,7 @@ protected void enable() {
 ## Parameter Validation with @Range
 
 ```java
-import revxrsal.commands.annotation.Range;
+import dev.demeng.pluginbase.lib.lamp.annotation.Range;
 
 @Command("setlevel")
 @CommandPermission("myplugin.setlevel")
@@ -274,15 +279,15 @@ For localization configuration, see [Text and Localization](text-and-localizatio
 ## Complete Example
 
 ```java
+import dev.demeng.pluginbase.lib.lamp.Lamp;
+import dev.demeng.pluginbase.lib.lamp.annotation.*;
+import dev.demeng.pluginbase.lib.lamp.bukkit.actor.BukkitCommandActor;
+import dev.demeng.pluginbase.lib.lamp.bukkit.annotation.CommandPermission;
 import dev.demeng.pluginbase.plugin.BasePlugin;
 import dev.demeng.pluginbase.text.Text;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import revxrsal.commands.Lamp;
-import revxrsal.commands.annotation.*;
-import revxrsal.commands.bukkit.actor.BukkitCommandActor;
-import revxrsal.commands.bukkit.annotation.CommandPermission;
 
 import java.util.concurrent.TimeUnit;
 
