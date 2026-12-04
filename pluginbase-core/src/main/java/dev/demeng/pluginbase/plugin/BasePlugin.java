@@ -35,6 +35,7 @@ import dev.demeng.pluginbase.di.DependencyInjection;
 import dev.demeng.pluginbase.di.container.DependencyContainer;
 import dev.demeng.pluginbase.locale.Translator;
 import dev.demeng.pluginbase.menu.MenuManager;
+import dev.demeng.pluginbase.promise.PendingPromises;
 import dev.demeng.pluginbase.scheduler.BaseExecutors;
 import dev.demeng.pluginbase.terminable.TerminableConsumer;
 import dev.demeng.pluginbase.terminable.composite.CompositeTerminable;
@@ -119,6 +120,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
     Throwable failure = disableFailure;
     failure = runShutdownStage(failure, () -> this.terminableRegistry.closeAndReportException());
     failure = runShutdownStage(failure, BaseExecutors::shutdown);
+    failure = runShutdownStage(failure, PendingPromises::cancelAll);
     failure = runShutdownStage(failure, ServerProperties::clearCache);
     failure = runShutdownStage(failure, () -> BaseManager.setPlugin(null));
 

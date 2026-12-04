@@ -47,8 +47,9 @@ import org.jetbrains.annotations.Nullable;
  * Implementation of {@link Promise} using the server scheduler.
  *
  * <p>A callback that throws, a task the runtime refuses to schedule, and a composed promise that
- * fails or is cancelled all complete the returned promise exceptionally. Cancelling a promise
- * before its callback starts prevents the callback from running.
+ * fails or is cancelled all complete the returned promise exceptionally. A promise whose task has
+ * not started when the plugin is disabled is cancelled (see {@link PendingPromises}). Cancelling a
+ * promise before its callback starts prevents the callback from running.
  *
  * @param <V> the result type
  */
@@ -148,7 +149,7 @@ final class BasePromise<V> implements Promise<V> {
     return this.fut.complete(value);
   }
 
-  private boolean completeExceptionally(@NotNull final Throwable t) {
+  boolean completeExceptionally(@NotNull final Throwable t) {
     return this.fut.completeExceptionally(t);
   }
 
@@ -181,12 +182,15 @@ final class BasePromise<V> implements Promise<V> {
 
   /**
    * Hands a task that completes this promise to the executor, completing this promise exceptionally
-   * if the executor rejects it.
+   * if the executor rejects it. Until the task starts, this promise is tracked by {@link
+   * PendingPromises} so that it can be cancelled if the task is dropped on shutdown.
    */
   private void dispatch(@NotNull final Consumer<Runnable> executor, @NotNull final Runnable task) {
+    PendingPromises.add(this);
     try {
-      executor.accept(task);
+      executor.accept(new TrackedTask(task));
     } catch (final Throwable t) {
+      PendingPromises.remove(this);
       completeExceptionally(t);
     }
   }
@@ -561,6 +565,26 @@ final class BasePromise<V> implements Promise<V> {
   }
 
   /* delegating behaviour runnables */
+
+  private final class TrackedTask implements Runnable, Delegate<Runnable> {
+
+    private final Runnable task;
+
+    private TrackedTask(final Runnable task) {
+      this.task = task;
+    }
+
+    @Override
+    public Runnable getDelegate() {
+      return this.task;
+    }
+
+    @Override
+    public void run() {
+      PendingPromises.remove(BasePromise.this);
+      this.task.run();
+    }
+  }
 
   private final class ThrowingSupplyRunnable implements Runnable, Delegate<Callable<V>> {
 
