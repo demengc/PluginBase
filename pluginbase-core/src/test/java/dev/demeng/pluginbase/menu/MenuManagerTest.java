@@ -6,8 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import dev.demeng.pluginbase.TestServer;
@@ -241,6 +243,26 @@ class MenuManagerTest {
     assertThat(player.view.getTopInventory()).isSameAs(page.getInventory());
   }
 
+  @Test
+  void closeAll_closesOpenMenusAndClearsSessionsWithoutOnClose() {
+    final FakePlayer viewer = new FakePlayer();
+    final FakePlayer pagedViewer = new FakePlayer();
+    final TestMenu menu = new TestMenu();
+    final PagedMenu pagedMenu = pagedMenu(10);
+    menu.open(viewer.player);
+    pagedMenu.open(pagedViewer.player);
+
+    MenuManager.closeAll();
+
+    verify(viewer.player).closeInventory();
+    verify(pagedViewer.player).closeInventory();
+    assertThat(viewer.view).isSameAs(viewer.craftingView);
+    assertThat(menu.closes).hasValue(0);
+    assertThat(MenuManager.getMenus()).isEmpty();
+    assertThat(MenuManager.getOpenedMenus()).isEmpty();
+    assertThat(MenuManager.getOpenedPages()).isEmpty();
+  }
+
   private void tick() {
     final List<Runnable> tasks = new ArrayList<>(nextTick);
     nextTick.clear();
@@ -329,6 +351,14 @@ class MenuManagerTest {
     private FakePlayer() {
       when(player.getUniqueId()).thenReturn(uuid);
       when(player.isOnline()).thenReturn(true);
+      bukkit.when(() -> Bukkit.getPlayer(uuid)).thenReturn(player);
+      doAnswer(
+              invocation -> {
+                close();
+                return null;
+              })
+          .when(player)
+          .closeInventory();
       when(player.getOpenInventory()).thenAnswer(invocation -> view);
       when(player.openInventory(any(Inventory.class)))
           .thenAnswer(invocation -> {

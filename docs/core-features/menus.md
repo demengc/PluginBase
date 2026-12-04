@@ -4,7 +4,7 @@ description: Interactive inventory GUIs with clickable items.
 
 # Menus
 
-PluginBase provides `Menu` for single-page inventories and `PagedMenu` for paginated inventories. Both extend `IMenu`, which handles opening and close callbacks. `MenuManager` is registered automatically by `BasePlugin`.
+PluginBase provides `Menu` for single-page inventories and `PagedMenu` for paginated inventories. Both extend `IMenu`, which handles opening and close callbacks. `MenuManager` is registered automatically by `BasePlugin`. When the plugin disables, it closes any menus players still have open, without calling `onClose`.
 
 ## Single-page menu
 
