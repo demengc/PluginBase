@@ -54,12 +54,12 @@ The `ConfigurationSection` overload reads `uri` (default `mongodb://localhost:27
 
 ## Creating a Connection
 
-Pass credentials to the `Mongo` constructor. This immediately opens a connection and selects the default database.
+Pass credentials to the `Mongo` constructor. This immediately opens a connection and selects the default database. Bind it to your plugin so it closes when the plugin disables (see [Cleanup](#cleanup)).
 
 ```java
 import dev.demeng.pluginbase.mongo.Mongo;
 
-Mongo mongo = new Mongo(credentials);
+Mongo mongo = bind(new Mongo(credentials));
 ```
 
 ## API Reference
@@ -275,4 +275,4 @@ public class MyPlugin extends BasePlugin {
 
 ## Cleanup
 
-`Mongo` implements `Terminable`. The connection is closed automatically when the plugin disables or when `close()` is called manually.
+`Mongo` implements `Terminable`. Calling `close()` closes the client connection. This happens automatically on plugin disable only if the instance is bound to the plugin with `bind(...)` or registered in its `DependencyContainer`, as in the complete example above. An unbound instance stays open until you call `close()` yourself.

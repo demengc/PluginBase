@@ -56,16 +56,16 @@ The `ConfigurationSection` overload defaults to `localhost:6379`, no auth, SSL o
 
 ## Creating a Connection
 
-The `Redis` constructor takes a server ID (used as the sender ID in messages), credentials, and an optional varargs list of channels to subscribe to immediately.
+The `Redis` constructor takes a server ID (used as the sender ID in messages), credentials, and an optional varargs list of channels to subscribe to immediately. Bind it to your plugin so it closes when the plugin disables (see [Cleanup](#cleanup)).
 
 ```java
 import dev.demeng.pluginbase.redis.Redis;
 
 // Subscribe to channels at construction time
-Redis redis = new Redis("server-1", credentials, "chat", "alerts");
+Redis redis = bind(new Redis("server-1", credentials, "chat", "alerts"));
 
 // Or create without initial subscriptions, then subscribe later
-Redis redis = new Redis("server-1", credentials);
+Redis redis = bind(new Redis("server-1", credentials));
 redis.subscribe("chat", "alerts");
 ```
 
@@ -213,4 +213,4 @@ public class CrossServerPlugin extends BasePlugin {
 
 ## Cleanup
 
-`Redis` implements `Terminable`. All subscriptions are cancelled and the Jedis pool is destroyed automatically when the plugin disables or when `close()` is called manually.
+`Redis` implements `Terminable`. Calling `close()` cancels all subscriptions and destroys the Jedis pool. This happens automatically on plugin disable only if the instance is bound to the plugin with `bind(...)` or registered in its `DependencyContainer`, as in the complete example above. An unbound instance stays open until you call `close()` yourself.
