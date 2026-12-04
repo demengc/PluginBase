@@ -27,6 +27,7 @@
 package dev.demeng.pluginbase.redis;
 
 import lombok.Data;
+import lombok.ToString;
 import org.bukkit.configuration.ConfigurationSection;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -45,7 +46,7 @@ public final class RedisCredentials {
   @Nullable private final String user;
 
   /** The password to the instance. Null if empty. */
-  @Nullable private final String password;
+  @ToString.Exclude @Nullable private final String password;
 
   /** If SSL should be enabled. */
   private final boolean ssl;

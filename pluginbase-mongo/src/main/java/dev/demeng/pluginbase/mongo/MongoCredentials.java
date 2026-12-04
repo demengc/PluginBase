@@ -25,6 +25,7 @@
 package dev.demeng.pluginbase.mongo;
 
 import lombok.Data;
+import lombok.ToString;
 import org.bukkit.configuration.ConfigurationSection;
 import org.jetbrains.annotations.NotNull;
 
@@ -33,7 +34,7 @@ import org.jetbrains.annotations.NotNull;
 public final class MongoCredentials {
 
   /** The connection URI for the database. */
-  @NotNull private final String uri;
+  @ToString.Exclude @NotNull private final String uri;
 
   /** The name of the database. */
   @NotNull private final String database;
