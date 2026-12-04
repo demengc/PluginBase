@@ -32,7 +32,6 @@ import be.bendem.sqlstreams.util.SqlFunction;
 import com.zaxxer.hikari.HikariDataSource;
 import dev.demeng.pluginbase.delegate.Delegates;
 import dev.demeng.pluginbase.promise.Promise;
-import dev.demeng.pluginbase.scheduler.BaseExecutors;
 import dev.demeng.pluginbase.terminable.Terminable;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -528,28 +527,10 @@ public interface ISql extends Terminable {
   /**
    * Runs the task on the async executor and completes the returned promise with its result or
    * exception. Unlike {@link Promise#supplyingExceptionallyAsync(Callable)}, failures are not
-   * logged, because strict callers handle them, and completion does not depend on the plugin being
-   * available for logging. If the executor rejects the task, the promise completes exceptionally
-   * with the rejection.
+   * logged, because strict callers handle them. If the executor rejects the task, the promise
+   * completes exceptionally with the rejection.
    */
-  @SuppressWarnings("FutureReturnValueIgnored")
   private static <T> Promise<T> supplyStrictAsync(final Callable<T> task) {
-    final Promise<T> promise = Promise.empty();
-    try {
-      BaseExecutors.asyncBase()
-          .execute(() -> {
-            final T result;
-            try {
-              result = task.call();
-            } catch (final Throwable ex) {
-              promise.supplyException(ex);
-              return;
-            }
-            promise.supply(result);
-          });
-    } catch (final RuntimeException rejected) {
-      promise.supplyException(rejected);
-    }
-    return promise;
+    return Promise.supplyingExceptionallyAsyncUnreported(task);
   }
 }

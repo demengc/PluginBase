@@ -342,14 +342,24 @@ final class BasePromise<V> implements Promise<V> {
   @Override
   public Promise<V> supplyExceptionallySync(final Callable<V> callable) {
     markAsSupplied();
-    dispatch(this::executeSync, new ThrowingSupplyRunnable(callable));
+    dispatch(this::executeSync, new ThrowingSupplyRunnable(callable, true));
     return this;
   }
 
   @Override
   public Promise<V> supplyExceptionallyAsync(final Callable<V> callable) {
     markAsSupplied();
-    dispatch(this::executeAsync, new ThrowingSupplyRunnable(callable));
+    dispatch(this::executeAsync, new ThrowingSupplyRunnable(callable, true));
+    return this;
+  }
+
+  /**
+   * Same as {@link #supplyExceptionallyAsync(Callable)}, but a failure only completes this promise
+   * and is not reported.
+   */
+  Promise<V> supplyExceptionallyAsyncUnreported(final Callable<V> callable) {
+    markAsSupplied();
+    dispatch(this::executeAsync, new ThrowingSupplyRunnable(callable, false));
     return this;
   }
 
@@ -357,7 +367,7 @@ final class BasePromise<V> implements Promise<V> {
   public Promise<V> supplyExceptionallyDelayedSync(
       final Callable<V> callable, final long delayTicks) {
     markAsSupplied();
-    dispatch(r -> executeDelayedSync(r, delayTicks), new ThrowingSupplyRunnable(callable));
+    dispatch(r -> executeDelayedSync(r, delayTicks), new ThrowingSupplyRunnable(callable, true));
     return this;
   }
 
@@ -365,7 +375,7 @@ final class BasePromise<V> implements Promise<V> {
   public Promise<V> supplyExceptionallyDelayedSync(
       final Callable<V> callable, final long delay, final TimeUnit unit) {
     markAsSupplied();
-    dispatch(r -> executeDelayedSync(r, delay, unit), new ThrowingSupplyRunnable(callable));
+    dispatch(r -> executeDelayedSync(r, delay, unit), new ThrowingSupplyRunnable(callable, true));
     return this;
   }
 
@@ -373,7 +383,7 @@ final class BasePromise<V> implements Promise<V> {
   public Promise<V> supplyExceptionallyDelayedAsync(
       final Callable<V> callable, final long delayTicks) {
     markAsSupplied();
-    dispatch(r -> executeDelayedAsync(r, delayTicks), new ThrowingSupplyRunnable(callable));
+    dispatch(r -> executeDelayedAsync(r, delayTicks), new ThrowingSupplyRunnable(callable, true));
     return this;
   }
 
@@ -381,7 +391,7 @@ final class BasePromise<V> implements Promise<V> {
   public Promise<V> supplyExceptionallyDelayedAsync(
       final Callable<V> callable, final long delay, final TimeUnit unit) {
     markAsSupplied();
-    dispatch(r -> executeDelayedAsync(r, delay, unit), new ThrowingSupplyRunnable(callable));
+    dispatch(r -> executeDelayedAsync(r, delay, unit), new ThrowingSupplyRunnable(callable, true));
     return this;
   }
 
@@ -528,9 +538,11 @@ final class BasePromise<V> implements Promise<V> {
   private final class ThrowingSupplyRunnable implements Runnable, Delegate<Callable<V>> {
 
     private final Callable<V> supplier;
+    private final boolean report;
 
-    private ThrowingSupplyRunnable(final Callable<V> supplier) {
+    private ThrowingSupplyRunnable(final Callable<V> supplier, final boolean report) {
       this.supplier = supplier;
+      this.report = report;
     }
 
     @Override
@@ -546,7 +558,11 @@ final class BasePromise<V> implements Promise<V> {
       try {
         BasePromise.this.complete(this.supplier.call());
       } catch (final Throwable t) {
-        BasePromise.this.fail(t);
+        if (this.report) {
+          BasePromise.this.fail(t);
+        } else {
+          BasePromise.this.completeExceptionally(t);
+        }
       }
     }
   }
