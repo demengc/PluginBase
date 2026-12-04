@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -132,6 +133,40 @@ class RedisSubscriptionTest {
     assertThat(this.redis.isSubscribed("c")).isTrue();
   }
 
+  @Test
+  void subscribeError_otherThanDrop_discardsConnectionAndResubscribes() {
+    final FakeServerConnection first = new FakeServerConnection();
+    final FakeServerConnection second = new FakeServerConnection();
+    when(this.pool.getResource()).thenReturn(new Jedis(first.mock), new Jedis(second.mock));
+
+    this.redis = new Redis("server", this.pool, this.executor, "a");
+    awaitUntil(() -> first.subscribed().equals(Set.of("a")));
+
+    first.sendUnknownReply();
+
+    awaitUntil(() -> second.subscribed().equals(Set.of("a")));
+    verify(first.mock).setBroken();
+    verify(second.mock, never()).setBroken();
+  }
+
+  @Test
+  void close_beforeSubscriptionConfirmed_unsubscribesOnConfirmation() throws InterruptedException {
+    final FakeServerConnection connection = new FakeServerConnection();
+    connection.holdReplies();
+    when(this.pool.getResource()).thenReturn(new Jedis(connection.mock));
+
+    this.redis = new Redis("server", this.pool, this.executor, "a");
+    awaitUntil(() -> connection.commands().equals(List.of("SUBSCRIBE [a]")));
+
+    this.redis.close();
+    connection.releaseReplies();
+
+    this.workers.get(0).join(TIMEOUT_MILLIS);
+    assertThat(this.workers.get(0).isAlive()).isFalse();
+    assertThat(connection.subscribed()).isEmpty();
+    assertThat(connection.commands()).containsExactly("SUBSCRIBE [a]", "UNSUBSCRIBE []");
+  }
+
   private static void awaitUntil(final BooleanSupplier condition) {
     final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TIMEOUT_MILLIS);
 
@@ -161,6 +196,7 @@ class RedisSubscriptionTest {
     private final BlockingQueue<Object> replies = new LinkedBlockingQueue<>();
     private final Set<String> subscribed = new LinkedHashSet<>();
     private final List<String> commands = new ArrayList<>();
+    private List<Object> held;
 
     private FakeServerConnection() {
       doAnswer(
@@ -213,15 +249,36 @@ class RedisSubscriptionTest {
     }
 
     private void reply(final String kind, final String channel) {
-      this.replies.add(
+      final Object reply =
           Arrays.asList(
               encode(kind),
               channel == null ? null : encode(channel),
-              (long) this.subscribed.size()));
+              (long) this.subscribed.size());
+
+      if (this.held == null) {
+        this.replies.add(reply);
+      } else {
+        this.held.add(reply);
+      }
     }
 
     private void drop() {
       this.replies.add(DROP);
+    }
+
+    /** Sends a reply that Jedis rejects without treating the connection as dropped. */
+    private void sendUnknownReply() {
+      this.replies.add(Arrays.asList(encode("bogus"), null, 0L));
+    }
+
+    /** Queues replies instead of delivering them, until {@link #releaseReplies()}. */
+    private synchronized void holdReplies() {
+      this.held = new ArrayList<>();
+    }
+
+    private synchronized void releaseReplies() {
+      this.replies.addAll(this.held);
+      this.held = null;
     }
 
     private synchronized Set<String> subscribed() {
