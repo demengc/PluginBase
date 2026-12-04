@@ -51,8 +51,9 @@ import org.jetbrains.annotations.NotNull;
  * <ul>
  *   <li><b>Best-effort</b> ({@code execute}, {@code query}, {@code executeBatch} and their {@code
  *       Async} variants): an {@link SQLException} is logged and swallowed. A failed execution looks
- *       the same as a successful one, a failed query looks the same as one that found nothing, and
- *       the returned promises always complete normally.
+ *       the same as a successful one, and a failed query looks the same as one that found nothing.
+ *       An {@link SQLException} never fails the returned promises, but an unchecked exception
+ *       thrown by a preparer or handler still does.
  *   <li><b>Strict</b> ({@code executeStrict}, {@code queryStrict}, {@code executeBatchStrict},
  *       {@link #transaction(SqlFunction)} and their {@code Async} variants): every failure is
  *       propagated to the caller, either thrown or as an exceptionally completed promise, and is
@@ -91,7 +92,7 @@ public interface ISql extends Terminable {
   /**
    * Executes a database statement with no preparation, on an asynchronous thread.
    *
-   * <p>Best-effort: failures are logged and the promise still completes normally. Use {@link
+   * <p>Best-effort: an {@link SQLException} is logged and does not fail the promise. Use {@link
    * #executeStrictAsync(String)} to observe failures.
    *
    * @param statement The statement to be executed
@@ -119,7 +120,7 @@ public interface ISql extends Terminable {
   /**
    * Executes a database statement with preparation, on an asynchronous thread.
    *
-   * <p>Best-effort: failures are logged and the promise still completes normally. Use {@link
+   * <p>Best-effort: an {@link SQLException} is logged and does not fail the promise. Use {@link
    * #executeStrictAsync(String, SqlConsumer)} to observe failures.
    *
    * @param statement The statement to be executed
@@ -236,8 +237,12 @@ public interface ISql extends Terminable {
   /**
    * Executes a batched database execution, on an asynchronous thread.
    *
-   * <p>Best-effort: see {@link #executeBatch(BatchBuilder)}. The promise always completes normally.
-   * Use {@link #executeBatchStrictAsync(BatchBuilder)} for an atomic batch that reports failures.
+   * <p>Best-effort: see {@link #executeBatch(BatchBuilder)}. An {@link SQLException} does not fail
+   * the promise. Use {@link #executeBatchStrictAsync(BatchBuilder)} for an atomic batch that
+   * reports failures.
+   *
+   * <p>The batch is copied when this method is called, so changing or resetting the builder
+   * afterward does not affect this execution.
    *
    * @param builder The builder to be used.
    * @return A Promise of an asynchronous batched database execution
@@ -245,7 +250,8 @@ public interface ISql extends Terminable {
    */
   @NotNull
   default Promise<Void> executeBatchAsync(@NotNull final BatchBuilder builder) {
-    return Promise.supplyingAsync(Delegates.runnableToSupplier(() -> this.executeBatch(builder)));
+    final BatchBuilder snapshot = builder.snapshot();
+    return Promise.supplyingAsync(Delegates.runnableToSupplier(() -> this.executeBatch(snapshot)));
   }
 
   /**
@@ -464,13 +470,17 @@ public interface ISql extends Terminable {
    * promise completes exceptionally with the cause. Failures are not logged, so attach a handler
    * (for example {@link Promise#exceptionallySync}).
    *
+   * <p>The batch is copied when this method is called, so changing or resetting the builder
+   * afterward does not affect this execution.
+   *
    * @param builder The builder to be used
    * @return A Promise of the update counts, one per entry in order
    * @see #executeBatchStrict(BatchBuilder) to perform this action synchronously
    */
   @NotNull
   default Promise<int[]> executeBatchStrictAsync(@NotNull final BatchBuilder builder) {
-    return supplyStrictAsync(() -> this.executeBatchStrict(builder));
+    final BatchBuilder snapshot = builder.snapshot();
+    return supplyStrictAsync(() -> this.executeBatchStrict(snapshot));
   }
 
   /**
@@ -548,24 +558,29 @@ public interface ISql extends Terminable {
    * Runs the task on the async executor and completes the returned promise with its result or
    * exception. Unlike {@link Promise#supplyingExceptionallyAsync(Callable)}, failures are not
    * logged, because strict callers handle them, and completion does not depend on the plugin being
-   * available for logging.
+   * available for logging. If the executor rejects the task, the promise completes exceptionally
+   * with the rejection.
    */
   @NotNull
   @SuppressWarnings("FutureReturnValueIgnored")
   private static <T> Promise<T> supplyStrictAsync(@NotNull final Callable<T> task) {
     final Promise<T> promise = Promise.empty();
-    BaseExecutors.asyncBase()
-        .execute(
-            () -> {
-              final T result;
-              try {
-                result = task.call();
-              } catch (final Throwable ex) {
-                promise.supplyException(ex);
-                return;
-              }
-              promise.supply(result);
-            });
+    try {
+      BaseExecutors.asyncBase()
+          .execute(
+              () -> {
+                final T result;
+                try {
+                  result = task.call();
+                } catch (final Throwable ex) {
+                  promise.supplyException(ex);
+                  return;
+                }
+                promise.supply(result);
+              });
+    } catch (final RuntimeException rejected) {
+      promise.supplyException(rejected);
+    }
     return promise;
   }
 }

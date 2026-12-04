@@ -192,7 +192,7 @@ Every synchronous method has an async counterpart that returns a `Promise`:
 | `executeBatchStrict(BatchBuilder)` | `executeBatchStrictAsync(BatchBuilder)` | `Promise<int[]>` |
 | `transaction(SqlFunction)` | `transactionAsync(SqlFunction)` | `Promise<R>` |
 
-Best-effort promises always complete normally. Strict promises complete exceptionally with the underlying exception when anything fails.
+Best-effort promises never fail because of an `SQLException`, though an unchecked exception from your preparer or handler still fails them. Strict promises complete exceptionally with the underlying exception when anything fails.
 
 Loading player data is a typical case for strict mode, since a failed load must not be mistaken for a new player:
 
