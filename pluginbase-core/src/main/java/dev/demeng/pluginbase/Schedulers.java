@@ -63,14 +63,10 @@ public final class Schedulers {
    */
   @NotNull
   public static Scheduler get(final ThreadContext context) {
-    switch (context) {
-      case SYNC:
-        return sync();
-      case ASYNC:
-        return async();
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> sync();
+      case ASYNC -> async();
+    };
   }
 
   /**

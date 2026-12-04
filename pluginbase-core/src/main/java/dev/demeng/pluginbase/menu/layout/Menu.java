@@ -244,28 +244,14 @@ public abstract class Menu implements IMenu {
     for (final String fillerType : section.getKeys(false)) {
 
       switch (fillerType) {
-        case "background":
-          setBackground(ItemBuilder.getMaterial(section.getString("background")));
-          break;
-
-        case "row":
-          applyRowFillerFromConfig(section.getConfigurationSection("row"));
-          break;
-
-        case "column":
-          applyColumnFillerFromConfig(section.getConfigurationSection("column"));
-          break;
-
-        case "border":
-          setBorder(ItemBuilder.getMaterial(section.getString("border")));
-          break;
-
-        case "custom":
-          applyCustomFillerFromConfig(section.getConfigurationSection("custom"), translator);
-          break;
-
-        default:
-          break;
+        case "background" ->
+            setBackground(ItemBuilder.getMaterial(section.getString("background")));
+        case "row" -> applyRowFillerFromConfig(section.getConfigurationSection("row"));
+        case "column" -> applyColumnFillerFromConfig(section.getConfigurationSection("column"));
+        case "border" -> setBorder(ItemBuilder.getMaterial(section.getString("border")));
+        case "custom" ->
+            applyCustomFillerFromConfig(section.getConfigurationSection("custom"), translator);
+        default -> {}
       }
     }
   }

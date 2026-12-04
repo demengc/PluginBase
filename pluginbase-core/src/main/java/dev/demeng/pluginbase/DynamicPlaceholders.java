@@ -26,7 +26,6 @@ package dev.demeng.pluginbase;
 
 import dev.demeng.pluginbase.text.Text;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -78,7 +77,7 @@ public interface DynamicPlaceholders {
   default List<String> replace(@Nullable final List<String> list) {
 
     if (list == null) {
-      return Collections.emptyList();
+      return new ArrayList<>();
     }
 
     final List<String> replaced = new ArrayList<>();

@@ -465,14 +465,10 @@ public interface Promise<V> extends Future<V>, Terminable {
   @NotNull
   default Promise<V> supply(
       @NotNull final ThreadContext context, @NotNull final Supplier<V> supplier) {
-    switch (context) {
-      case SYNC:
-        return supplySync(supplier);
-      case ASYNC:
-        return supplyAsync(supplier);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> supplySync(supplier);
+      case ASYNC -> supplyAsync(supplier);
+    };
   }
 
   /**
@@ -513,14 +509,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final ThreadContext context,
       @NotNull final Supplier<V> supplier,
       final long delayTicks) {
-    switch (context) {
-      case SYNC:
-        return supplyDelayedSync(supplier, delayTicks);
-      case ASYNC:
-        return supplyDelayedAsync(supplier, delayTicks);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> supplyDelayedSync(supplier, delayTicks);
+      case ASYNC -> supplyDelayedAsync(supplier, delayTicks);
+    };
   }
 
   /**
@@ -541,14 +533,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final Supplier<V> supplier,
       final long delay,
       @NotNull final TimeUnit unit) {
-    switch (context) {
-      case SYNC:
-        return supplyDelayedSync(supplier, delay, unit);
-      case ASYNC:
-        return supplyDelayedAsync(supplier, delay, unit);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> supplyDelayedSync(supplier, delay, unit);
+      case ASYNC -> supplyDelayedAsync(supplier, delay, unit);
+    };
   }
 
   /**
@@ -617,14 +605,10 @@ public interface Promise<V> extends Future<V>, Terminable {
   @NotNull
   default Promise<V> supplyExceptionally(
       @NotNull final ThreadContext context, @NotNull final Callable<V> callable) {
-    switch (context) {
-      case SYNC:
-        return supplyExceptionallySync(callable);
-      case ASYNC:
-        return supplyExceptionallyAsync(callable);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> supplyExceptionallySync(callable);
+      case ASYNC -> supplyExceptionallyAsync(callable);
+    };
   }
 
   /**
@@ -665,14 +649,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final ThreadContext context,
       @NotNull final Callable<V> callable,
       final long delayTicks) {
-    switch (context) {
-      case SYNC:
-        return supplyExceptionallyDelayedSync(callable, delayTicks);
-      case ASYNC:
-        return supplyExceptionallyDelayedAsync(callable, delayTicks);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> supplyExceptionallyDelayedSync(callable, delayTicks);
+      case ASYNC -> supplyExceptionallyDelayedAsync(callable, delayTicks);
+    };
   }
 
   /**
@@ -693,14 +673,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final Callable<V> callable,
       final long delay,
       @NotNull final TimeUnit unit) {
-    switch (context) {
-      case SYNC:
-        return supplyExceptionallyDelayedSync(callable, delay, unit);
-      case ASYNC:
-        return supplyExceptionallyDelayedAsync(callable, delay, unit);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> supplyExceptionallyDelayedSync(callable, delay, unit);
+      case ASYNC -> supplyExceptionallyDelayedAsync(callable, delay, unit);
+    };
   }
 
   /**
@@ -771,14 +747,10 @@ public interface Promise<V> extends Future<V>, Terminable {
   @NotNull
   default <U> Promise<U> thenApply(
       @NotNull final ThreadContext context, @NotNull final Function<? super V, ? extends U> fn) {
-    switch (context) {
-      case SYNC:
-        return thenApplySync(fn);
-      case ASYNC:
-        return thenApplyAsync(fn);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> thenApplySync(fn);
+      case ASYNC -> thenApplyAsync(fn);
+    };
   }
 
   /**
@@ -818,14 +790,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final ThreadContext context,
       @NotNull final Function<? super V, ? extends U> fn,
       final long delayTicks) {
-    switch (context) {
-      case SYNC:
-        return thenApplyDelayedSync(fn, delayTicks);
-      case ASYNC:
-        return thenApplyDelayedAsync(fn, delayTicks);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> thenApplyDelayedSync(fn, delayTicks);
+      case ASYNC -> thenApplyDelayedAsync(fn, delayTicks);
+    };
   }
 
   /**
@@ -845,14 +813,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final Function<? super V, ? extends U> fn,
       final long delay,
       @NotNull final TimeUnit unit) {
-    switch (context) {
-      case SYNC:
-        return thenApplyDelayedSync(fn, delay, unit);
-      case ASYNC:
-        return thenApplyDelayedAsync(fn, delay, unit);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> thenApplyDelayedSync(fn, delay, unit);
+      case ASYNC -> thenApplyDelayedAsync(fn, delay, unit);
+    };
   }
 
   /**
@@ -920,14 +884,10 @@ public interface Promise<V> extends Future<V>, Terminable {
   @NotNull
   default Promise<Void> thenAccept(
       @NotNull final ThreadContext context, @NotNull final Consumer<? super V> action) {
-    switch (context) {
-      case SYNC:
-        return thenAcceptSync(action);
-      case ASYNC:
-        return thenAcceptAsync(action);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> thenAcceptSync(action);
+      case ASYNC -> thenAcceptAsync(action);
+    };
   }
 
   /**
@@ -968,14 +928,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final ThreadContext context,
       @NotNull final Consumer<? super V> action,
       final long delayTicks) {
-    switch (context) {
-      case SYNC:
-        return thenAcceptDelayedSync(action, delayTicks);
-      case ASYNC:
-        return thenAcceptDelayedAsync(action, delayTicks);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> thenAcceptDelayedSync(action, delayTicks);
+      case ASYNC -> thenAcceptDelayedAsync(action, delayTicks);
+    };
   }
 
   /**
@@ -994,14 +950,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final Consumer<? super V> action,
       final long delay,
       @NotNull final TimeUnit unit) {
-    switch (context) {
-      case SYNC:
-        return thenAcceptDelayedSync(action, delay, unit);
-      case ASYNC:
-        return thenAcceptDelayedAsync(action, delay, unit);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> thenAcceptDelayedSync(action, delay, unit);
+      case ASYNC -> thenAcceptDelayedAsync(action, delay, unit);
+    };
   }
 
   /**
@@ -1072,14 +1024,10 @@ public interface Promise<V> extends Future<V>, Terminable {
   @NotNull
   default Promise<Void> thenRun(
       @NotNull final ThreadContext context, @NotNull final Runnable action) {
-    switch (context) {
-      case SYNC:
-        return thenRunSync(action);
-      case ASYNC:
-        return thenRunAsync(action);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> thenRunSync(action);
+      case ASYNC -> thenRunAsync(action);
+    };
   }
 
   /**
@@ -1116,14 +1064,10 @@ public interface Promise<V> extends Future<V>, Terminable {
   @NotNull
   default Promise<Void> thenRunDelayed(
       @NotNull final ThreadContext context, @NotNull final Runnable action, final long delayTicks) {
-    switch (context) {
-      case SYNC:
-        return thenRunDelayedSync(action, delayTicks);
-      case ASYNC:
-        return thenRunDelayedAsync(action, delayTicks);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> thenRunDelayedSync(action, delayTicks);
+      case ASYNC -> thenRunDelayedAsync(action, delayTicks);
+    };
   }
 
   /**
@@ -1142,14 +1086,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final Runnable action,
       final long delay,
       @NotNull final TimeUnit unit) {
-    switch (context) {
-      case SYNC:
-        return thenRunDelayedSync(action, delay, unit);
-      case ASYNC:
-        return thenRunDelayedAsync(action, delay, unit);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> thenRunDelayedSync(action, delay, unit);
+      case ASYNC -> thenRunDelayedAsync(action, delay, unit);
+    };
   }
 
   /**
@@ -1221,14 +1161,10 @@ public interface Promise<V> extends Future<V>, Terminable {
   default <U> Promise<U> thenCompose(
       @NotNull final ThreadContext context,
       @NotNull final Function<? super V, ? extends Promise<U>> fn) {
-    switch (context) {
-      case SYNC:
-        return thenComposeSync(fn);
-      case ASYNC:
-        return thenComposeAsync(fn);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> thenComposeSync(fn);
+      case ASYNC -> thenComposeAsync(fn);
+    };
   }
 
   /**
@@ -1268,14 +1204,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final ThreadContext context,
       @NotNull final Function<? super V, ? extends Promise<U>> fn,
       final long delayTicks) {
-    switch (context) {
-      case SYNC:
-        return thenComposeDelayedSync(fn, delayTicks);
-      case ASYNC:
-        return thenComposeDelayedAsync(fn, delayTicks);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> thenComposeDelayedSync(fn, delayTicks);
+      case ASYNC -> thenComposeDelayedAsync(fn, delayTicks);
+    };
   }
 
   /**
@@ -1295,14 +1227,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final Function<? super V, ? extends Promise<U>> fn,
       final long delay,
       @NotNull final TimeUnit unit) {
-    switch (context) {
-      case SYNC:
-        return thenComposeDelayedSync(fn, delay, unit);
-      case ASYNC:
-        return thenComposeDelayedAsync(fn, delay, unit);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> thenComposeDelayedSync(fn, delay, unit);
+      case ASYNC -> thenComposeDelayedAsync(fn, delay, unit);
+    };
   }
 
   /**
@@ -1372,14 +1300,10 @@ public interface Promise<V> extends Future<V>, Terminable {
   @NotNull
   default Promise<V> exceptionally(
       @NotNull final ThreadContext context, @NotNull final Function<Throwable, ? extends V> fn) {
-    switch (context) {
-      case SYNC:
-        return exceptionallySync(fn);
-      case ASYNC:
-        return exceptionallyAsync(fn);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> exceptionallySync(fn);
+      case ASYNC -> exceptionallyAsync(fn);
+    };
   }
 
   /**
@@ -1423,14 +1347,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final ThreadContext context,
       @NotNull final Function<Throwable, ? extends V> fn,
       final long delayTicks) {
-    switch (context) {
-      case SYNC:
-        return exceptionallyDelayedSync(fn, delayTicks);
-      case ASYNC:
-        return exceptionallyDelayedAsync(fn, delayTicks);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> exceptionallyDelayedSync(fn, delayTicks);
+      case ASYNC -> exceptionallyDelayedAsync(fn, delayTicks);
+    };
   }
 
   /**
@@ -1452,14 +1372,10 @@ public interface Promise<V> extends Future<V>, Terminable {
       @NotNull final Function<Throwable, ? extends V> fn,
       final long delay,
       @NotNull final TimeUnit unit) {
-    switch (context) {
-      case SYNC:
-        return exceptionallyDelayedSync(fn, delay, unit);
-      case ASYNC:
-        return exceptionallyDelayedAsync(fn, delay, unit);
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> exceptionallyDelayedSync(fn, delay, unit);
+      case ASYNC -> exceptionallyDelayedAsync(fn, delay, unit);
+    };
   }
 
   /**

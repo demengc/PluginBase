@@ -190,6 +190,7 @@ final class SimpleTranslator implements Translator {
         add(bundle);
         loaded++;
       } catch (final MissingResourceException ignored) {
+        // Not every locale has a bundle.
       }
     }
     if (loaded == 0 && locales.length > 0) {
@@ -213,6 +214,7 @@ final class SimpleTranslator implements Translator {
         add(bundle);
         loaded++;
       } catch (final MissingResourceException ignored) {
+        // Not every locale has a bundle.
       }
     }
     if (loaded == 0) {
@@ -238,6 +240,7 @@ final class SimpleTranslator implements Translator {
             ResourceBundle.getBundle(resourceBundle, l, loader, UTF8Control.INSTANCE);
         add(bundle);
       } catch (final MissingResourceException ignored) {
+        // Not every locale has a bundle.
       }
     }
   }

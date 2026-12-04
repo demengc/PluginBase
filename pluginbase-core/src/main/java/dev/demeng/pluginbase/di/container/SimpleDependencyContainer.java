@@ -88,8 +88,8 @@ final class SimpleDependencyContainer implements DependencyContainer {
     this.instances.put(type, instance);
 
     // Bind AutoCloseable instances for cleanup
-    if (instance instanceof AutoCloseable) {
-      this.terminables.bind((AutoCloseable) instance);
+    if (instance instanceof AutoCloseable autoCloseable) {
+      this.terminables.bind(autoCloseable);
     }
 
     return this;
@@ -199,8 +199,8 @@ final class SimpleDependencyContainer implements DependencyContainer {
       final T instance = constructor.newInstance(dependencies);
 
       // Bind AutoCloseable instances to the terminable registry
-      if (instance instanceof AutoCloseable) {
-        this.terminables.bind((AutoCloseable) instance);
+      if (instance instanceof AutoCloseable autoCloseable) {
+        this.terminables.bind(autoCloseable);
       }
 
       return instance;

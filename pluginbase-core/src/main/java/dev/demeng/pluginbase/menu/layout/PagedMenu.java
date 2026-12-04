@@ -186,7 +186,7 @@ public abstract class PagedMenu implements IMenu {
 
     private final Queue<Integer> availableSlots;
 
-    public Page(final int pageSize, final String title, final Settings settings) {
+    Page(final int pageSize, final String title, final Settings settings) {
       super(pageSize, title);
 
       super.addButton(

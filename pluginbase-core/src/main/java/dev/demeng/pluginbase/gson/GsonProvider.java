@@ -88,7 +88,8 @@ public final class GsonProvider {
    * @param reader the reader supplying the JSON content
    * @return the parsed JsonObject
    */
-  @SuppressWarnings("deprecation")
+  // JsonParser.parseReader does not exist in the Gson 2.2.4 bundled with 1.8.8 servers.
+  @SuppressWarnings({"deprecation", "InlineMeInliner"})
   @NotNull
   public static JsonObject readObject(@NotNull final Reader reader) {
     return PARSER.parse(reader).getAsJsonObject();
@@ -100,7 +101,8 @@ public final class GsonProvider {
    * @param s the JSON string to parse
    * @return the parsed JsonObject
    */
-  @SuppressWarnings("deprecation")
+  // JsonParser.parseString does not exist in the Gson 2.2.4 bundled with 1.8.8 servers.
+  @SuppressWarnings({"deprecation", "InlineMeInliner"})
   @NotNull
   public static JsonObject readObject(@NotNull final String s) {
     return PARSER.parse(s).getAsJsonObject();

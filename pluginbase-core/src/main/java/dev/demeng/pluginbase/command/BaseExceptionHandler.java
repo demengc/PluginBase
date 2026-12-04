@@ -255,30 +255,27 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
   public void onInputParse(
       @NotNull final InputParseException e, @NotNull final BukkitCommandActor actor) {
     switch (e.cause()) {
-      case INVALID_ESCAPE_CHARACTER:
-        Text.tell(
-            actor.sender(),
-            Text.localizedOrDefault(
-                actor.sender(),
-                "commands.input-parse.invalid-escape",
-                "&cInvalid input. Use &e\\\\\\\\\\\\\\\\ &cto include a backslash."));
-        break;
-      case UNCLOSED_QUOTE:
-        Text.tell(
-            actor.sender(),
-            Text.localizedOrDefault(
-                actor.sender(),
-                "commands.input-parse.unclosed-quote",
-                "&cUnclosed quote. Make sure to close all quotes."));
-        break;
-      case EXPECTED_WHITESPACE:
-        Text.tell(
-            actor.sender(),
-            Text.localizedOrDefault(
-                actor.sender(),
-                "commands.input-parse.expected-whitespace",
-                "&cUnexpected text after argument."));
-        break;
+      case INVALID_ESCAPE_CHARACTER ->
+          Text.tell(
+              actor.sender(),
+              Text.localizedOrDefault(
+                  actor.sender(),
+                  "commands.input-parse.invalid-escape",
+                  "&cInvalid input. Use &e\\\\\\\\\\\\\\\\ &cto include a backslash."));
+      case UNCLOSED_QUOTE ->
+          Text.tell(
+              actor.sender(),
+              Text.localizedOrDefault(
+                  actor.sender(),
+                  "commands.input-parse.unclosed-quote",
+                  "&cUnclosed quote. Make sure to close all quotes."));
+      case EXPECTED_WHITESPACE ->
+          Text.tell(
+              actor.sender(),
+              Text.localizedOrDefault(
+                  actor.sender(),
+                  "commands.input-parse.expected-whitespace",
+                  "&cUnexpected text after argument."));
     }
   }
 

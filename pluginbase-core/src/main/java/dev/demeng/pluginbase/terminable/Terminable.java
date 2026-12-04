@@ -25,6 +25,8 @@
 
 package dev.demeng.pluginbase.terminable;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -62,12 +64,12 @@ public interface Terminable extends AutoCloseable {
     }
   }
 
-  /** Closes this resource, and prints the exception if one is thrown. */
+  /** Closes this resource, and logs the exception if one is thrown. */
   default void closeAndReportException() {
     try {
       close();
     } catch (final Exception e) {
-      e.printStackTrace();
+      Logger.getLogger("PluginBase").log(Level.SEVERE, "Failed to close terminable", e);
     }
   }
 

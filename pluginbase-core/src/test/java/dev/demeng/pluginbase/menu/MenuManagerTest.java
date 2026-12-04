@@ -288,7 +288,7 @@ class MenuManagerTest {
       when(player.getOpenInventory()).thenAnswer(invocation -> view);
       when(player.openInventory(any(Inventory.class)))
           .thenAnswer(invocation -> {
-            if (view != craftingView) {
+            if (!view.equals(craftingView)) {
               final InventoryView closing = view;
               manager.handleClose(new InventoryCloseEvent(closing));
               view = craftingView;
