@@ -63,8 +63,8 @@ public class UpdateChecker {
   }
 
   /**
-   * Notifies the console or a player about a new update. Calling this method if the {@link
-   * #getResult()} is anything other than {@link UpdateChecker.Result#OUTDATED} will do nothing.
+   * Notifies the console or a player about a new update. Calling this method if {@code getResult()}
+   * is anything other than {@link UpdateChecker.Result#OUTDATED} will do nothing.
    *
    * @param sender The console or player to notify, defaults to console if null
    */
