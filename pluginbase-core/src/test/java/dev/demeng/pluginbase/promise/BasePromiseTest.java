@@ -2,8 +2,12 @@ package dev.demeng.pluginbase.promise;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import dev.demeng.pluginbase.exceptions.PromiseChainException;
+import dev.demeng.pluginbase.terminable.composite.CompositeTerminable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -209,6 +213,30 @@ class BasePromiseTest {
 
     assertThat(source.isCancelled()).isTrue();
     assertThat(recovered.getNow(null)).isEqualTo(-1);
+  }
+
+  @Test
+  void cleanup_releasesDonePromisesAndKeepsPendingOnes() throws Exception {
+    Promise<Integer> cancelled = Promise.empty();
+    cancelled.cancel();
+    List<Promise<Integer>> done =
+        List.of(
+            spy(Promise.completed(1)),
+            spy(Promise.exceptionally(new IllegalStateException("boom"))),
+            spy(cancelled));
+    Promise<Integer> pending = spy(Promise.<Integer>empty());
+
+    CompositeTerminable registry = CompositeTerminable.create();
+    done.forEach(registry::bind);
+    registry.bind(pending);
+
+    registry.cleanup();
+    registry.close();
+
+    for (Promise<Integer> promise : done) {
+      verify(promise, never()).close();
+    }
+    verify(pending).close();
   }
 
   static Stream<Arguments> modesAndStages() {

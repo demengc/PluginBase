@@ -49,6 +49,9 @@ import org.jetbrains.annotations.Nullable;
  * <p>However, a distinction is made between actions which are executed on the main server thread vs
  * asynchronously.
  *
+ * <p>As a {@link Terminable}, closing a promise cancels it, and {@link #isClosed()} returns true
+ * once the promise is done, whether it completed normally, exceptionally or by cancellation.
+ *
  * @param <V> the result type
  */
 public interface Promise<V> extends Future<V>, Terminable {
