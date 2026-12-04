@@ -102,7 +102,7 @@ class BasePluginShutdownTest {
 
   private void assertFrameworkTornDown() {
     assertThat(shutdownSteps)
-        .containsExactly("fail locks", "stop executor", "close resource", "await executor");
+        .containsExactly("fail locks", "close resource", "stop executor", "await executor");
     assertThat(boundTask.isClosed()).isTrue();
     assertThatThrownBy(BaseManager::getPlugin).isInstanceOf(BaseException.class);
   }

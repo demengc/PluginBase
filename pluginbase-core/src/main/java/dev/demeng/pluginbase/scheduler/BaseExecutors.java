@@ -61,8 +61,9 @@ public final class BaseExecutors {
    * {@link java.util.concurrent.RejectedExecutionException}. Tasks that are already running
    * continue. The executor cannot be restarted.
    *
-   * <p>Called by the framework when the plugin is disabled, after {@code disable()} returns and
-   * before the plugin's bound terminables are closed.
+   * <p>Called by the framework when the plugin is disabled, after {@code disable()} returns and the
+   * plugin's bound terminables are closed, so async work started from a terminable's {@code
+   * close()} is still accepted.
    *
    * @see #awaitTermination()
    */
@@ -75,8 +76,9 @@ public final class BaseExecutors {
    * then interrupts any that remain. Shuts the executor down first if {@link #shutdown()} has not
    * been called.
    *
-   * <p>Called by the framework when the plugin is disabled, after the plugin's bound terminables
-   * are closed, so that workers which end when their resource closes do not hold up the wait.
+   * <p>Called by the framework when the plugin is disabled, after {@link #shutdown()}. The plugin's
+   * bound terminables are already closed by then, so workers which end when their resource closes
+   * do not hold up the wait.
    */
   public static void awaitTermination() {
     ASYNC_BASE.awaitTerminationOrForce(SHUTDOWN_TIMEOUT);
