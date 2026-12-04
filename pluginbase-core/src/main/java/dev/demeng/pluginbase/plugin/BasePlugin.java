@@ -73,6 +73,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
   @Override
   public final void onLoad() {
     BaseManager.setPlugin(this);
+    BaseExecutors.start();
     this.terminableRegistry = CompositeTerminable.create();
     this.dependencyContainer = configureDependencies();
     bind(this.dependencyContainer);

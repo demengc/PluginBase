@@ -40,15 +40,22 @@ public final class BaseExecutors {
 
   private static final Executor SYNC_BUKKIT = new BukkitSyncExecutor();
   private static final Executor ASYNC_BUKKIT = new BukkitAsyncExecutor();
-  private static final BaseAsyncExecutor ASYNC_BASE = new BaseAsyncExecutor();
   private static final Duration SHUTDOWN_TIMEOUT = Duration.ofSeconds(3);
+
+  private static volatile BaseAsyncExecutor asyncBase = new BaseAsyncExecutor();
 
   public static Executor sync() {
     return SYNC_BUKKIT;
   }
 
+  /**
+   * Gets the executor that PluginBase runs async tasks on. A plugin that loads again after being
+   * disabled gets a new executor, so look this up on each use rather than keeping a reference.
+   *
+   * @return The current async executor
+   */
   public static ScheduledExecutorService asyncBase() {
-    return ASYNC_BASE;
+    return asyncBase;
   }
 
   public static Executor asyncBukkit() {
@@ -59,7 +66,8 @@ public final class BaseExecutors {
    * Stops the {@link #asyncBase()} executor from accepting work, without waiting. Delayed and
    * repeating tasks that have not started are cancelled, and later submissions are rejected with a
    * {@link java.util.concurrent.RejectedExecutionException}. Tasks that are already running
-   * continue. The executor cannot be restarted.
+   * continue. The executor cannot be restarted, but {@link #start()} replaces it when the plugin
+   * loads again.
    *
    * <p>Called by the framework when the plugin is disabled, after {@code disable()} returns and the
    * plugin's bound terminables are closed, so async work started from a terminable's {@code
@@ -68,7 +76,19 @@ public final class BaseExecutors {
    * @see #awaitTermination()
    */
   public static void shutdown() {
-    ASYNC_BASE.shutdown();
+    asyncBase.shutdown();
+  }
+
+  /**
+   * Replaces the {@link #asyncBase()} executor with a new one if it has been shut down, so that a
+   * plugin loaded again after being disabled can still run async tasks.
+   *
+   * <p>Called by the framework when the plugin loads.
+   */
+  public static synchronized void start() {
+    if (asyncBase.isShutdown()) {
+      asyncBase = new BaseAsyncExecutor();
+    }
   }
 
   /**
@@ -81,7 +101,7 @@ public final class BaseExecutors {
    * do not hold up the wait.
    */
   public static void awaitTermination() {
-    ASYNC_BASE.awaitTerminationOrForce(SHUTDOWN_TIMEOUT);
+    asyncBase.awaitTerminationOrForce(SHUTDOWN_TIMEOUT);
   }
 
   private static final class BukkitSyncExecutor implements Executor {
