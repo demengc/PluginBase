@@ -73,10 +73,11 @@ public class MenuManager implements TerminableModule {
   @NotNull @Getter private static final Map<UUID, Integer> openedPages = new HashMap<>();
 
   /**
-   * Players who are being reopened into the menu they already have open. The close event fired for
-   * their current view during that reopen is not treated as the menu being closed.
+   * Players whose open menu is being replaced within the same session, either by the same menu or
+   * by another page of the same paged menu. The close event fired for their current view during
+   * that switch is not treated as the menu being closed.
    */
-  private static final Set<UUID> reopening = new HashSet<>();
+  private static final Set<UUID> switching = new HashSet<>();
 
   @Override
   public void setup(@NotNull final TerminableConsumer consumer) {
@@ -116,29 +117,58 @@ public class MenuManager implements TerminableModule {
    * @param player The player to open the menu for
    */
   public static void open(@NotNull final Menu menu, @NotNull final Player player) {
+    open(menu, player, false);
+  }
+
+  /**
+   * Opens a menu in place of the menu the player has open, continuing the same session: {@link
+   * IMenu#onClose(InventoryCloseEvent)} is not called for the menu being replaced. Paged menus use
+   * this to move between pages. If the player has no menu open, this is the same as {@link
+   * #open(Menu, Player)}. If the open is cancelled, the session ends without calling {@code
+   * onClose}.
+   *
+   * @param menu The menu to open
+   * @param player The player to open the menu for
+   */
+  public static void replace(@NotNull final Menu menu, @NotNull final Player player) {
+    open(menu, player, true);
+  }
+
+  private static void open(
+      @NotNull final Menu menu, @NotNull final Player player, final boolean replacing) {
     final UUID playerUuid = player.getUniqueId();
     final UUID menuUuid = menu.getUuid();
-    final boolean reopen = menuUuid.equals(openedMenus.get(playerUuid));
+    final UUID previousUuid = openedMenus.get(playerUuid);
+    final boolean sameSession =
+        previousUuid != null && (replacing || menuUuid.equals(previousUuid));
 
     menus.put(menuUuid, menu);
 
-    if (reopen) {
-      reopening.add(playerUuid);
+    if (sameSession) {
+      switching.add(playerUuid);
     }
 
     try {
       player.openInventory(menu.getInventory());
     } finally {
-      if (reopen) {
-        reopening.remove(playerUuid);
+      if (sameSession) {
+        switching.remove(playerUuid);
       }
     }
 
     if (menu.getInventory().equals(player.getOpenInventory().getTopInventory())) {
       openedMenus.put(playerUuid, menuUuid);
-    } else if (reopen) {
-      cleanup(player, menuUuid);
-    } else if (!openedMenus.containsValue(menuUuid)) {
+      if (sameSession && !openedMenus.containsValue(previousUuid)) {
+        menus.remove(previousUuid);
+      }
+      return;
+    }
+
+    if (sameSession) {
+      cleanup(player, previousUuid);
+    }
+
+    if (!openedMenus.containsValue(menuUuid)) {
       menus.remove(menuUuid);
     }
   }
@@ -185,7 +215,7 @@ public class MenuManager implements TerminableModule {
   void handleClose(@NotNull final InventoryCloseEvent event) {
     final Player p = (Player) event.getPlayer();
 
-    if (reopening.contains(p.getUniqueId())) {
+    if (switching.contains(p.getUniqueId())) {
       return;
     }
 
@@ -220,7 +250,7 @@ public class MenuManager implements TerminableModule {
     menus.clear();
     openedMenus.clear();
     openedPages.clear();
-    reopening.clear();
+    switching.clear();
 
     viewed.forEach((playerUuid, menu) -> {
       final Player player = Bukkit.getPlayer(playerUuid);

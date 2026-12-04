@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.bukkit.Bukkit;
@@ -218,6 +219,33 @@ class MenuManagerTest {
   }
 
   @Test
+  void pagedNavigation_doesNotTreatPageChangeAsClose() {
+    final FakePlayer player = new FakePlayer();
+    final AtomicInteger closes = new AtomicInteger();
+    final PagedMenu menu =
+        pagedMenu(
+            10,
+            event -> {
+              closes.incrementAndGet();
+              return true;
+            });
+    final List<Menu> pages = menu.getPages();
+
+    menu.open(player.player);
+    player.click(8);
+    tick();
+    tick();
+
+    assertThat(closes).hasValue(0);
+    assertThat(player.view.getTopInventory()).isSameAs(pages.get(1).getInventory());
+    assertThat(MenuManager.getOpenedPages()).containsEntry(player.uuid, 1);
+    assertThat(MenuManager.getMenus()).containsOnlyKeys(pages.get(1).getUuid());
+
+    player.close();
+    assertThat(closes).hasValue(1);
+  }
+
+  @Test
   void pagedNavigation_afterMenuClosedBeforeNextTick_doesNotReopen() {
     final FakePlayer player = new FakePlayer();
     final PagedMenu menu = pagedMenu(10);
@@ -270,6 +298,11 @@ class MenuManagerTest {
   }
 
   private static PagedMenu pagedMenu(final int buttons) {
+    return pagedMenu(buttons, event -> false);
+  }
+
+  private static PagedMenu pagedMenu(
+      final int buttons, final Predicate<InventoryCloseEvent> onClose) {
     final PagedMenu.Settings settings =
         new PagedMenu.Settings() {
           @Override
@@ -298,7 +331,13 @@ class MenuManagerTest {
           }
         };
 
-    final PagedMenu menu = new PagedMenu(MENU_SIZE, "Paged", settings) {};
+    final PagedMenu menu =
+        new PagedMenu(MENU_SIZE, "Paged", settings) {
+          @Override
+          public boolean onClose(@NotNull final InventoryCloseEvent event) {
+            return onClose.test(event);
+          }
+        };
     final List<MenuButton> list = new ArrayList<>();
     for (int i = 0; i < buttons; i++) {
       list.add(MenuButton.create(-1, stack(), null));
