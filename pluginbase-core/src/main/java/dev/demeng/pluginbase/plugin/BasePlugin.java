@@ -37,6 +37,7 @@ import dev.demeng.pluginbase.locale.Translator;
 import dev.demeng.pluginbase.menu.MenuManager;
 import dev.demeng.pluginbase.promise.PendingPromises;
 import dev.demeng.pluginbase.scheduler.BaseExecutors;
+import dev.demeng.pluginbase.scheduler.threadlock.PendingServerThreadLocks;
 import dev.demeng.pluginbase.terminable.TerminableConsumer;
 import dev.demeng.pluginbase.terminable.composite.CompositeTerminable;
 import dev.demeng.pluginbase.terminable.module.TerminableModule;
@@ -99,12 +100,15 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
   }
 
   /**
-   * Runs {@link #disable()}, then tears down the framework. Every teardown stage runs even if
-   * {@link #disable()} or an earlier stage throws. The first failure is rethrown once teardown
-   * completes, with any later failures attached as suppressed exceptions.
+   * Fails any {@link dev.demeng.pluginbase.scheduler.threadlock.ServerThreadLock} that is still
+   * waiting for the main thread, runs {@link #disable()}, then tears down the framework. Every
+   * teardown stage runs even if {@link #disable()} or an earlier stage throws. The first failure is
+   * rethrown once teardown completes, with any later failures attached as suppressed exceptions.
    */
   @Override
   public final void onDisable() {
+    PendingServerThreadLocks.failAll();
+
     Throwable failure = null;
     try {
       disable();

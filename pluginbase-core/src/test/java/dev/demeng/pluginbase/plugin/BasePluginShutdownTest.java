@@ -12,6 +12,7 @@ import dev.demeng.pluginbase.ServerProperties;
 import dev.demeng.pluginbase.exceptions.BaseException;
 import dev.demeng.pluginbase.scheduler.BaseExecutors;
 import dev.demeng.pluginbase.scheduler.Task;
+import dev.demeng.pluginbase.scheduler.threadlock.PendingServerThreadLocks;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -26,6 +27,7 @@ class BasePluginShutdownTest {
   private List<String> shutdownSteps;
   private Task boundTask;
   private MockedStatic<BaseExecutors> executors;
+  private MockedStatic<PendingServerThreadLocks> locks;
 
   @BeforeEach
   void setUp() {
@@ -43,10 +45,15 @@ class BasePluginShutdownTest {
     executors
         .when(BaseExecutors::awaitTermination)
         .thenAnswer(inv -> shutdownSteps.add("await executor"));
+    locks = mockStatic(PendingServerThreadLocks.class);
+    locks
+        .when(PendingServerThreadLocks::failAll)
+        .thenAnswer(inv -> shutdownSteps.add("fail locks"));
   }
 
   @AfterEach
   void tearDown() {
+    locks.close();
     executors.close();
     boundTask.stop();
     BaseManager.setPlugin(null);
@@ -94,7 +101,8 @@ class BasePluginShutdownTest {
   }
 
   private void assertFrameworkTornDown() {
-    assertThat(shutdownSteps).containsExactly("stop executor", "close resource", "await executor");
+    assertThat(shutdownSteps)
+        .containsExactly("fail locks", "stop executor", "close resource", "await executor");
     assertThat(boundTask.isClosed()).isTrue();
     assertThatThrownBy(BaseManager::getPlugin).isInstanceOf(BaseException.class);
   }
