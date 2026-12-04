@@ -25,6 +25,7 @@
 package dev.demeng.pluginbase.sql;
 
 import lombok.Data;
+import lombok.ToString;
 import org.bukkit.configuration.ConfigurationSection;
 import org.jetbrains.annotations.NotNull;
 
@@ -45,7 +46,7 @@ public final class SqlCredentials {
   @NotNull private final String user;
 
   /** The password to the database. */
-  @NotNull private final String password;
+  @ToString.Exclude @NotNull private final String password;
 
   /**
    * If the connection should use TLS and verify the server's certificate and host name. The
