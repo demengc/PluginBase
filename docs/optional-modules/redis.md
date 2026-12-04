@@ -4,7 +4,7 @@ description: Redis pub/sub for cross-server messaging.
 
 # Redis
 
-The `pluginbase-redis` module wraps Jedis (v7.0.0, shaded and relocated) to provide pub/sub messaging between Spigot servers. Messages are wrapped in a `MessageTransferObject` that carries a server ID, a JSON payload, and a timestamp.
+The `pluginbase-redis` module wraps Jedis (v8.1.0, shaded and relocated) to provide pub/sub messaging between Spigot servers. Messages are wrapped in a `MessageTransferObject` that carries a server ID, a JSON payload, and a timestamp.
 
 ## Dependency
 
