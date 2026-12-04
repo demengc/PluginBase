@@ -46,6 +46,7 @@ import lombok.Getter;
 import org.intellij.lang.annotations.Language;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.VisibleForTesting;
 
 /**
  * Represents an SQL database. Contains several useful utilities such as quickly querying and
@@ -129,6 +130,17 @@ public class Sql implements ISql {
     this.stream = SqlStream.connect(this.source);
   }
 
+  /**
+   * Creates a new SQL database manager backed by an existing data source.
+   *
+   * @param source The data source, which this instance closes when it is closed
+   */
+  @VisibleForTesting
+  Sql(@NotNull final HikariDataSource source) {
+    this.source = source;
+    this.stream = SqlStream.connect(source);
+  }
+
   @NotNull
   @Override
   public HikariDataSource getHikari() {
@@ -151,10 +163,8 @@ public class Sql implements ISql {
   public void execute(
       @Language("SQL") @NotNull final String statement,
       @NotNull final SqlConsumer<PreparedStatement> preparer) {
-    try (final Connection c = this.getConnection();
-        final PreparedStatement s = c.prepareStatement(statement)) {
-      preparer.accept(s);
-      s.execute();
+    try {
+      this.executeStrict(statement, preparer);
     } catch (final SQLException ex) {
       Common.error(ex, "Failed to execute SQL statement.", false);
     }
@@ -165,12 +175,8 @@ public class Sql implements ISql {
       @Language("SQL") @NotNull final String query,
       @NotNull final SqlConsumer<PreparedStatement> preparer,
       @NotNull final SqlFunction<ResultSet, R> handler) {
-    try (final Connection c = this.getConnection();
-        final PreparedStatement s = c.prepareStatement(query)) {
-      preparer.accept(s);
-      try (final ResultSet r = s.executeQuery()) {
-        return Optional.ofNullable(handler.apply(r));
-      }
+    try {
+      return this.queryStrict(query, preparer, handler);
     } catch (final SQLException ex) {
       Common.error(ex, "Failed to query SQL statement.", false);
       return Optional.empty();

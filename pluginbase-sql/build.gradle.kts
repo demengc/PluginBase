@@ -9,6 +9,11 @@ dependencies {
         exclude(group = "org.slf4j", module = "slf4j-api")
     }
     implementation(libs.sqlstreams)
+
+    testImplementation(project(":pluginbase-core"))
+    testImplementation(libs.h2)
+    testRuntimeOnly(libs.spigot.api)
+    testRuntimeOnly(libs.slf4j.api)
 }
 
 tasks.shadowJar {
