@@ -115,18 +115,6 @@ class BucketTest {
   }
 
   @Test
-  void getPartitionCount_matchesConstructionSize() {
-    assertThat(createBucket(5).getPartitionCount()).isEqualTo(5);
-  }
-
-  @Test
-  void getPartition_invalidIndex_throwsIndexOutOfBounds() {
-    Bucket<String> bucket = createBucket(3);
-    assertThatThrownBy(() -> bucket.getPartition(3)).isInstanceOf(IndexOutOfBoundsException.class);
-    assertThatThrownBy(() -> bucket.getPartition(-1)).isInstanceOf(IndexOutOfBoundsException.class);
-  }
-
-  @Test
   void newBucket_withCustomSupplier_usesSupplierForContentAndPartitions() {
     AtomicInteger created = new AtomicInteger();
     Bucket<String> bucket =

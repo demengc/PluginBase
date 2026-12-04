@@ -3,20 +3,31 @@ package dev.demeng.pluginbase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.demeng.pluginbase.Time.DurationFormatter;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class TimeTest {
 
-  static Stream<Arguments> validDurations() {
+  static Stream<Arguments> durations() {
     return Stream.of(
-        Arguments.of("1h 30m", Duration.ofMinutes(90)),
-        Arguments.of("3d 2h", Duration.ofDays(3).plusHours(2)),
+        Arguments.of("90", Duration.ofSeconds(90)),
+        Arguments.of("5m", Duration.ofMinutes(5)),
+        Arguments.of("1h30m", Duration.ofMinutes(90)),
+        Arguments.of("2 days, 3 hours", Duration.ofDays(2).plusHours(3)),
+        Arguments.of("1w 1d", Duration.ofDays(8)),
+        Arguments.of("1 month", ChronoUnit.MONTHS.getDuration()),
+        Arguments.of(
+            "1Y2MO",
+            ChronoUnit.YEARS.getDuration().plus(ChronoUnit.MONTHS.getDuration().multipliedBy(2))),
+        Arguments.of("10 secs", Duration.ofSeconds(10)),
+        Arguments.of("  2 hours, 5 mins  ", Duration.ofHours(2).plusMinutes(5)),
         Arguments.of(
             "1y 2mo 3w 4d 5h 6m 7s",
             ChronoUnit.YEARS
@@ -26,23 +37,35 @@ class TimeTest {
                 .plusHours(5)
                 .plusMinutes(6)
                 .plusSeconds(7)),
-        Arguments.of("  2 hours, 5 mins  ", Duration.ofHours(2).plusMinutes(5)),
-        Arguments.of("1H", Duration.ofHours(1)),
-        Arguments.of("45", Duration.ofSeconds(45)),
         Arguments.of("0s", Duration.ZERO));
   }
 
   @ParameterizedTest
-  @MethodSource("validDurations")
-  void parse_acceptsDocumentedForms(final String input, final Duration expected) {
+  @MethodSource("durations")
+  void parse_readsUnitsInAnyCommonSpelling(final String input, final Duration expected) {
     assertThat(Time.parse(input)).isEqualTo(expected);
     assertThat(Time.parseSafely(input)).contains(expected);
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"-1h", "in 1h", "1h later", "1h 2h", "30m 1h", "1ms", "", "  ", ","})
+  @ValueSource(
+      strings = {"", "  ", ",", "abc", "-1h", "in 1h", "1h later", "1h 2h", "30m 1h", "1ms"})
   void parse_rejectsPartialOrMalformedInput(final String input) {
     assertThatThrownBy(() -> Time.parse(input)).isInstanceOf(IllegalArgumentException.class);
     assertThat(Time.parseSafely(input)).isEmpty();
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "LONG, 3661, 1 hour 1 minute 1 second",
+    "LONG, 7322, 2 hours 2 minutes 2 seconds",
+    "LONG, 0, 0 seconds",
+    "CONCISE, 93784, 1d 2h 3m 4s",
+    "CONCISE, 0, 0s",
+    "CONCISE_LOW_ACCURACY, 93784, 1d 2h 3m",
+  })
+  void formatDuration_respectsStyleAndAccuracy(
+      final DurationFormatter formatter, final long seconds, final String expected) {
+    assertThat(Time.formatDuration(formatter, seconds * 1000)).isEqualTo(expected);
   }
 }

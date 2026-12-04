@@ -30,6 +30,8 @@ junit-jupiter = "6.1.3"
 assertj = "3.27.7"
 mockito = "5.25.0"
 guava = "33.8.0-jre"
+mockbukkit = "4.130.0"
+paper-api = "26.3.build.200-stable"
 h2 = "2.5.252"
 slf4j = "2.0.20"
 
@@ -62,6 +64,8 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
+mockbukkit = { module = "org.mockbukkit.mockbukkit:mockbukkit-v26.3", version.ref = "mockbukkit" }
+paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper-api" }
 h2 = { module = "com.h2database:h2", version.ref = "h2" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 

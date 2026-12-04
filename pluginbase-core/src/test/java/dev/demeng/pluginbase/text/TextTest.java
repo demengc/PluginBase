@@ -1,0 +1,129 @@
+package dev.demeng.pluginbase.text;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.demeng.pluginbase.BaseSettings;
+import dev.demeng.pluginbase.plugin.BaseManager;
+import dev.demeng.pluginbase.testing.PluginBaseTest;
+import dev.demeng.pluginbase.testing.TestPlayerMock;
+import dev.demeng.pluginbase.testing.TestPlugin;
+import dev.demeng.pluginbase.testing.TestServerMock;
+import net.kyori.adventure.text.Component;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+@PluginBaseTest
+class TextTest {
+
+  @ParameterizedTest
+  @CsvSource({
+    "&cHi, §cHi",
+    "<#ff0000>Red, §x§f§f§0§0§0§0Red",
+    "&l<#00FF00>Bold &rplain, §l§x§0§0§F§F§0§0Bold §rplain",
+  })
+  void colorize_translatesLegacyAndHexCodes(final String input, final String expected) {
+    assertThat(Text.colorize(input)).isEqualTo(expected);
+  }
+
+  @Test
+  void colorize_appliesColorScheme() {
+    BaseManager.setBaseSettings(
+        new BaseSettings() {
+          @Override
+          public ColorScheme colorScheme() {
+            return new ColorScheme("&6", "&e", "&7");
+          }
+        });
+
+    assertThat(Text.colorize("&pA &sB &tC")).isEqualTo("§6A §eB §7C");
+  }
+
+  @Test
+  void format_prefixesEveryLineUnlessDisabled() {
+    BaseManager.setBaseSettings(prefixSettings(true));
+    assertThat(Text.strip(Text.format("one\ntwo"))).isEqualTo("[PB] one\n[PB] two");
+
+    BaseManager.setBaseSettings(prefixSettings(false));
+    assertThat(Text.strip(Text.format("one\ntwo"))).isEqualTo("[PB] one\ntwo");
+  }
+
+  @Test
+  void tell_sendsPrefixedMessageAndSkipsIgnoreAndNull(final TestServerMock server) {
+    BaseManager.setBaseSettings(prefixSettings(true));
+    final TestPlayerMock player = server.addPlayer();
+
+    Text.tell(player, "&aHello");
+    Text.tell(player, "ignore");
+    Text.tell(player, null);
+    Text.tellRaw(player, "&aRaw");
+
+    assertThat(player.nextPlainMessage()).isEqualTo("[PB] Hello");
+    assertThat(player.nextPlainMessage()).isEqualTo("Raw");
+    assertThat(player.nextPlainMessage()).isNull();
+  }
+
+  @Test
+  void broadcast_withPermission_reachesOnlyPermittedPlayers(
+      final TestServerMock server, final TestPlugin plugin) {
+    final TestPlayerMock staff = server.addPlayer();
+    staff.addAttachment(plugin, "pb.staff", true);
+    final TestPlayerMock member = server.addPlayer();
+
+    Text.broadcast("pb.staff", "Staff only");
+    Text.broadcast(null, "Everyone");
+
+    assertThat(staff.nextPlainMessage()).isEqualTo("Staff only");
+    assertThat(staff.nextPlainMessage()).isEqualTo("Everyone");
+    assertThat(member.nextPlainMessage()).isEqualTo("Everyone");
+    assertThat(member.nextPlainMessage()).isNull();
+  }
+
+  @Test
+  void console_sendsFormattedMessageToConsole(final TestServerMock server) {
+    server.drainConsole();
+
+    Text.console("&eStarted");
+    Text.consoleRaw("ignore");
+
+    assertThat(server.drainConsole()).containsExactly("Started");
+  }
+
+  @ParameterizedTest
+  @CsvSource({"MMMMMMMMMM, 31", "&lMMMMMMMMMM, 30"})
+  void tellCentered_padsByRenderedWidthIncludingBold(
+      final String input, final int spaces, final TestServerMock server) {
+    final TestPlayerMock player = server.addPlayer();
+
+    Text.tellCentered(player, input);
+
+    assertThat(player.nextPlainMessage()).isEqualTo(" ".repeat(spaces) + "MMMMMMMMMM");
+  }
+
+  @ParameterizedTest
+  @CsvSource({"DIAMOND_SWORD, _, Diamond Sword", "hello world, ' ', Hello World"})
+  void titleCase_capitalizesEachWord(
+      final String input, final String delimiter, final String expected) {
+    assertThat(Text.titleCase(input, delimiter)).isEqualTo(expected);
+  }
+
+  @Test
+  void parseMini_handlesNullAndMarkup() {
+    assertThat(Text.parseMini(null)).isEqualTo(Component.empty());
+    assertThat(Text.legacyParseMini("<red>hello")).isEqualTo("§chello");
+  }
+
+  private static BaseSettings prefixSettings(final boolean eachLine) {
+    return new BaseSettings() {
+      @Override
+      public String prefix() {
+        return "&8[&bPB&8] ";
+      }
+
+      @Override
+      public boolean includePrefixOnEachLine() {
+        return eachLine;
+      }
+    };
+  }
+}

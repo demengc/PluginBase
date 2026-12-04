@@ -10,7 +10,12 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import dev.demeng.pluginbase.plugin.BaseManager;
+import dev.demeng.pluginbase.Events;
+import dev.demeng.pluginbase.plugin.BasePlugin;
+import dev.demeng.pluginbase.redis.event.AsyncRedisMessageReceiveEvent;
+import dev.demeng.pluginbase.redis.event.RedisMessageReceiveEvent;
+import dev.demeng.pluginbase.testing.PluginBaseTest;
+import dev.demeng.pluginbase.testing.TestServerMock;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -26,7 +31,7 @@ import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
-import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.Bukkit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +41,7 @@ import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.exceptions.JedisConnectionException;
 
+@PluginBaseTest
 class RedisSubscriptionTest {
 
   private static final long TIMEOUT_MILLIS = 10_000;
@@ -54,9 +60,6 @@ class RedisSubscriptionTest {
 
   @BeforeEach
   void setUp() {
-    final JavaPlugin plugin = mock(JavaPlugin.class);
-    when(plugin.getLogger()).thenReturn(Logger.getLogger(RedisSubscriptionTest.class.getName()));
-    BaseManager.setPlugin(plugin);
     this.pool = mock(JedisPool.class);
   }
 
@@ -69,8 +72,31 @@ class RedisSubscriptionTest {
     for (final Thread worker : this.workers) {
       worker.join(TIMEOUT_MILLIS);
     }
+  }
 
-    BaseManager.setPlugin(null);
+  @Test
+  void message_firesAsyncEventThenSyncEventOnMainThread(final TestServerMock server) {
+    final FakeServerConnection connection = new FakeServerConnection();
+    when(this.pool.getResource()).thenReturn(new Jedis(connection.mock));
+    final List<String> received = new CopyOnWriteArrayList<>();
+    Events.subscribe(AsyncRedisMessageReceiveEvent.class)
+        .handler(event -> received.add("async " + event.getSenderId() + " " + event.getMessage()));
+    Events.subscribe(RedisMessageReceiveEvent.class)
+        .handler(
+            event -> received.add("sync " + event.getMessage() + " " + Bukkit.isPrimaryThread()));
+
+    this.redis = new Redis("server", this.pool, this.executor, "a");
+    awaitUntil(() -> connection.subscribed().equals(Set.of("a")));
+    connection.deliver("a", MessageTransferObject.of("other", "hello", 42L).toJson());
+    connection.deliver("a", "not json");
+    connection.deliver("a", MessageTransferObject.of("other", "last", 43L).toJson());
+    server.tickUntil(() -> received.contains("sync last true"));
+
+    assertThat(received)
+        .containsExactlyInAnyOrder(
+            "async other hello", "sync hello true", "async other last", "sync last true");
+    assertThat(received.indexOf("async other hello"))
+        .isLessThan(received.indexOf("sync hello true"));
   }
 
   @Test
@@ -170,7 +196,8 @@ class RedisSubscriptionTest {
   }
 
   @Test
-  void onMessage_withIncompleteEnvelope_logsTruncatedPayloadWithoutDispatching() {
+  void onMessage_withIncompleteEnvelope_logsTruncatedPayloadWithoutDispatching(
+      final BasePlugin plugin) {
     final List<String> warnings = new CopyOnWriteArrayList<>();
     final Handler handler =
         new Handler() {
@@ -185,7 +212,7 @@ class RedisSubscriptionTest {
           @Override
           public void close() {}
         };
-    final Logger logger = Logger.getLogger(RedisSubscriptionTest.class.getName());
+    final Logger logger = plugin.getLogger();
     logger.addHandler(handler);
 
     try {

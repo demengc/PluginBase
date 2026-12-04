@@ -9,7 +9,7 @@ dependencies {
     implementation(libs.commons.pool2)
 
     testImplementation(project(":pluginbase-core"))
-    testImplementation(libs.spigot.api)
+    testImplementation(testFixtures(project(":pluginbase-core")))
 }
 
 tasks.shadowJar {

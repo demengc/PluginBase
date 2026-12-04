@@ -1,5 +1,6 @@
 plugins {
     id("pluginbase-conventions")
+    `java-test-fixtures`
 }
 
 dependencies {
@@ -12,10 +13,10 @@ dependencies {
     implementation(libs.xseries)
     implementation(libs.expiringmap)
 
-    testImplementation(libs.spigot.api)
-    testImplementation(libs.adventure.api)
-    testImplementation(libs.adventure.text.minimessage)
-    testImplementation(libs.adventure.text.serializer.legacy)
+    testFixturesApi(libs.paper.api)
+    testFixturesApi(libs.mockbukkit)
+    testFixturesApi(libs.junit.jupiter)
+    testFixturesCompileOnly(libs.jspecify)
 }
 
 tasks.shadowJar {

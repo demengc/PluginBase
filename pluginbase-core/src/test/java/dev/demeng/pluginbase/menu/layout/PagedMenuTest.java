@@ -1,104 +1,93 @@
 package dev.demeng.pluginbase.menu.layout;
 
+import static dev.demeng.pluginbase.testing.TestConfigs.yaml;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.when;
 
-import dev.demeng.pluginbase.TestServer;
+import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.menu.model.MenuButton;
-import dev.demeng.pluginbase.text.Text;
+import dev.demeng.pluginbase.testing.PluginBaseTest;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 
+@PluginBaseTest
 class PagedMenuTest {
 
   private static final int PAGE_SIZE = 9;
   private static final List<Integer> ALL_SLOTS = IntStream.range(0, PAGE_SIZE).boxed().toList();
 
-  private final ItemStack previous = stack("previous");
-  private final ItemStack next = stack("next");
-  private final ItemStack noPrevious = stack("no-previous");
-  private final ItemStack noNext = stack("no-next");
-
-  private MockedStatic<Bukkit> bukkit;
-  private MockedStatic<Text> text;
-
-  @BeforeAll
-  static void setUpServer() {
-    TestServer.install();
-  }
-
-  @BeforeEach
-  void setUp() {
-    bukkit = mockStatic(Bukkit.class);
-    text = mockStatic(Text.class);
-
-    bukkit
-        .when(() -> Bukkit.createInventory(isNull(), anyInt(), any()))
-        .thenAnswer(invocation -> inventory(invocation.getArgument(1)));
-  }
-
-  @AfterEach
-  void tearDown() {
-    text.close();
-    bukkit.close();
-  }
-
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void fill_reservesFixedAndNavigationSlotsRegardlessOfOrder(final boolean fixedLast) {
-    final ItemStack fixed = stack("fixed");
-    final List<ItemStack> listed = stacks("listed", 8);
-    final List<MenuButton> buttons = new ArrayList<>(listed(listed));
-    buttons.add(fixedLast ? buttons.size() : 0, MenuButton.create(1, fixed, null));
+    final List<MenuButton> buttons = new ArrayList<>(listed("listed", 8));
+    buttons.add(fixedLast ? buttons.size() : 0, MenuButton.create(1, stack("fixed"), null));
     final PagedMenu menu = menu(ALL_SLOTS);
 
     menu.fill(buttons);
 
     assertThat(menu.getPages()).hasSize(2);
-    assertThat(layout(menu.getPages().get(0)))
+    assertThat(layout(menu, 0))
         .containsExactly(
-            listed.get(0),
-            fixed,
-            listed.get(1),
-            listed.get(2),
-            listed.get(3),
-            listed.get(4),
-            listed.get(5),
-            noPrevious,
-            next);
-    assertThat(layout(menu.getPages().get(1)))
+            "listed0",
+            "fixed",
+            "listed1",
+            "listed2",
+            "listed3",
+            "listed4",
+            "listed5",
+            "no-previous",
+            "next");
+    assertThat(layout(menu, 1))
+        .containsExactly("listed6", "listed7", null, null, null, null, null, "previous", "no-next");
+  }
+
+  @Test
+  void fill_usesAvailableSlotsInAscendingOrderWhateverTheirListedOrder() {
+    final PagedMenu menu = menu(List.of(4, 0, 1));
+
+    menu.fill(listed("listed", 4));
+
+    assertThat(layout(menu, 0))
         .containsExactly(
-            listed.get(6), listed.get(7), null, null, null, null, null, previous, noNext);
+            "listed0", "listed1", null, null, "listed2", null, null, "no-previous", "next");
+    assertThat(layout(menu, 1))
+        .containsExactly("listed3", null, null, null, null, null, null, "previous", "no-next");
+  }
+
+  @Test
+  void fill_usesRealNavigationOnMiddlePages() {
+    final PagedMenu menu = menu(List.of(0));
+
+    menu.fill(listed("listed", 3));
+
+    assertThat(menu.getPages()).hasSize(3);
+    assertThat(layout(menu, 1).subList(7, 9)).containsExactly("previous", "next");
+  }
+
+  @Test
+  void fill_withNoButtons_createsSinglePageWithBothDummies() {
+    final PagedMenu menu = menu(ALL_SLOTS);
+
+    menu.fill(List.of());
+
+    assertThat(menu.getPages()).hasSize(1);
+    assertThat(layout(menu, 0).subList(7, 9)).containsExactly("no-previous", "no-next");
   }
 
   @Test
   void fill_copiesButtonsSoOneListCanFillSeveralMenus() {
-    final List<ItemStack> listed = stacks("listed", 10);
-    final List<MenuButton> buttons = listed(listed);
+    final List<MenuButton> buttons = listed("listed", 10);
     final PagedMenu first = menu(ALL_SLOTS);
     final PagedMenu second = menu(ALL_SLOTS);
 
@@ -107,8 +96,7 @@ class PagedMenuTest {
 
     assertThat(second.getPages()).hasSize(2);
     for (int page = 0; page < 2; page++) {
-      assertThat(layout(second.getPages().get(page)))
-          .containsExactlyElementsOf(layout(first.getPages().get(page)));
+      assertThat(layout(second, page)).containsExactlyElementsOf(layout(first, page));
     }
     assertThat(buttons).extracting(MenuButton::getSlot).containsOnly(-1);
   }
@@ -116,9 +104,9 @@ class PagedMenuTest {
   @Test
   void fill_rejectsRepeatFill() {
     final PagedMenu menu = menu(ALL_SLOTS);
-    menu.fill(listed(stacks("listed", 3)));
+    menu.fill(listed("listed", 3));
 
-    assertThatThrownBy(() -> menu.fill(listed(stacks("more", 3))))
+    assertThatThrownBy(() -> menu.fill(listed("more", 3)))
         .isInstanceOf(IllegalStateException.class);
     assertThat(menu.getPages()).hasSize(1);
   }
@@ -147,27 +135,54 @@ class PagedMenuTest {
     assertThat(menu.getPages()).isEmpty();
   }
 
-  private PagedMenu menu(final List<Integer> availableSlots) {
+  @Test
+  void settingsFromConfig_readsOneIndexedSlotsAndButtons() {
+    final PagedMenu.Settings settings =
+        PagedMenu.Settings.fromConfig(
+            yaml(
+                """
+                available-slots: "10-12,20"
+                previous-page:
+                  slot: 19
+                  material: ARROW
+                  no-more-pages:
+                    material: BARRIER
+                next-page:
+                  slot: 27
+                  material: SPECTRAL_ARROW
+                  no-more-pages:
+                    material: STRUCTURE_VOID
+                """));
+
+    assertThat(settings.getAvailableSlots()).containsExactly(9, 10, 11, 19);
+    assertThat(settings.getPreviousButton().getSlot()).isEqualTo(18);
+    assertThat(settings.getDummyPreviousButton().getSlot()).isEqualTo(18);
+    assertThat(settings.getDummyPreviousButton().getStack().getType()).isEqualTo(Material.BARRIER);
+    assertThat(settings.getNextButton().getSlot()).isEqualTo(26);
+    assertThat(settings.getNextButton().getStack().getType()).isEqualTo(Material.SPECTRAL_ARROW);
+  }
+
+  private static PagedMenu menu(final List<Integer> availableSlots) {
     final PagedMenu.Settings settings =
         new PagedMenu.Settings() {
           @Override
           public MenuButton getPreviousButton() {
-            return MenuButton.create(7, previous, null);
+            return MenuButton.create(7, stack("previous"), null);
           }
 
           @Override
           public MenuButton getDummyPreviousButton() {
-            return MenuButton.create(7, noPrevious, null);
+            return MenuButton.create(7, stack("no-previous"), null);
           }
 
           @Override
           public MenuButton getNextButton() {
-            return MenuButton.create(8, next, null);
+            return MenuButton.create(8, stack("next"), null);
           }
 
           @Override
           public MenuButton getDummyNextButton() {
-            return MenuButton.create(8, noNext, null);
+            return MenuButton.create(8, stack("no-next"), null);
           }
 
           @Override
@@ -179,35 +194,23 @@ class PagedMenuTest {
     return new PagedMenu(PAGE_SIZE, "Paged", settings) {};
   }
 
-  private static List<MenuButton> listed(final List<ItemStack> stacks) {
-    return stacks.stream().map(stack -> MenuButton.create(-1, stack, null)).toList();
+  private static List<MenuButton> listed(final String prefix, final int count) {
+    return IntStream.range(0, count)
+        .mapToObj(i -> MenuButton.create(-1, stack(prefix + i), null))
+        .toList();
   }
 
-  private static List<ItemStack> layout(final Menu page) {
-    final Inventory inventory = page.getInventory();
+  /** Gets the name of the item in each slot of a page, or {@code null} for an empty slot. */
+  private static List<String> layout(final PagedMenu menu, final int page) {
+    final Inventory inventory = menu.getPages().get(page).getInventory();
     return Arrays.asList(
-        IntStream.range(0, PAGE_SIZE).mapToObj(inventory::getItem).toArray(ItemStack[]::new));
-  }
-
-  private static List<ItemStack> stacks(final String prefix, final int count) {
-    return IntStream.range(0, count).mapToObj(i -> stack(prefix + i)).toList();
+        IntStream.range(0, PAGE_SIZE)
+            .mapToObj(inventory::getItem)
+            .map(item -> item == null ? null : item.getItemMeta().getDisplayName())
+            .toArray(String[]::new));
   }
 
   private static ItemStack stack(final String name) {
-    final ItemStack stack = mock(ItemStack.class, name);
-    when(stack.clone()).thenReturn(stack);
-    return stack;
-  }
-
-  private static Inventory inventory(final int size) {
-    final Inventory inventory = mock(Inventory.class);
-    final Map<Integer, ItemStack> items = new HashMap<>();
-    when(inventory.getSize()).thenReturn(size);
-    doAnswer(invocation -> items.put(invocation.getArgument(0), invocation.getArgument(1)))
-        .when(inventory)
-        .setItem(anyInt(), any());
-    when(inventory.getItem(anyInt()))
-        .thenAnswer(invocation -> items.get(invocation.getArgument(0)));
-    return inventory;
+    return ItemBuilder.create(Material.PAPER).name(name).get();
   }
 }

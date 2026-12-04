@@ -1,157 +1,138 @@
 package dev.demeng.pluginbase.menu;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
-import dev.demeng.pluginbase.TestServer;
+import dev.demeng.pluginbase.Events;
 import dev.demeng.pluginbase.menu.layout.Menu;
 import dev.demeng.pluginbase.menu.layout.PagedMenu;
 import dev.demeng.pluginbase.menu.model.MenuButton;
-import dev.demeng.pluginbase.plugin.BaseManager;
-import dev.demeng.pluginbase.text.Text;
-import java.util.ArrayDeque;
+import dev.demeng.pluginbase.testing.PluginBaseTest;
+import dev.demeng.pluginbase.testing.TestPlayerMock;
+import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Queue;
-import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
+import org.bukkit.Material;
 import org.bukkit.event.inventory.ClickType;
-import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
-import org.bukkit.event.inventory.InventoryType.SlotType;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitScheduler;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.MockedStatic;
 
+@PluginBaseTest
 class MenuManagerTest {
 
   private static final int MENU_SIZE = 9;
 
-  private final MenuManager manager = new MenuManager();
-  private final Queue<Runnable> nextTick = new ArrayDeque<>();
-
-  private MockedStatic<Bukkit> bukkit;
-  private MockedStatic<Text> text;
-
-  @BeforeAll
-  static void setUpServer() {
-    TestServer.install();
-  }
+  private TestServerMock server;
+  private TestPlayerMock player;
 
   @BeforeEach
-  void setUp() {
-    bukkit = mockStatic(Bukkit.class);
-    text = mockStatic(Text.class);
-
-    bukkit
-        .when(() -> Bukkit.createInventory(isNull(), anyInt(), any()))
-        .thenAnswer(invocation -> inventory(invocation.getArgument(1)));
-
-    final BukkitScheduler scheduler = mock(BukkitScheduler.class);
-    when(scheduler.runTaskLater(any(Plugin.class), any(Runnable.class), anyLong()))
-        .thenAnswer(invocation -> {
-          nextTick.add(invocation.getArgument(1));
-          return null;
-        });
-    bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
-    BaseManager.setPlugin(mock(JavaPlugin.class));
-  }
-
-  @AfterEach
-  void tearDown() {
-    MenuManager.getMenus().clear();
-    MenuManager.getOpenedMenus().clear();
-    MenuManager.getOpenedPages().clear();
-    BaseManager.setPlugin(null);
-    text.close();
-    bukkit.close();
-  }
-
-  @ParameterizedTest
-  @CsvSource({"'0,4', true", "'4,9,10', true", "'9,10', false"})
-  void drag_isCancelledOnlyWhenItTouchesTheMenu(final String rawSlots, final boolean cancelled) {
-    final FakePlayer player = new FakePlayer();
-    final Menu menu = new TestMenu();
-    menu.addButton(0, stack(), null);
-    menu.open(player.player);
-
-    final Map<Integer, ItemStack> added = new HashMap<>();
-    Arrays.stream(rawSlots.split(","))
-        .map(Integer::parseInt)
-        .forEach(slot -> added.put(slot, stack()));
-    final InventoryDragEvent event =
-        new InventoryDragEvent(player.view, null, stack(), false, added);
-
-    manager.handleDrag(event);
-
-    assertThat(event.isCancelled()).isEqualTo(cancelled);
+  void setUp(final TestServerMock server) {
+    this.server = server;
+    this.player = server.addPlayer();
   }
 
   @Test
-  void replacingButtonWithoutConsumer_removesPreviousAction() {
-    final FakePlayer player = new FakePlayer();
+  void join_clearsLeftoverTitle() {
+    assertThat(player.getTitleResets()).isEqualTo(1);
+  }
+
+  @Test
+  void click_dispatchesToButtonAndIsCancelled() {
+    final AtomicInteger clicks = new AtomicInteger();
+    final Menu menu = new TestMenu();
+    menu.addButton(4, stack(), event -> clicks.incrementAndGet());
+
+    menu.open(player);
+    final InventoryClickEvent event = player.simulateInventoryClick(4);
+
+    assertThat(clicks).hasValue(1);
+    assertThat(event.isCancelled()).isTrue();
+  }
+
+  @Test
+  void clickInOwnInventory_isCancelledButNotDispatched() {
     final AtomicInteger clicks = new AtomicInteger();
     final Menu menu = new TestMenu();
     menu.addButton(0, stack(), event -> clicks.incrementAndGet());
-    menu.addButton(0, stack(), null);
-    menu.open(player.player);
+    menu.open(player);
 
-    final InventoryClickEvent event = player.click(0);
+    final InventoryClickEvent event =
+        player.simulateInventoryClick(player.getOpenInventory(), ClickType.LEFT, MENU_SIZE);
 
     assertThat(event.isCancelled()).isTrue();
     assertThat(clicks).hasValue(0);
   }
 
   @Test
-  void reopeningForSoleViewer_keepsSessionAndDispatchesClicks() {
-    final FakePlayer player = new FakePlayer();
+  void clickWithoutOpenMenu_isNotCancelled() {
+    player.openInventory(server.createInventory(null, MENU_SIZE));
+
+    assertThat(player.simulateInventoryClick(0).isCancelled()).isFalse();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"'0,4', true", "'4,9,10', true", "'9,10', false"})
+  void drag_isCancelledOnlyWhenItTouchesTheMenu(final String rawSlots, final boolean cancelled) {
+    new TestMenu().open(player);
+    final Map<Integer, ItemStack> added = new HashMap<>();
+    Arrays.stream(rawSlots.split(","))
+        .map(Integer::parseInt)
+        .forEach(slot -> added.put(slot, stack()));
+
+    final InventoryDragEvent event =
+        Events.callAndReturn(
+            new InventoryDragEvent(player.getOpenInventory(), null, stack(), false, added));
+
+    assertThat(event.isCancelled()).isEqualTo(cancelled);
+  }
+
+  @Test
+  void replacingButtonWithoutConsumer_removesPreviousAction() {
+    final AtomicInteger clicks = new AtomicInteger();
+    final Menu menu = new TestMenu();
+    menu.addButton(0, stack(), event -> clicks.incrementAndGet());
+    menu.addButton(0, stack(), null);
+    menu.open(player);
+
+    player.simulateInventoryClick(0);
+
+    assertThat(clicks).hasValue(0);
+  }
+
+  @Test
+  void reopeningForSoleViewer_keepsSessionWithoutCallingOnClose() {
     final AtomicInteger clicks = new AtomicInteger();
     final TestMenu menu = new TestMenu();
     menu.addButton(0, stack(), event -> clicks.incrementAndGet());
 
-    menu.open(player.player);
-    menu.open(player.player);
-    menu.open(player.player);
-    player.click(0);
+    menu.open(player);
+    menu.open(player);
+    menu.open(player);
+    player.simulateInventoryClick(0);
 
     assertThat(clicks).hasValue(1);
     assertThat(menu.closes).hasValue(0);
-    assertThat(MenuManager.getMenus()).containsEntry(menu.getUuid(), menu);
-    assertThat(MenuManager.getOpenedMenus()).containsEntry(player.uuid, menu.getUuid());
+    assertThat(MenuManager.getOpenedMenus()).containsEntry(player.getUniqueId(), menu.getUuid());
   }
 
   @Test
   void openingAnotherMenu_closesPreviousAndDispatchesToNewOne() {
-    final FakePlayer player = new FakePlayer();
     final AtomicInteger firstClicks = new AtomicInteger();
     final AtomicInteger secondClicks = new AtomicInteger();
     final TestMenu first = new TestMenu();
@@ -159,9 +140,9 @@ class MenuManagerTest {
     final TestMenu second = new TestMenu();
     second.addButton(0, stack(), event -> secondClicks.incrementAndGet());
 
-    first.open(player.player);
-    second.open(player.player);
-    player.click(0);
+    first.open(player);
+    second.open(player);
+    player.simulateInventoryClick(0);
 
     assertThat(first.closes).hasValue(1);
     assertThat(firstClicks).hasValue(0);
@@ -171,11 +152,9 @@ class MenuManagerTest {
 
   @Test
   void cancelledOpen_leavesNoSession() {
-    final FakePlayer player = new FakePlayer();
-    final Menu menu = new TestMenu();
+    Events.subscribe(InventoryOpenEvent.class).handler(event -> event.setCancelled(true));
 
-    player.cancelNextOpen = true;
-    menu.open(player.player);
+    new TestMenu().open(player);
 
     assertThat(MenuManager.getOpenedMenus()).isEmpty();
     assertThat(MenuManager.getMenus()).isEmpty();
@@ -183,43 +162,64 @@ class MenuManagerTest {
 
   @Test
   void cancelledReopen_leavesNoSession() {
-    final FakePlayer player = new FakePlayer();
     final Menu menu = new TestMenu();
-    menu.open(player.player);
+    menu.open(player);
+    Events.subscribe(InventoryOpenEvent.class).handler(event -> event.setCancelled(true));
 
-    player.cancelNextOpen = true;
-    menu.open(player.player);
+    menu.open(player);
 
     assertThat(MenuManager.getOpenedMenus()).isEmpty();
     assertThat(MenuManager.getMenus()).isEmpty();
   }
 
   @Test
-  void pagedNavigation_movesBetweenPagesAndStopsAtEnds() {
-    final FakePlayer player = new FakePlayer();
+  void onCloseReturningTrue_reopensMenuNextTick() {
+    final TestMenu menu = new TestMenu();
+    menu.reopenOnClose.set(true);
+    menu.open(player);
+
+    player.closeInventory();
+    assertThat(player.getOpenInventory().getTopInventory()).isNotSameAs(menu.getInventory());
+
+    menu.reopenOnClose.set(false);
+    server.getScheduler().performOneTick();
+    assertThat(player.getOpenInventory().getTopInventory()).isSameAs(menu.getInventory());
+  }
+
+  @Test
+  void quit_cleansUpSession() {
+    new TestMenu().open(player);
+
+    player.disconnect();
+
+    assertThat(MenuManager.getOpenedMenus()).isEmpty();
+    assertThat(MenuManager.getMenus()).isEmpty();
+  }
+
+  @Test
+  void pagedNavigation_movesBetweenPagesOnNextTickAndStopsAtEnds() {
     final PagedMenu menu = pagedMenu(10);
     final List<Menu> pages = menu.getPages();
 
-    menu.open(player.player);
-    player.click(8);
-    assertThat(player.view.getTopInventory()).isSameAs(pages.get(0).getInventory());
-    tick();
-    assertThat(player.view.getTopInventory()).isSameAs(pages.get(1).getInventory());
-    assertThat(MenuManager.getOpenedPages()).containsEntry(player.uuid, 1);
+    menu.open(player);
+    player.simulateInventoryClick(8);
+    assertThat(openTopInventory()).isSameAs(pages.get(0).getInventory());
+    server.getScheduler().performOneTick();
+    assertThat(openTopInventory()).isSameAs(pages.get(1).getInventory());
+    assertThat(MenuManager.getOpenedPages()).containsEntry(player.getUniqueId(), 1);
 
-    player.click(8);
-    tick();
-    assertThat(player.view.getTopInventory()).isSameAs(pages.get(1).getInventory());
+    player.simulateInventoryClick(8);
+    server.getScheduler().performOneTick();
+    assertThat(openTopInventory()).isSameAs(pages.get(1).getInventory());
 
-    player.click(7);
-    tick();
-    assertThat(player.view.getTopInventory()).isSameAs(pages.get(0).getInventory());
-    assertThat(MenuManager.getOpenedPages()).containsEntry(player.uuid, 0);
+    player.simulateInventoryClick(7);
+    server.getScheduler().performOneTick();
+    assertThat(openTopInventory()).isSameAs(pages.get(0).getInventory());
+    assertThat(MenuManager.getOpenedPages()).containsEntry(player.getUniqueId(), 0);
   }
 
   @Test
   void pagedNavigation_doesNotTreatPageChangeAsClose() {
-    final FakePlayer player = new FakePlayer();
     final AtomicInteger closes = new AtomicInteger();
     final PagedMenu menu =
         pagedMenu(
@@ -230,70 +230,62 @@ class MenuManagerTest {
             });
     final List<Menu> pages = menu.getPages();
 
-    menu.open(player.player);
-    player.click(8);
-    tick();
-    tick();
+    menu.open(player);
+    player.simulateInventoryClick(8);
+    server.getScheduler().performTicks(2);
 
     assertThat(closes).hasValue(0);
-    assertThat(player.view.getTopInventory()).isSameAs(pages.get(1).getInventory());
-    assertThat(MenuManager.getOpenedPages()).containsEntry(player.uuid, 1);
+    assertThat(openTopInventory()).isSameAs(pages.get(1).getInventory());
+    assertThat(MenuManager.getOpenedPages()).containsEntry(player.getUniqueId(), 1);
     assertThat(MenuManager.getMenus()).containsOnlyKeys(pages.get(1).getUuid());
 
-    player.close();
+    player.closeInventory();
     assertThat(closes).hasValue(1);
   }
 
   @Test
   void pagedNavigation_afterMenuClosedBeforeNextTick_doesNotReopen() {
-    final FakePlayer player = new FakePlayer();
     final PagedMenu menu = pagedMenu(10);
 
-    menu.open(player.player);
-    player.click(8);
-    player.close();
-    tick();
+    menu.open(player);
+    player.simulateInventoryClick(8);
+    player.closeInventory();
+    server.getScheduler().performOneTick();
 
-    assertThat(player.view).isSameAs(player.craftingView);
+    assertThat(player.getOpenInventory().getType()).isEqualTo(InventoryType.CRAFTING);
     assertThat(MenuManager.getOpenedMenus()).isEmpty();
   }
 
   @Test
   void pagedNavigation_withoutRecordedPage_doesNothing() {
-    final FakePlayer player = new FakePlayer();
-    final PagedMenu menu = pagedMenu(10);
-    final Menu page = menu.getPages().get(1);
-    page.open(player.player);
+    final Menu page = pagedMenu(10).getPages().get(1);
+    page.open(player);
 
-    assertThatCode(() -> player.click(7)).doesNotThrowAnyException();
-    tick();
-    assertThat(player.view.getTopInventory()).isSameAs(page.getInventory());
+    player.simulateInventoryClick(7);
+    server.getScheduler().performOneTick();
+
+    assertThat(openTopInventory()).isSameAs(page.getInventory());
   }
 
   @Test
   void closeAll_closesOpenMenusAndClearsSessionsWithoutOnClose() {
-    final FakePlayer viewer = new FakePlayer();
-    final FakePlayer pagedViewer = new FakePlayer();
+    final TestPlayerMock pagedViewer = server.addPlayer();
     final TestMenu menu = new TestMenu();
-    final PagedMenu pagedMenu = pagedMenu(10);
-    menu.open(viewer.player);
-    pagedMenu.open(pagedViewer.player);
+    menu.open(player);
+    pagedMenu(10).open(pagedViewer);
 
     MenuManager.closeAll();
 
-    verify(viewer.player).closeInventory();
-    verify(pagedViewer.player).closeInventory();
-    assertThat(viewer.view).isSameAs(viewer.craftingView);
+    assertThat(player.getOpenInventory().getType()).isEqualTo(InventoryType.CRAFTING);
+    assertThat(pagedViewer.getOpenInventory().getType()).isEqualTo(InventoryType.CRAFTING);
     assertThat(menu.closes).hasValue(0);
     assertThat(MenuManager.getMenus()).isEmpty();
     assertThat(MenuManager.getOpenedMenus()).isEmpty();
     assertThat(MenuManager.getOpenedPages()).isEmpty();
   }
 
-  private void tick() {
-    final List<Runnable> tasks = new ArrayList<>(nextTick);
-    nextTick.clear();
-    tasks.forEach(Runnable::run);
+  private Inventory openTopInventory() {
+    return player.getOpenInventory().getTopInventory();
   }
 
   private static PagedMenu pagedMenu(final int buttons) {
@@ -346,20 +338,13 @@ class MenuManagerTest {
   }
 
   private static ItemStack stack() {
-    final ItemStack stack = mock(ItemStack.class);
-    when(stack.clone()).thenReturn(stack);
-    return stack;
-  }
-
-  private static Inventory inventory(final int size) {
-    final Inventory inventory = mock(Inventory.class);
-    when(inventory.getSize()).thenReturn(size);
-    return inventory;
+    return new ItemStack(Material.DIAMOND);
   }
 
   private static final class TestMenu extends Menu {
 
     private final AtomicInteger closes = new AtomicInteger();
+    private final AtomicBoolean reopenOnClose = new AtomicBoolean();
 
     private TestMenu() {
       super(MENU_SIZE, "Test");
@@ -368,80 +353,7 @@ class MenuManagerTest {
     @Override
     public boolean onClose(final InventoryCloseEvent event) {
       closes.incrementAndGet();
-      return false;
-    }
-  }
-
-  /**
-   * A player whose {@code openInventory} behaves like CraftBukkit's: the currently open container
-   * is closed (firing its close event synchronously) before the new one is shown, and a cancelled
-   * open leaves the player with only their own inventory.
-   */
-  private final class FakePlayer {
-
-    private final UUID uuid = UUID.randomUUID();
-    private final Player player = mock(Player.class);
-    private final Inventory bottom = inventory(36);
-    private final InventoryView craftingView = view(inventory(5));
-    private InventoryView view = craftingView;
-    private boolean cancelNextOpen;
-
-    private FakePlayer() {
-      when(player.getUniqueId()).thenReturn(uuid);
-      when(player.isOnline()).thenReturn(true);
-      bukkit.when(() -> Bukkit.getPlayer(uuid)).thenReturn(player);
-      doAnswer(
-              invocation -> {
-                close();
-                return null;
-              })
-          .when(player)
-          .closeInventory();
-      when(player.getOpenInventory()).thenAnswer(invocation -> view);
-      when(player.openInventory(any(Inventory.class)))
-          .thenAnswer(invocation -> {
-            if (!view.equals(craftingView)) {
-              final InventoryView closing = view;
-              manager.handleClose(new InventoryCloseEvent(closing));
-              view = craftingView;
-            }
-
-            if (cancelNextOpen) {
-              cancelNextOpen = false;
-              return null;
-            }
-
-            view = view(invocation.getArgument(0));
-            return view;
-          });
-    }
-
-    private void close() {
-      manager.handleClose(new InventoryCloseEvent(view));
-      view = craftingView;
-    }
-
-    private InventoryClickEvent click(final int rawSlot) {
-      final InventoryClickEvent event =
-          new InventoryClickEvent(
-              view, SlotType.CONTAINER, rawSlot, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-      manager.handleClick(event);
-      return event;
-    }
-
-    private InventoryView view(final Inventory top) {
-      final InventoryView view = mock(InventoryView.class);
-      when(view.getTopInventory()).thenReturn(top);
-      when(view.getBottomInventory()).thenReturn(bottom);
-      when(view.getPlayer()).thenReturn(player);
-      when(view.getInventory(anyInt()))
-          .thenAnswer(invocation -> (int) invocation.getArgument(0) < top.getSize() ? top : bottom);
-      when(view.convertSlot(anyInt()))
-          .thenAnswer(invocation -> {
-            final int raw = invocation.getArgument(0);
-            return raw < top.getSize() ? raw : raw - top.getSize();
-          });
-      return view;
+      return reopenOnClose.get();
     }
   }
 }

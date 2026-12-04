@@ -20,6 +20,7 @@ dependencyResolutionManagement {
         maven("https://s01.oss.sonatype.org/content/repositories/snapshots/")
         maven("https://repo.codemc.org/repository/maven-public")
         maven("https://libraries.minecraft.net/")
+        maven("https://repo.papermc.io/repository/maven-public/")
     }
 }
 

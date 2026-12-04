@@ -2,107 +2,72 @@ package dev.demeng.pluginbase.cooldown;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.OptionalLong;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class CooldownTest {
 
   @Test
-  void of_storesDurationInMillis() {
-    Cooldown cd = Cooldown.of(2, TimeUnit.SECONDS);
-    assertThat(cd.getDuration()).isEqualTo(2000);
+  void ofTicks_convertsTicksToMillis() {
+    assertThat(Cooldown.ofTicks(20).getDuration()).isEqualTo(1000);
   }
 
   @Test
-  void ofTicks_convertsToMillis() {
-    Cooldown cd = Cooldown.ofTicks(20);
-    assertThat(cd.getDuration()).isEqualTo(1000);
+  void test_passesOnceThenBlocksUntilDurationElapses() {
+    final Cooldown cooldown = Cooldown.of(1, TimeUnit.HOURS);
+
+    assertThat(cooldown.test()).isTrue();
+    assertThat(cooldown.test()).isFalse();
+    assertThat(cooldown.testSilently()).isFalse();
   }
 
   @Test
-  void testSilently_beforeAnyTest_returnsTrue() {
-    Cooldown cd = Cooldown.of(1, TimeUnit.HOURS);
-    assertThat(cd.testSilently()).isTrue();
+  void test_passesAgainOnceDurationHasElapsed() {
+    final Cooldown cooldown = Cooldown.of(10, TimeUnit.SECONDS);
+    cooldown.setLastTested(System.currentTimeMillis() - 11_000);
+
+    assertThat(cooldown.test()).isTrue();
+    assertThat(cooldown.remainingMillis()).isPositive();
   }
 
   @Test
-  void test_resetsTimer() {
-    Cooldown cd = Cooldown.of(1, TimeUnit.HOURS);
-    assertThat(cd.test()).isTrue();
-    assertThat(cd.getLastTested()).isPresent();
+  void testSilently_doesNotStartCooldown() {
+    final Cooldown cooldown = Cooldown.of(1, TimeUnit.HOURS);
+
+    assertThat(cooldown.testSilently()).isTrue();
+    assertThat(cooldown.testSilently()).isTrue();
+    assertThat(cooldown.getLastTested()).isEmpty();
   }
 
   @Test
-  void test_whileCooldownActive_returnsFalse() {
-    Cooldown cd = Cooldown.of(1, TimeUnit.HOURS);
-    cd.test();
-    assertThat(cd.test()).isFalse();
+  void remainingTime_reflectsTimeSinceLastTest() {
+    final Cooldown cooldown = Cooldown.of(10, TimeUnit.SECONDS);
+    assertThat(cooldown.remainingMillis()).isZero();
+
+    cooldown.setLastTested(System.currentTimeMillis() - 4_000);
+
+    assertThat(cooldown.remainingTime(TimeUnit.SECONDS)).isBetween(5L, 6L);
   }
 
   @Test
-  void test_afterCooldownExpires_returnsTrue() {
-    Cooldown cd = Cooldown.of(1, TimeUnit.MILLISECONDS);
-    cd.test();
-    try {
-      Thread.sleep(5);
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-    }
-    assertThat(cd.test()).isTrue();
+  void setLastTested_nonPositive_clearsLastTested() {
+    final Cooldown cooldown = Cooldown.of(1, TimeUnit.SECONDS);
+    cooldown.reset();
+
+    cooldown.setLastTested(-1);
+
+    assertThat(cooldown.getLastTested()).isEmpty();
+    assertThat(cooldown.testSilently()).isTrue();
   }
 
   @Test
-  void remainingMillis_neverTested_returnsZero() {
-    Cooldown cd = Cooldown.of(5, TimeUnit.SECONDS);
-    assertThat(cd.remainingMillis()).isZero();
-  }
-
-  @Test
-  void remainingMillis_afterTest_returnsPositive() {
-    Cooldown cd = Cooldown.of(5, TimeUnit.SECONDS);
-    cd.test();
-    assertThat(cd.remainingMillis()).isPositive();
-  }
-
-  @Test
-  void remainingTime_convertsUnits() {
-    Cooldown cd = Cooldown.of(10, TimeUnit.SECONDS);
-    cd.test();
-    assertThat(cd.remainingTime(TimeUnit.SECONDS)).isBetween(9L, 10L);
-  }
-
-  @Test
-  void reset_updatesLastTested() {
-    Cooldown cd = Cooldown.of(1, TimeUnit.SECONDS);
-    assertThat(cd.getLastTested()).isEmpty();
-    cd.reset();
-    assertThat(cd.getLastTested()).isPresent();
-  }
-
-  @Test
-  void getLastTested_neverTested_isEmpty() {
-    Cooldown cd = Cooldown.of(1, TimeUnit.SECONDS);
-    assertThat(cd.getLastTested()).isEqualTo(OptionalLong.empty());
-  }
-
-  @Test
-  void setLastTested_zeroOrNegative_clearsValue() {
-    Cooldown cd = Cooldown.of(1, TimeUnit.SECONDS);
-    cd.reset();
-    cd.setLastTested(0);
-    assertThat(cd.getLastTested()).isEmpty();
-    cd.reset();
-    cd.setLastTested(-1);
-    assertThat(cd.getLastTested()).isEmpty();
-  }
-
-  @Test
-  void copy_createsIndependentInstance() {
-    Cooldown original = Cooldown.of(5, TimeUnit.SECONDS);
+  void copy_keepsDurationButNotLastTested() {
+    final Cooldown original = Cooldown.of(5, TimeUnit.SECONDS);
     original.test();
-    Cooldown copy = original.copy();
-    assertThat(copy.getDuration()).isEqualTo(original.getDuration());
+
+    final Cooldown copy = original.copy();
+
+    assertThat(copy.getDuration()).isEqualTo(5000);
     assertThat(copy.getLastTested()).isEmpty();
   }
 }

@@ -2,10 +2,7 @@ package dev.demeng.pluginbase.plugin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.withSettings;
 
 import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.ServerProperties;
@@ -13,6 +10,7 @@ import dev.demeng.pluginbase.exceptions.BaseException;
 import dev.demeng.pluginbase.scheduler.BaseExecutors;
 import dev.demeng.pluginbase.scheduler.Task;
 import dev.demeng.pluginbase.scheduler.threadlock.PendingServerThreadLocks;
+import dev.demeng.pluginbase.testing.PluginBaseTest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -21,25 +19,27 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+/**
+ * Calls {@link BasePlugin#onDisable()} directly, because the plugin manager swallows anything it
+ * throws. {@link ServerProperties#clearCache()} is the one teardown stage that can be made to fail.
+ */
+@PluginBaseTest(plugin = BasePluginShutdownTest.FailingPlugin.class)
 class BasePluginShutdownTest {
 
-  private TestPlugin plugin;
+  private FailingPlugin plugin;
   private List<String> shutdownSteps;
   private Task boundTask;
   private MockedStatic<BaseExecutors> executors;
   private MockedStatic<PendingServerThreadLocks> locks;
 
   @BeforeEach
-  void setUp() {
-    plugin = TestPlugin.create();
-    plugin.onLoad();
-
+  void setUp(final FailingPlugin plugin) {
+    this.plugin = plugin;
     shutdownSteps = new ArrayList<>();
     plugin.bind(() -> shutdownSteps.add("close resource"));
     boundTask = Schedulers.async().runRepeating(task -> {}, 1, TimeUnit.HOURS, 1, TimeUnit.HOURS);
     plugin.bind(boundTask);
 
-    // The shared async executor cannot be restarted once it is shut down.
     executors = mockStatic(BaseExecutors.class);
     executors.when(BaseExecutors::shutdown).thenAnswer(inv -> shutdownSteps.add("stop executor"));
     executors
@@ -56,7 +56,6 @@ class BasePluginShutdownTest {
     locks.close();
     executors.close();
     boundTask.stop();
-    BaseManager.setPlugin(null);
   }
 
   @Test
@@ -107,22 +106,17 @@ class BasePluginShutdownTest {
     assertThatThrownBy(BaseManager::getPlugin).isInstanceOf(BaseException.class);
   }
 
-  /**
-   * Instantiated through Mockito without running constructors, because {@code JavaPlugin} refuses
-   * construction outside a plugin class loader. All methods call through to the real code.
-   */
-  static class TestPlugin extends BasePlugin {
+  /** Throws from {@link #disable()} once, so the harness can still disable it afterwards. */
+  public static class FailingPlugin extends BasePlugin {
 
-    RuntimeException disableFailure;
-
-    static TestPlugin create() {
-      return mock(TestPlugin.class, withSettings().defaultAnswer(CALLS_REAL_METHODS));
-    }
+    private RuntimeException disableFailure;
 
     @Override
     protected void disable() {
-      if (disableFailure != null) {
-        throw disableFailure;
+      final RuntimeException failure = disableFailure;
+      disableFailure = null;
+      if (failure != null) {
+        throw failure;
       }
     }
   }

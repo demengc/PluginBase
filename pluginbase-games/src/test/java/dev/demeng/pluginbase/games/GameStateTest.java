@@ -2,56 +2,61 @@ package dev.demeng.pluginbase.games;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.same;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.when;
 
-import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.exceptions.PluginErrorException;
-import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.terminable.composite.CompositeClosingException;
 import dev.demeng.pluginbase.terminable.composite.CompositeTerminable;
+import dev.demeng.pluginbase.testing.PluginBaseTest;
+import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.bukkit.command.CommandSender;
-import org.bukkit.plugin.PluginDescriptionFile;
-import org.bukkit.plugin.java.JavaPlugin;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 
+@PluginBaseTest
 class GameStateTest {
 
-  private MockedStatic<Common> common;
+  @Test
+  void lifecycle_startsOnceUpdatesUntilDurationThenEnds() {
+    final TestState state = new TestState(60_000);
 
-  @BeforeEach
-  void mockErrorReporting() {
-    final JavaPlugin plugin = mock(JavaPlugin.class);
-    when(plugin.getDescription()).thenReturn(new PluginDescriptionFile("Test", "1.0", "Test"));
-    BaseManager.setPlugin(plugin);
-    common = mockStatic(Common.class);
-  }
+    state.update();
+    state.start();
+    state.start();
+    state.update();
+    state.end();
+    state.update();
+    state.end();
 
-  @AfterEach
-  void closeMocks() {
-    common.close();
-    BaseManager.setPlugin(null);
+    assertThat(state.startCalls).isEqualTo(1);
+    assertThat(state.updateCalls).isEqualTo(1);
+    assertThat(state.endCalls).isEqualTo(1);
+    assertThat(state.isEnded()).isTrue();
   }
 
   @Test
-  void start_whenOnStartThrows_closesRegistryOnceAndEndsState() {
+  void update_endsStateOnceDurationHasElapsed() {
+    final TestState state = new TestState(0);
+    final AtomicInteger closes = new AtomicInteger();
+    state.bind(closes::incrementAndGet);
+
+    state.start();
+    state.update();
+
+    assertThat(state.isEnded()).isTrue();
+    assertThat(state.updateCalls).isZero();
+    assertThat(state.endCalls).isEqualTo(1);
+    assertThat(closes).hasValue(1);
+  }
+
+  @Test
+  void start_whenOnStartThrows_closesRegistryOnceAndEndsState(final TestServerMock server) {
     final RuntimeException failure = new IllegalStateException("boom");
-    final FailingState state = new FailingState(failure);
+    final TestState state = new TestState(60_000);
+    state.startFailure = failure;
     final AtomicInteger closes = new AtomicInteger();
     state.bind(closes::incrementAndGet);
 
     assertThatThrownBy(state::start).isInstanceOf(PluginErrorException.class);
-    common.verify(
-        () -> Common.error(same(failure), anyString(), anyBoolean(), any(CommandSender[].class)));
+    assertThat(server.drainConsole()).contains("Description: Exception during state start.");
 
     state.end();
     state.start();
@@ -66,14 +71,13 @@ class GameStateTest {
   void start_whenOnStartThrowsAndRegistryCloseFails_attachesCloseFailureAsSuppressed() {
     final RuntimeException failure = new IllegalStateException("boom");
     final Exception closeFailure = new Exception("close failed");
-    final FailingState state = new FailingState(failure);
+    final TestState state = new TestState(60_000);
+    state.startFailure = failure;
     state.bind(() -> {
       throw closeFailure;
     });
 
     assertThatThrownBy(state::start).isInstanceOf(PluginErrorException.class);
-    common.verify(
-        () -> Common.error(same(failure), anyString(), anyBoolean(), any(CommandSender[].class)));
 
     assertThat(failure.getSuppressed())
         .singleElement()
@@ -84,7 +88,7 @@ class GameStateTest {
 
   @Test
   void close_whenBoundToClosedParent_endsStateOnce() throws Exception {
-    final CountingState state = new CountingState();
+    final TestState state = new TestState(60_000);
     final AtomicInteger closes = new AtomicInteger();
     state.bind(closes::incrementAndGet);
     final CompositeTerminable parent = CompositeTerminable.create();
@@ -102,7 +106,7 @@ class GameStateTest {
 
   @Test
   void close_whenNeverStarted_doesNothing() {
-    final CountingState state = new CountingState();
+    final TestState state = new TestState(60_000);
 
     state.close();
 
@@ -110,45 +114,30 @@ class GameStateTest {
     assertThat(state.endCalls).isZero();
   }
 
-  private static final class CountingState extends GameState {
+  static final class TestState extends GameState {
 
-    private int endCalls;
+    private final long duration;
+    private RuntimeException startFailure;
+    int startCalls;
+    int updateCalls;
+    int endCalls;
 
-    @Override
-    protected void onStart() {}
-
-    @Override
-    protected void onUpdate() {}
-
-    @Override
-    protected void onEnd() {
-      endCalls++;
-    }
-
-    @Override
-    protected long getDuration() {
-      return 0;
-    }
-  }
-
-  private static final class FailingState extends GameState {
-
-    private final RuntimeException failure;
-    private int startCalls;
-    private int endCalls;
-
-    private FailingState(final RuntimeException failure) {
-      this.failure = failure;
+    TestState(final long duration) {
+      this.duration = duration;
     }
 
     @Override
     protected void onStart() {
       startCalls++;
-      throw failure;
+      if (startFailure != null) {
+        throw startFailure;
+      }
     }
 
     @Override
-    protected void onUpdate() {}
+    protected void onUpdate() {
+      updateCalls++;
+    }
 
     @Override
     protected void onEnd() {
@@ -157,7 +146,7 @@ class GameStateTest {
 
     @Override
     protected long getDuration() {
-      return 0;
+      return duration;
     }
   }
 }

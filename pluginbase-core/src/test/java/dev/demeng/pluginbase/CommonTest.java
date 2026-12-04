@@ -3,36 +3,87 @@ package dev.demeng.pluginbase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.demeng.pluginbase.item.ItemBuilder;
+import dev.demeng.pluginbase.testing.PluginBaseTest;
+import dev.demeng.pluginbase.testing.TestPlayerMock;
+import dev.demeng.pluginbase.testing.TestPlugin;
+import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.ArrayList;
 import java.util.List;
+import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+@PluginBaseTest
 class CommonTest {
 
-  @Test
-  void forEachInt_expandsListsOfNumbersAndRanges() {
-    final List<Integer> result = new ArrayList<>();
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {"7|7", "1,3,5|1,3,5", "2-5|2,3,4,5", "1-2,8,10-11|1,2,8,10,11"})
+  void forEachInt_expandsListsAndRanges(final String input, final String expected) {
+    final List<String> values = new ArrayList<>();
 
-    Common.forEachInt("1,3-5,9", result::add);
+    Common.forEachInt(input, value -> values.add(String.valueOf(value)));
 
-    assertThat(result).containsExactly(1, 3, 4, 5, 9);
+    assertThat(String.join(",", values)).isEqualTo(expected);
   }
 
   @Test
   void forEachInt_stopsAtIntegerMaxValue() {
-    final List<Integer> result = new ArrayList<>();
+    final List<Integer> values = new ArrayList<>();
 
-    Common.forEachInt((Integer.MAX_VALUE - 1) + "-" + Integer.MAX_VALUE, result::add);
+    Common.forEachInt((Integer.MAX_VALUE - 1) + "-" + Integer.MAX_VALUE, values::add);
 
-    assertThat(result).containsExactly(Integer.MAX_VALUE - 1, Integer.MAX_VALUE);
+    assertThat(values).containsExactly(Integer.MAX_VALUE - 1, Integer.MAX_VALUE);
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"1,2,", "1,,2", "1-5-", "1-2-3", ""})
-  void forEachInt_rejectsEmptyOrExtraParts(final String str) {
-    assertThatThrownBy(() -> Common.forEachInt(str, i -> {}))
+  @ValueSource(strings = {"a", "1-b", "1-2-3", "1,2,", "1,,2", "1-5-", ""})
+  void forEachInt_rejectsInvalidSequences(final String input) {
+    assertThatThrownBy(() -> Common.forEachInt(input, value -> {}))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void hasPermission_treatsBlankAndNoneAsAllowed(final TestServerMock server) {
+    final TestPlayerMock player = server.addPlayer();
+
+    assertThat(Common.hasPermission(player, null)).isTrue();
+    assertThat(Common.hasPermission(player, "")).isTrue();
+    assertThat(Common.hasPermission(player, "NONE")).isTrue();
+    assertThat(Common.hasPermission(player, "pb.admin")).isFalse();
+  }
+
+  @Test
+  void error_reportsToConsoleAndPlayersAndCanDisablePlugin(
+      final TestServerMock server, final TestPlugin plugin) {
+    final TestPlayerMock player = server.addPlayer();
+    server.drainConsole();
+
+    Common.error(null, "Database is down", true, player);
+
+    assertThat(server.drainConsole())
+        .contains("An internal error has occurred in TestPlugin.", "Description: Database is down");
+    assertThat(player.nextPlainMessage())
+        .isEqualTo(
+            "An internal error has occurred in TestPlugin. Check the console for more information.");
+    assertThat(plugin.isEnabled()).isFalse();
+  }
+
+  @Test
+  void applyOperator_transformsNameAndLoreOfCopy() {
+    final ItemStack original =
+        ItemBuilder.create(Material.PAPER).name("&aHi %name%").lore("&7From %name%").get();
+
+    final ItemStack replaced =
+        Common.applyOperator(original, str -> str.replace("%name%", "Steve"));
+
+    assertThat(replaced.getItemMeta().getDisplayName()).isEqualTo("§aHi Steve");
+    assertThat(replaced.getItemMeta().getLore()).containsExactly("§7From Steve");
+    assertThat(original.getItemMeta().getDisplayName()).isEqualTo("§aHi %name%");
   }
 }

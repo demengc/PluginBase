@@ -1,131 +1,139 @@
 package dev.demeng.pluginbase.input;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
-import dev.demeng.pluginbase.plugin.BaseManager;
-import dev.demeng.pluginbase.text.Text;
+import dev.demeng.pluginbase.Common;
+import dev.demeng.pluginbase.testing.PluginBaseTest;
+import dev.demeng.pluginbase.testing.TestPlayerMock;
+import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
-import org.bukkit.Server;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.conversations.Conversation;
-import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitScheduler;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 
+@PluginBaseTest
 class ChatInputRequestTest {
 
   private static final long FIVE_MINUTES_IN_TICKS = 5 * 60 * 20;
 
-  private final BukkitScheduler scheduler = mock(BukkitScheduler.class);
-  private final Player player = mock(Player.class);
+  private final List<Integer> accepted = new ArrayList<>();
+  private final AtomicInteger exits = new AtomicInteger();
 
-  private MockedStatic<Text> text;
+  private TestServerMock server;
+  private TestPlayerMock player;
+  private int titleResetsBeforeStart;
 
   @BeforeEach
-  void setUp() {
-    final JavaPlugin plugin = mock(JavaPlugin.class);
-    final Server server = mock(Server.class);
-    when(plugin.getServer()).thenReturn(server);
-    when(server.getScheduler()).thenReturn(scheduler);
-    BaseManager.setPlugin(plugin);
-    text = mockStatic(Text.class);
+  void setUp(final TestServerMock server) {
+    this.server = server;
+    this.player = server.addPlayer();
+    this.titleResetsBeforeStart = player.getTitleResets();
   }
 
-  @AfterEach
-  void tearDown() {
-    text.close();
-    BaseManager.setPlugin(null);
+  private ChatInputRequest<Integer> request() {
+    return ChatInputRequest.create(Common::checkInt)
+        .withInitialMessage("Enter a number")
+        .withRetryMessage("Not a number")
+        .withTimeoutMessage("Too slow")
+        .onFinish(accepted::add)
+        .onExit(exits::incrementAndGet);
+  }
+
+  @Test
+  void start_showsTitleAndInitialMessage() {
+    request().withTitle("&6Number?").withSubtitle("&fType it in chat").start(player);
+
+    assertThat(player.nextTitle()).isEqualTo("§6Number?");
+    assertThat(player.nextSubTitle()).isEqualTo("§fType it in chat");
+    assertThat(player.nextPlainMessage()).isEqualTo("Enter a number");
+  }
+
+  @Test
+  void validInput_passesParsedValueToConsumerAndExits() {
+    request().start(player);
+
+    player.acceptConversationInput("42");
+
+    assertThat(accepted).containsExactly(42);
+    assertThat(exits).hasValue(1);
+    assertThat(player.getTitleResets()).isGreaterThan(titleResetsBeforeStart);
+  }
+
+  @Test
+  void invalidInput_promptsRetryUntilValid() {
+    request().start(player);
+    player.nextPlainMessage();
+
+    player.acceptConversationInput("abc");
+    assertThat(player.nextPlainMessage()).as("echoed input").isEqualTo("abc");
+    assertThat(player.nextPlainMessage()).isEqualTo("Not a number");
+    assertThat(accepted).isEmpty();
+    assertThat(exits).hasValue(0);
+
+    player.acceptConversationInput("7");
+    assertThat(accepted).containsExactly(7);
+  }
+
+  @Test
+  void exitValue_cancelsWithoutAcceptingInput() {
+    request().withExitValue("stop").start(player);
+
+    player.acceptConversationInput("stop");
+    player.acceptConversationInput("5");
+
+    assertThat(accepted).isEmpty();
+    assertThat(exits).hasValue(1);
+    assertThat(player.getTitleResets()).isGreaterThan(titleResetsBeforeStart);
   }
 
   @Test
   void inactivity_abandonsRequestAfterFiveMinutes() {
-    final Runnable onExit = mock(Runnable.class);
+    request().start(player);
+    player.nextPlainMessage();
 
-    ChatInputRequest.create(Function.identity())
-        .withTimeoutMessage("Too slow")
-        .onExit(onExit)
-        .start(player);
+    server.getScheduler().performTicks(FIVE_MINUTES_IN_TICKS - 1);
+    assertThat(exits).hasValue(0);
 
-    final ArgumentCaptor<Runnable> timeout = ArgumentCaptor.forClass(Runnable.class);
-    verify(scheduler)
-        .scheduleSyncDelayedTask(any(Plugin.class), timeout.capture(), eq(FIVE_MINUTES_IN_TICKS));
-    text.verify(() ->
-        Text.sendTitle(eq(player), any(), any(), eq(20), eq((int) FIVE_MINUTES_IN_TICKS), eq(20)));
-    text.verify(() -> Text.tell(eq(player), anyString()), never());
-    verify(onExit, never()).run();
+    server.getScheduler().performTicks(1);
+    assertThat(exits).hasValue(1);
+    assertThat(player.nextPlainMessage()).isEqualTo("Too slow");
 
-    timeout.getValue().run();
-
-    verify(player).abandonConversation(any());
-    text.verify(() -> Text.tell(player, "&cToo slow"));
-    text.verify(() -> Text.clearTitle(player));
-    verify(onExit).run();
+    player.acceptConversationInput("5");
+    assertThat(accepted).isEmpty();
   }
 
   @Test
   void conversations_keepIndependentRetryStateAndResponses() {
-    text.when(() -> Text.colorize(anyString())).thenAnswer(inv -> inv.getArgument(0));
-    text.when(Text::getPrefix).thenReturn("");
-    final Player other = mock(Player.class);
-    final List<Integer> responses = new ArrayList<>();
+    final TestPlayerMock other = server.addPlayer();
+    final ChatInputRequest<Integer> request = request();
+    request.start(player);
+    player.nextPlainMessage();
+    player.acceptConversationInput("abc");
 
-    final ChatInputRequest<Integer> request =
-        ChatInputRequest.create(ChatInputRequestTest::parseInt)
-            .withInitialMessage("Enter a number")
-            .withRetryMessage("Not a number")
-            .onFinish(responses::add);
+    request.start(other);
+    assertThat(other.nextPlainMessage()).isEqualTo("Enter a number");
 
-    final Conversation first = request.start(player);
-    final Conversation second = request.start(other);
+    other.acceptConversationInput("2");
+    player.acceptConversationInput("1");
 
-    first.acceptInput("abc");
-    verify(player).sendRawMessage("&cNot a number");
-
-    second.outputNextPrompt();
-    verify(other).sendRawMessage("Enter a number");
-
-    second.acceptInput("2");
-    first.acceptInput("1");
-
-    assertThat(responses).containsExactly(2, 1);
-    assertThat(first.getState()).isEqualTo(Conversation.ConversationState.ABANDONED);
-    assertThat(second.getState()).isEqualTo(Conversation.ConversationState.ABANDONED);
+    assertThat(accepted).containsExactly(2, 1);
+    assertThat(exits).hasValue(2);
   }
 
   @Test
   void abandoningReturnedConversation_cancelsRequest() {
-    final Runnable onExit = mock(Runnable.class);
-    final Conversation conversation =
-        ChatInputRequest.create(Function.identity()).onExit(onExit).start(player);
+    final Conversation conversation = request().start(player);
+    player.nextPlainMessage();
 
     conversation.abandon();
+    player.acceptConversationInput("5");
 
-    text.verify(() -> Text.clearTitle(player));
-    text.verify(() -> Text.tell(eq(player), anyString()), never());
-    verify(onExit).run();
     assertThat(conversation.getState()).isEqualTo(Conversation.ConversationState.ABANDONED);
-  }
-
-  private static Integer parseInt(final String str) {
-    try {
-      return Integer.parseInt(str);
-    } catch (final NumberFormatException ex) {
-      return null;
-    }
+    assertThat(exits).hasValue(1);
+    assertThat(accepted).isEmpty();
+    assertThat(player.nextPlainMessage()).as("no timeout message").isNull();
+    assertThat(player.getTitleResets()).isGreaterThan(titleResetsBeforeStart);
   }
 }

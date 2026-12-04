@@ -6,5 +6,5 @@ dependencies {
     compileOnly(project(":pluginbase-core"))
 
     testImplementation(project(":pluginbase-core"))
-    testImplementation(libs.spigot.api)
+    testImplementation(testFixtures(project(":pluginbase-core")))
 }

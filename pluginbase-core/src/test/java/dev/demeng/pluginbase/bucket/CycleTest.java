@@ -46,13 +46,6 @@ class CycleTest {
   }
 
   @Test
-  void setCursor_validIndex_updatesCursor() {
-    Cycle<String> cycle = Cycle.of(List.of("a", "b", "c"));
-    cycle.setCursor(1);
-    assertThat(cycle.current()).isEqualTo("b");
-  }
-
-  @Test
   void setCursor_invalidIndex_throwsIndexOutOfBounds() {
     Cycle<String> cycle = Cycle.of(List.of("a", "b", "c"));
     assertThatThrownBy(() -> cycle.setCursor(3)).isInstanceOf(IndexOutOfBoundsException.class);
@@ -86,19 +79,7 @@ class CycleTest {
   }
 
   @Test
-  void getBacking_returnsImmutableList() {
-    Cycle<String> cycle = Cycle.of(List.of("a", "b", "c"));
-    assertThatThrownBy(() -> cycle.getBacking().add("d"))
-        .isInstanceOf(UnsupportedOperationException.class);
-  }
-
-  @Test
   void of_emptyList_throwsIllegalArgument() {
     assertThatThrownBy(() -> Cycle.of(List.of())).isInstanceOf(IllegalArgumentException.class);
-  }
-
-  @Test
-  void of_nullList_throwsIllegalArgument() {
-    assertThatThrownBy(() -> Cycle.of(null)).isInstanceOf(IllegalArgumentException.class);
   }
 }

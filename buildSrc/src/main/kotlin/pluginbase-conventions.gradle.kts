@@ -72,6 +72,8 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    // XSeries probes for CraftBukkit/NMS classes during class initialization, which MockBukkit lacks.
+    systemProperty("xseries.xreflection.disable.minecraft", "true")
 }
 
 tasks.shadowJar {
