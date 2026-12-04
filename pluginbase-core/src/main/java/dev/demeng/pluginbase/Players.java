@@ -82,8 +82,10 @@ public final class Players {
   @NotNull
   public static Stream<Player> streamInRange(@NotNull final Location center, final double radius) {
     Objects.requireNonNull(center.getWorld(), "Provided location does not specify world");
+    final double radiusSquared = radius * radius;
     return center.getWorld().getNearbyEntities(center, radius, radius, radius).stream()
         .filter(e -> e.getType() == EntityType.PLAYER)
+        .filter(e -> e.getLocation().distanceSquared(center) <= radiusSquared)
         .map(Player.class::cast);
   }
 
