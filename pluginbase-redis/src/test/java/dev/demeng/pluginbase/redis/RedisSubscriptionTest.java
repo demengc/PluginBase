@@ -1,0 +1,243 @@
+package dev.demeng.pluginbase.redis;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import dev.demeng.pluginbase.plugin.BaseManager;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.logging.Logger;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import redis.clients.jedis.CommandArguments;
+import redis.clients.jedis.Connection;
+import redis.clients.jedis.Jedis;
+import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.exceptions.JedisConnectionException;
+
+class RedisSubscriptionTest {
+
+  private static final long TIMEOUT_MILLIS = 10_000;
+
+  private final List<Thread> workers = new CopyOnWriteArrayList<>();
+  private final Executor executor =
+      runnable -> {
+        final Thread thread = new Thread(runnable, "redis-subscription-test");
+        thread.setDaemon(true);
+        this.workers.add(thread);
+        thread.start();
+      };
+
+  private JedisPool pool;
+  private Redis redis;
+
+  @BeforeEach
+  void setUp() {
+    final JavaPlugin plugin = mock(JavaPlugin.class);
+    when(plugin.getLogger()).thenReturn(Logger.getLogger(RedisSubscriptionTest.class.getName()));
+    BaseManager.setPlugin(plugin);
+    this.pool = mock(JedisPool.class);
+  }
+
+  @AfterEach
+  void tearDown() throws InterruptedException {
+    if (this.redis != null) {
+      this.redis.close();
+    }
+
+    for (final Thread worker : this.workers) {
+      worker.join(TIMEOUT_MILLIS);
+    }
+
+    BaseManager.setPlugin(null);
+  }
+
+  @Test
+  void unsubscribe_allChannels_stopsWorkerWithoutResubscribing() throws InterruptedException {
+    final FakeServerConnection connection = new FakeServerConnection();
+    when(this.pool.getResource()).thenReturn(new Jedis(connection.mock));
+
+    this.redis = new Redis("server", this.pool, this.executor, "a", "b");
+    awaitUntil(() -> connection.subscribed().equals(Set.of("a", "b")));
+
+    this.redis.unsubscribe("a", "b");
+
+    assertThat(this.workers).hasSize(1);
+    this.workers.get(0).join(TIMEOUT_MILLIS);
+    assertThat(this.workers.get(0).isAlive()).isFalse();
+    assertThat(connection.subscribed()).isEmpty();
+    assertThat(connection.commands()).containsExactly("SUBSCRIBE [a, b]", "UNSUBSCRIBE [a, b]");
+    verify(this.pool, times(1)).getResource();
+    assertThat(this.redis.isSubscribed("a")).isFalse();
+    assertThat(this.redis.isSubscribed("b")).isFalse();
+  }
+
+  @Test
+  void subscribe_afterWorkerStopped_startsNewWorker() throws InterruptedException {
+    final FakeServerConnection first = new FakeServerConnection();
+    final FakeServerConnection second = new FakeServerConnection();
+    when(this.pool.getResource()).thenReturn(new Jedis(first.mock), new Jedis(second.mock));
+
+    this.redis = new Redis("server", this.pool, this.executor, "a");
+    awaitUntil(() -> first.subscribed().equals(Set.of("a")));
+    this.redis.unsubscribe("a");
+    this.workers.get(0).join(TIMEOUT_MILLIS);
+
+    assertThat(this.redis.subscribe("c")).isTrue();
+
+    awaitUntil(() -> second.subscribed().equals(Set.of("c")));
+    assertThat(this.workers).hasSize(2);
+    assertThat(this.redis.isSubscribed("a")).isFalse();
+    assertThat(this.redis.isSubscribed("c")).isTrue();
+  }
+
+  @Test
+  void reconnect_afterPartialChanges_resubscribesOnlyCurrentChannels() {
+    final FakeServerConnection first = new FakeServerConnection();
+    final FakeServerConnection second = new FakeServerConnection();
+    when(this.pool.getResource()).thenReturn(new Jedis(first.mock), new Jedis(second.mock));
+
+    this.redis = new Redis("server", this.pool, this.executor, "a", "b");
+    awaitUntil(() -> first.subscribed().equals(Set.of("a", "b")));
+
+    this.redis.subscribe("c");
+    this.redis.unsubscribe("a");
+    awaitUntil(() -> first.subscribed().equals(Set.of("b", "c")));
+
+    first.drop();
+
+    awaitUntil(() -> second.subscribed().equals(Set.of("b", "c")));
+    assertThat(second.commands()).containsExactly("SUBSCRIBE [b, c]");
+    assertThat(this.workers).hasSize(1);
+    assertThat(this.redis.isSubscribed("a")).isFalse();
+    assertThat(this.redis.isSubscribed("b")).isTrue();
+    assertThat(this.redis.isSubscribed("c")).isTrue();
+  }
+
+  private static void awaitUntil(final BooleanSupplier condition) {
+    final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TIMEOUT_MILLIS);
+
+    while (!condition.getAsBoolean()) {
+      if (System.nanoTime() > deadline) {
+        fail("Condition not met within " + TIMEOUT_MILLIS + " ms");
+      }
+
+      try {
+        Thread.sleep(10);
+      } catch (final InterruptedException ex) {
+        Thread.currentThread().interrupt();
+        fail("Interrupted while waiting");
+      }
+    }
+  }
+
+  /**
+   * Mocked Jedis connection that answers SUBSCRIBE and UNSUBSCRIBE the way a Redis server does and
+   * records the commands it receives.
+   */
+  private static final class FakeServerConnection {
+
+    private static final Object DROP = new Object();
+
+    private final Connection mock = mock(Connection.class);
+    private final BlockingQueue<Object> replies = new LinkedBlockingQueue<>();
+    private final Set<String> subscribed = new LinkedHashSet<>();
+    private final List<String> commands = new ArrayList<>();
+
+    private FakeServerConnection() {
+      doAnswer(
+              invocation -> {
+                this.handle(invocation.getArgument(0));
+                return null;
+              })
+          .when(this.mock)
+          .sendCommand(any(CommandArguments.class));
+
+      when(this.mock.getUnflushedObject())
+          .thenAnswer(
+              invocation -> {
+                final Object reply = this.replies.take();
+                if (reply == DROP) {
+                  throw new JedisConnectionException("Connection dropped");
+                }
+                return reply;
+              });
+    }
+
+    private synchronized void handle(final CommandArguments args) {
+      final String command = decode(args.get(0).getRaw());
+      final List<String> channels = new ArrayList<>();
+
+      for (int i = 1; i < args.size(); i++) {
+        channels.add(decode(args.get(i).getRaw()));
+      }
+
+      this.commands.add(command + " " + channels);
+
+      if ("SUBSCRIBE".equals(command)) {
+        for (final String channel : channels) {
+          this.subscribed.add(channel);
+          this.reply("subscribe", channel);
+        }
+      } else if ("UNSUBSCRIBE".equals(command)) {
+        final List<String> targets =
+            channels.isEmpty() ? new ArrayList<>(this.subscribed) : channels;
+
+        if (targets.isEmpty()) {
+          this.reply("unsubscribe", null);
+        }
+
+        for (final String channel : targets) {
+          this.subscribed.remove(channel);
+          this.reply("unsubscribe", channel);
+        }
+      }
+    }
+
+    private void reply(final String kind, final String channel) {
+      this.replies.add(
+          Arrays.asList(
+              encode(kind),
+              channel == null ? null : encode(channel),
+              (long) this.subscribed.size()));
+    }
+
+    private void drop() {
+      this.replies.add(DROP);
+    }
+
+    private synchronized Set<String> subscribed() {
+      return new LinkedHashSet<>(this.subscribed);
+    }
+
+    private synchronized List<String> commands() {
+      return new ArrayList<>(this.commands);
+    }
+
+    private static byte[] encode(final String value) {
+      return value.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String decode(final byte[] value) {
+      return new String(value, StandardCharsets.UTF_8);
+    }
+  }
+}
