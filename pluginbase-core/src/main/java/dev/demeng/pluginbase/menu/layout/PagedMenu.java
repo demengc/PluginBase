@@ -245,19 +245,29 @@ public abstract class PagedMenu implements IMenu {
 
   /**
    * Opens a specific page of the menu to the players. The current page is recorded only for players
-   * who end up viewing the page.
+   * who end up viewing the page. For players already viewing another page of this menu, the move
+   * does not call {@link #onClose(InventoryCloseEvent)}.
    *
    * @param index The index of the page (starts at 0)
-   * @param players THe players to open the page to
+   * @param players The players to open the page to
    */
   public void open(final int index, final Player... players) {
     final Menu page = pages.get(index);
     for (final Player player : players) {
-      page.open(player);
+      if (isViewingPage(player)) {
+        MenuManager.replace(page, player);
+      } else {
+        page.open(player);
+      }
       if (page.getUuid().equals(MenuManager.getOpenedMenus().get(player.getUniqueId()))) {
         MenuManager.getOpenedPages().put(player.getUniqueId(), index);
       }
     }
+  }
+
+  private boolean isViewingPage(final Player player) {
+    final UUID openMenu = MenuManager.getOpenedMenus().get(player.getUniqueId());
+    return openMenu != null && pages.stream().anyMatch(page -> page.getUuid().equals(openMenu));
   }
 
   private class Page extends Menu {

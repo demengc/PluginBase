@@ -219,6 +219,8 @@ Row 6:  [45][46][47][48][49][50][51][52][53]
 
 Override `onClose(InventoryCloseEvent)` in your menu subclass. Return `true` to re-open the menu (cancels close), `false` to allow it to close normally.
 
+For a `PagedMenu`, `onClose` is called when the player leaves the menu, not when they move between its pages.
+
 ## Full example with command registration
 
 ```java
