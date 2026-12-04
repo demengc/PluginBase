@@ -8,9 +8,9 @@ The `pluginbase-games` module provides a state machine for minigame phases. Add 
 
 ```xml
 <dependency>
-    <groupId>dev.demeng</groupId>
+    <groupId>dev.demeng.pluginbase</groupId>
     <artifactId>pluginbase-games</artifactId>
-    <version>1.36.1-SNAPSHOT</version>
+    <version>VERSION</version>
 </dependency>
 ```
 

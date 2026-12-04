@@ -12,9 +12,9 @@ Add `pluginbase-redis` as a dependency. Jedis and commons-pool2 are shaded into 
 
 ```xml
 <dependency>
-  <groupId>dev.demeng</groupId>
+  <groupId>dev.demeng.pluginbase</groupId>
   <artifactId>pluginbase-redis</artifactId>
-  <version>1.36.1-SNAPSHOT</version>
+  <version>VERSION</version>
 </dependency>
 ```
 

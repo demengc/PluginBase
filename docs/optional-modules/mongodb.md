@@ -12,9 +12,9 @@ Add `pluginbase-mongo` as a dependency. The MongoDB driver is shaded into the mo
 
 ```xml
 <dependency>
-  <groupId>dev.demeng</groupId>
+  <groupId>dev.demeng.pluginbase</groupId>
   <artifactId>pluginbase-mongo</artifactId>
-  <version>1.36.1-SNAPSHOT</version>
+  <version>VERSION</version>
 </dependency>
 ```
 
