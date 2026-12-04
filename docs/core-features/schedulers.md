@@ -94,11 +94,11 @@ When the plugin is disabled, any promise whose task is still waiting to run (for
 
 The async thread pool shuts down during disable, in this order:
 
-1. After your `disable()` method returns, the pool stops accepting work. Delayed and repeating async tasks that have not started are cancelled. Anything submitted from then on, including async work started from a bound terminable's `close()` method, is rejected with a `RejectedExecutionException`, and a promise whose async task is rejected completes exceptionally with it.
-2. The terminables bound to your plugin are closed.
+1. After your `disable()` method returns, the terminables bound to your plugin are closed. Async work started from a terminable's `close()` method (for example, a bound game state's `onEnd()`) is still accepted.
+2. The pool stops accepting work. Delayed and repeating async tasks that have not started are cancelled. Anything submitted from then on is rejected with a `RejectedExecutionException`, and a promise whose async task is rejected completes exceptionally with it.
 3. Tasks that are still running get up to 3 seconds to finish before they are interrupted.
 
-A task that is still running when step 2 happens may find its resource (such as a database connection) already closed, so finish any async work you depend on, such as saving data, inside `disable()`.
+Terminables close in the reverse order they were bound, so async work started from a `close()` method may find a resource bound earlier (such as a database connection) already closed by the time it runs. Finish any async work you depend on, such as saving data, inside `disable()`.
 
 ## TaskBuilder API
 
