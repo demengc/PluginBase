@@ -63,7 +63,8 @@ public interface Translator {
 
   /**
    * Returns the message that corresponds to the given key, using the current {@link #getLocale()}.
-   * If no such message is found, the key will be returned.
+   * Falls back to {@link Locale#ROOT} if the default locale has no such message. If no such message
+   * is found, the key will be returned.
    *
    * @param key Message key to fetch with
    * @return The translated message, or the key if not found.
@@ -72,8 +73,9 @@ public interface Translator {
   String get(@NotNull String key);
 
   /**
-   * Returns the message that corresponds to the given key, using the given locale. If no such
-   * message is found, the key will be returned.
+   * Returns the message that corresponds to the given key, using the given locale. Falls back to
+   * the default {@link #getLocale()} and then to {@link Locale#ROOT}. If no such message is found,
+   * the key will be returned.
    *
    * @param key Message key to fetch with
    * @param locale Locale to get with
@@ -84,8 +86,9 @@ public interface Translator {
 
   /**
    * Returns the message array that corresponds to the given key, using the current {@link
-   * #getLocale()}. Useful for multi-line translations such as item lore. If no such message is
-   * found, a single-element array containing the key will be returned.
+   * #getLocale()}, falling back to {@link Locale#ROOT}. Useful for multi-line translations such as
+   * item lore. If no such message is found, a single-element array containing the key will be
+   * returned.
    *
    * @param key Message key to fetch with
    * @return The translated message array, or a single-element array of the key if not found.
@@ -95,9 +98,10 @@ public interface Translator {
   }
 
   /**
-   * Returns the message array that corresponds to the given key, using the given locale. Useful for
-   * multi-line translations such as item lore. If no such message is found, a single-element array
-   * containing the key will be returned.
+   * Returns the message array that corresponds to the given key, using the given locale. Falls back
+   * to the default {@link #getLocale()} and then to {@link Locale#ROOT}. Useful for multi-line
+   * translations such as item lore. If no such message is found, a single-element array containing
+   * the key will be returned.
    *
    * @param key Message key to fetch with
    * @param locale Locale to get with
