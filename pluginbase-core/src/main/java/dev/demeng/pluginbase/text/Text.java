@@ -137,12 +137,14 @@ public final class Text {
   }
 
   /**
-   * Gets the localized string with the given key using the provided sender's locale. Uses the
-   * default locale if the localized string could not be resolved with the provided sender's locale.
+   * Gets the localized string with the given key using the provided sender's locale. Falls back to
+   * the default locale and then to {@link Locale#ROOT} if the localized string could not be
+   * resolved with the provided sender's locale.
    *
-   * <p>Uses {@link MessageFormat} internally for argument substitution. Single quotes in
-   * translation values must be doubled ({@code ''}) to appear literally, and curly braces used as
-   * literal text (not placeholders) must be quoted: {@code '{literal}'}.
+   * <p>Uses {@link MessageFormat} with the sender's locale for argument substitution, so numbers
+   * and dates are formatted for that locale. Single quotes in translation values must be doubled
+   * ({@code ''}) to appear literally, and curly braces used as literal text (not placeholders) must
+   * be quoted: {@code '{literal}'}.
    *
    * @param key The key of the message
    * @param sender The sender to get the locale of
@@ -160,19 +162,21 @@ public final class Text {
       return "";
     }
 
-    return MessageFormat.format(BaseManager.getTranslator().get(key, getLocale(sender)), args);
+    return localized(key, getLocale(sender), args);
   }
 
   /**
-   * Gets the localized string with the given key using the provided locale. Uses the default locale
-   * if the localized string could not be resolved with the provided locale.
+   * Gets the localized string with the given key using the provided locale. Falls back to the
+   * default locale and then to {@link Locale#ROOT} if the localized string could not be resolved
+   * with the provided locale.
    *
-   * <p>Uses {@link MessageFormat} internally for argument substitution. Single quotes in
-   * translation values must be doubled ({@code ''}) to appear literally, and curly braces used as
-   * literal text (not placeholders) must be quoted: {@code '{literal}'}.
+   * <p>Uses {@link MessageFormat} with the provided locale for argument substitution, so numbers
+   * and dates are formatted for that locale. Single quotes in translation values must be doubled
+   * ({@code ''}) to appear literally, and curly braces used as literal text (not placeholders) must
+   * be quoted: {@code '{literal}'}.
    *
    * @param key The key of the message
-   * @param locale The locale
+   * @param locale The locale, or null to use the default locale
    * @param args Arguments for positioned placeholders ({n})
    * @return The localized message, or key if unable to resolve
    */
@@ -188,14 +192,15 @@ public final class Text {
       return localized(key, BaseManager.getTranslator().getLocale(), args);
     }
 
-    return MessageFormat.format(BaseManager.getTranslator().get(key, locale), args);
+    return new MessageFormat(BaseManager.getTranslator().get(key, locale), locale).format(args);
   }
 
   /**
-   * Gets the localized string with the given key using the default locale.
+   * Gets the localized string with the given key using the default locale, falling back to {@link
+   * Locale#ROOT}.
    *
-   * <p>Uses {@link MessageFormat} internally for argument substitution. Single quotes in
-   * translation values must be doubled ({@code ''}) to appear literally.
+   * <p>Uses {@link MessageFormat} with the default locale for argument substitution. Single quotes
+   * in translation values must be doubled ({@code ''}) to appear literally.
    *
    * @param key The key of the message
    * @param args Arguments for positioned placeholders ({n})

@@ -39,6 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Logger;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 final class SimpleTranslator implements Translator {
 
@@ -108,16 +109,9 @@ final class SimpleTranslator implements Translator {
 
   @Override
   public @NotNull String get(@NotNull final String key, @NotNull final Locale locale) {
-    for (final LocaleReader registeredBundle : registeredBundles.getOrDefault(locale, EMPTY_LIST)) {
-      if (registeredBundle.containsKey(key)) {
-        return registeredBundle.get(key);
-      }
-    }
-    for (final LocaleReader registeredBundle :
-        registeredBundles.getOrDefault(this.locale, EMPTY_LIST)) {
-      if (registeredBundle.containsKey(key)) {
-        return registeredBundle.get(key);
-      }
+    final LocaleReader reader = findReader(key, locale);
+    if (reader != null) {
+      return reader.get(key);
     }
     LOGGER.fine(() ->
         "Translation key not found: \""
@@ -138,16 +132,9 @@ final class SimpleTranslator implements Translator {
   @Override
   public @NotNull String @NotNull [] getArray(
       @NotNull final String key, @NotNull final Locale locale) {
-    for (final LocaleReader registeredBundle : registeredBundles.getOrDefault(locale, EMPTY_LIST)) {
-      if (registeredBundle.containsKey(key)) {
-        return registeredBundle.getArray(key);
-      }
-    }
-    for (final LocaleReader registeredBundle :
-        registeredBundles.getOrDefault(this.locale, EMPTY_LIST)) {
-      if (registeredBundle.containsKey(key)) {
-        return registeredBundle.getArray(key);
-      }
+    final LocaleReader reader = findReader(key, locale);
+    if (reader != null) {
+      return reader.getArray(key);
     }
     LOGGER.fine(() ->
         "Translation array key not found: \""
@@ -158,6 +145,18 @@ final class SimpleTranslator implements Translator {
             + this.locale
             + ")");
     return new String[] {key};
+  }
+
+  private @Nullable LocaleReader findReader(
+      @NotNull final String key, @NotNull final Locale requested) {
+    for (final Locale candidate : List.of(requested, this.locale, Locale.ROOT)) {
+      for (final LocaleReader reader : registeredBundles.getOrDefault(candidate, EMPTY_LIST)) {
+        if (reader.containsKey(key)) {
+          return reader;
+        }
+      }
+    }
+    return null;
   }
 
   @Override

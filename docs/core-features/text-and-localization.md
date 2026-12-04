@@ -233,6 +233,10 @@ protected void enable() {
 BaseManager.getTranslator().addResourceBundle("messages", Locales.ENGLISH, Locales.SPANISH);
 ```
 
+### Lookup Order
+
+A key is looked up in the requested locale first (the player's client locale, or the locale you pass in), then in the translator's default locale, and finally in the root bundle (`messages.properties`, with no locale suffix). If none of them has the key, the key itself is returned.
+
 ### Sending Localized Messages
 
 | Method | Prefix | Description |
@@ -262,7 +266,7 @@ String def = Text.localizedDef("welcome", "Steve");
 String safe = Text.localizedOrDefault(player, "missing.key", "&cDefault message");
 ```
 
-Placeholders use `java.text.MessageFormat` syntax: `{0}`, `{1}`, etc.
+Placeholders use `java.text.MessageFormat` syntax: `{0}`, `{1}`, etc. Arguments are formatted for the requested locale, so `{0,number}` renders `1234.5` as `1,234.5` for an English player and `1 234,5` for a French one.
 
 ### Inline Localization Placeholders
 

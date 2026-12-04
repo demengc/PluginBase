@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -14,6 +19,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class SimpleTranslatorTest {
 
@@ -41,6 +47,25 @@ class SimpleTranslatorTest {
   void getFallsBackToDefaultLocale() {
     final LocaleReader englishReader = mockReader(Locale.ENGLISH, "greeting", "Hello");
     translator.add(englishReader);
+
+    assertThat(translator.get("greeting", Locale.FRENCH)).isEqualTo("Hello");
+  }
+
+  @Test
+  void getFallsBackToRootBundle(@TempDir final Path dir) throws IOException {
+    Files.writeString(dir.resolve("rootonly.properties"), "greeting=Hello");
+
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toUri().toURL()}, null)) {
+      translator.addResourceBundle(loader, "rootonly");
+    }
+
+    assertThat(translator.get("greeting", Locale.GERMAN)).isEqualTo("Hello");
+  }
+
+  @Test
+  void getPrefersDefaultLocaleOverRoot() {
+    translator.add(mockReader(Locale.ROOT, "greeting", "Root"));
+    translator.add(mockReader(Locale.ENGLISH, "greeting", "Hello"));
 
     assertThat(translator.get("greeting", Locale.FRENCH)).isEqualTo("Hello");
   }

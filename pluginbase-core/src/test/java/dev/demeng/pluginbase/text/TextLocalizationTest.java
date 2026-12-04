@@ -12,6 +12,7 @@ import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.locale.LocaleReader;
 import dev.demeng.pluginbase.locale.Translator;
 import dev.demeng.pluginbase.plugin.BaseManager;
+import java.text.NumberFormat;
 import java.util.Locale;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.PluginDescriptionFile;
@@ -34,7 +35,8 @@ class TextLocalizationTest {
         reader(
             "welcome", "Welcome, {0}!",
             "quoted", "It''s {0}''s turn, use '{name}'",
-            "price", "Costs $5 \\o/"));
+            "price", "Costs $5 \\o/",
+            "balance", "Balance: {0,number}"));
     BaseManager.setTranslator(translator);
 
     JavaPlugin plugin = mock(JavaPlugin.class);
@@ -86,6 +88,14 @@ class TextLocalizationTest {
     CommandSender rawSender = mock(CommandSender.class);
     Text.tellLocalizedRaw(rawSender, "quoted", "Steve");
     assertThat(sentMessage(rawSender)).isEqualTo(Text.colorize(expected));
+  }
+
+  @Test
+  void localized_formatsArgumentsForRequestedLocale() {
+    assertThat(Text.localized("balance", Locale.ENGLISH, 1234.5)).isEqualTo("Balance: 1,234.5");
+    assertThat(Text.localized("balance", Locale.FRENCH, 1234.5))
+        .isEqualTo("Balance: " + NumberFormat.getInstance(Locale.FRENCH).format(1234.5))
+        .doesNotContain("1,234.5");
   }
 
   @Test
