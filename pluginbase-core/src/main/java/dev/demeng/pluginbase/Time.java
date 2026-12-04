@@ -64,7 +64,7 @@ public final class Time {
           .put(ChronoUnit.WEEKS, "w(?:eek)?s?")
           .put(ChronoUnit.DAYS, "d(?:ay)?s?")
           .put(ChronoUnit.HOURS, "h(?:our|r)?s?")
-          .put(ChronoUnit.MINUTES, "m(?:inute|in)?s?")
+          .put(ChronoUnit.MINUTES, "m(?:in(?:ute)?s?)?")
           .put(ChronoUnit.SECONDS, "(?:s(?:econd|ec)?s?)?")
           .build();
 
@@ -100,9 +100,12 @@ public final class Time {
   }
 
   /**
-   * Converts the given duration string into milliseconds and wraps it inside an Optional. Supported
-   * time units include years (y), months (mo), weeks (w), days (d), hours (h), minutes (m), and
-   * seconds (s).
+   * Parses a duration string such as {@code 1h 30m}. Supported time units include years (y), months
+   * (mo), weeks (w), days (d), hours (h), minutes (m), and seconds (s). A number without a unit is
+   * read as seconds.
+   *
+   * <p>The whole input, ignoring leading and trailing whitespace, must be a duration. Each unit may
+   * appear at most once, from largest to smallest, and at least one number is required.
    *
    * @param input The duration string
    * @return The parsed duration
@@ -111,32 +114,29 @@ public final class Time {
   @NotNull
   public static Duration parse(@NotNull final String input) throws IllegalArgumentException {
 
-    final Matcher matcher = PATTERN.matcher(input);
+    final Matcher matcher = PATTERN.matcher(input.trim());
 
-    while (matcher.find()) {
-      if (matcher.group() == null || matcher.group().isEmpty()) {
-        continue;
-      }
-
-      Duration duration = Duration.ZERO;
-
-      for (int i = 0; i < UNITS.length; i++) {
-        final ChronoUnit unit = UNITS[i];
-        final int g = i + 1;
-
-        if (matcher.group(g) != null && !matcher.group(g).isEmpty()) {
-          final int n = Integer.parseInt(matcher.group(g));
-
-          if (n > 0) {
-            duration = duration.plus(unit.getDuration().multipliedBy(n));
-          }
-        }
-      }
-
-      return duration;
+    if (!matcher.matches()) {
+      throw new IllegalArgumentException("Unable to parse duration: " + input);
     }
 
-    throw new IllegalArgumentException("Unable to parse duration: " + input);
+    Duration duration = Duration.ZERO;
+    boolean matchedAny = false;
+
+    for (int i = 0; i < UNITS.length; i++) {
+      final String group = matcher.group(i + 1);
+
+      if (group != null) {
+        matchedAny = true;
+        duration = duration.plus(UNITS[i].getDuration().multipliedBy(Integer.parseInt(group)));
+      }
+    }
+
+    if (!matchedAny) {
+      throw new IllegalArgumentException("Unable to parse duration: " + input);
+    }
+
+    return duration;
   }
 
   /**
