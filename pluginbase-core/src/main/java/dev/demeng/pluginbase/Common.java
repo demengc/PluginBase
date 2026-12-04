@@ -60,11 +60,14 @@ public final class Common {
    */
   public static final boolean SPIGOT = checkClass("net.md_5.bungee.api.ChatColor") != null;
 
-  /** The error message for players when an internal error occurs. */
+  /**
+   * The error message for players when an internal error occurs.
+   *
+   * @deprecated Use {@link #getPlayersErrorMessage()}, which includes the plugin name.
+   */
+  @Deprecated
   public static final String PLAYERS_ERROR_MESSAGE =
-      "&6An internal error has occurred in "
-          + Common.getName()
-          + ". Check the console for more information.";
+      "&6An internal error has occurred. Check the console for more information.";
 
   // ---------------------------------------------------------------------------------
   // PLUGIN INFORMATION
@@ -88,6 +91,18 @@ public final class Common {
   @NotNull
   public static String getVersion() {
     return BaseManager.getPlugin().getDescription().getVersion();
+  }
+
+  /**
+   * Gets the error message sent to players when an internal error occurs.
+   *
+   * @return The error message, naming the plugin
+   */
+  @NotNull
+  public static String getPlayersErrorMessage() {
+    return "&6An internal error has occurred in "
+        + getName()
+        + ". Check the console for more information.";
   }
 
   // ---------------------------------------------------------------------------------
@@ -314,7 +329,7 @@ public final class Common {
 
     Arrays.stream(players)
         .filter(Player.class::isInstance)
-        .forEach(p -> Text.tellRaw(p, PLAYERS_ERROR_MESSAGE));
+        .forEach(p -> Text.tellRaw(p, getPlayersErrorMessage()));
 
     if (disable && Bukkit.getPluginManager().isPluginEnabled(BaseManager.getPlugin())) {
       Bukkit.getPluginManager().disablePlugin(BaseManager.getPlugin());
