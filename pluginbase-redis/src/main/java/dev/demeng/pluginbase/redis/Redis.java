@@ -30,28 +30,49 @@ import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.redis.event.AsyncRedisMessageReceiveEvent;
 import dev.demeng.pluginbase.redis.event.RedisMessageReceiveEvent;
 import dev.demeng.pluginbase.text.Text;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.logging.Level;
+import javax.annotation.concurrent.GuardedBy;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import org.bukkit.Bukkit;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.JedisPoolConfig;
 import redis.clients.jedis.JedisPubSub;
 import redis.clients.jedis.Protocol;
+import redis.clients.jedis.exceptions.JedisException;
 
+/**
+ * Redis manager with a single pub/sub worker. The worker holds one connection subscribed to every
+ * channel in this instance's channel set, resubscribes from the current set after a reconnect, and
+ * stops once the set becomes empty.
+ */
 public class Redis implements IRedis {
 
   @NotNull @Getter private final String serverId;
   @Getter private final JedisPool jedisPool;
 
-  @NotNull private final List<String> channels = new ArrayList<>();
-  @NotNull private final List<Subscription> subscriptions = new ArrayList<>();
+  @NotNull private final Executor executor;
+  private final Object lock = new Object();
+
+  @GuardedBy("lock")
+  private final Set<String> channels = new LinkedHashSet<>();
+
+  @GuardedBy("lock")
+  private boolean workerRunning;
+
+  @GuardedBy("lock")
+  @Nullable
+  private Subscription subscription;
+
+  @GuardedBy("lock")
+  private final Set<String> requested = new LinkedHashSet<>();
 
   private boolean closing;
 
@@ -66,36 +87,40 @@ public class Redis implements IRedis {
       @NotNull final String serverId,
       @NotNull final RedisCredentials credentials,
       @NotNull final String... channels) {
+    this(serverId, createPool(credentials), Schedulers.async(), channels);
+  }
+
+  Redis(
+      @NotNull final String serverId,
+      @NotNull final JedisPool jedisPool,
+      @NotNull final Executor executor,
+      @NotNull final String... channels) {
     this.serverId = serverId;
+    this.jedisPool = jedisPool;
+    this.executor = executor;
+    this.addChannels(channels);
+  }
+
+  private static JedisPool createPool(@NotNull final RedisCredentials credentials) {
 
     if (credentials.getUser() == null) {
-      this.jedisPool =
-          new JedisPool(
-              new JedisPoolConfig(),
-              credentials.getHost(),
-              credentials.getPort(),
-              Protocol.DEFAULT_TIMEOUT,
-              credentials.getPassword(),
-              credentials.isSsl());
-    } else {
-      this.jedisPool =
-          new JedisPool(
-              new JedisPoolConfig(),
-              credentials.getHost(),
-              credentials.getPort(),
-              Protocol.DEFAULT_TIMEOUT,
-              credentials.getUser(),
-              credentials.getPassword(),
-              credentials.isSsl());
+      return new JedisPool(
+          new JedisPoolConfig(),
+          credentials.getHost(),
+          credentials.getPort(),
+          Protocol.DEFAULT_TIMEOUT,
+          credentials.getPassword(),
+          credentials.isSsl());
     }
 
-    if (channels.length > 0) {
-      this.channels.addAll(Arrays.asList(channels));
-
-      final Subscription subscription = new Subscription(this.channels.toArray(new String[0]));
-      Schedulers.async().run(subscription);
-      this.subscriptions.add(subscription);
-    }
+    return new JedisPool(
+        new JedisPoolConfig(),
+        credentials.getHost(),
+        credentials.getPort(),
+        Protocol.DEFAULT_TIMEOUT,
+        credentials.getUser(),
+        credentials.getPassword(),
+        credentials.isSsl());
   }
 
   /**
@@ -105,48 +130,39 @@ public class Redis implements IRedis {
    * @return If at least 1 channel has been subcribed to
    */
   public boolean subscribe(@NotNull final String... channels) {
+    return this.addChannels(channels);
+  }
 
-    if (this.closing || channels.length == 0) {
-      return false;
-    }
-
-    final List<String> newChannels = new ArrayList<>();
-
-    for (final String channel : channels) {
-      if (!this.channels.contains(channel)) {
-        newChannels.add(channel);
+  private boolean addChannels(@NotNull final String... channels) {
+    synchronized (this.lock) {
+      if (this.closing || !this.channels.addAll(Arrays.asList(channels))) {
+        return false;
       }
+
+      if (!this.workerRunning) {
+        this.executor.execute(this::runWorker);
+        this.workerRunning = true;
+      } else {
+        this.syncSubscription();
+      }
+
+      return true;
     }
-
-    if (newChannels.isEmpty()) {
-      return false;
-    }
-
-    this.channels.addAll(newChannels);
-
-    final Subscription subscription = new Subscription(newChannels.toArray(new String[0]));
-    Schedulers.async().run(subscription);
-    subscriptions.add(subscription);
-
-    return true;
   }
 
   /**
-   * Unsubscribes from the given channels.
+   * Unsubscribes from the given channels. The pub/sub worker stops once no channels remain.
    *
    * @param channels Names of the channels to unsubscribe
    */
   public void unsubscribe(@NotNull final String... channels) {
+    synchronized (this.lock) {
+      if (this.closing || !this.channels.removeAll(Arrays.asList(channels))) {
+        return;
+      }
 
-    if (this.closing || channels.length == 0) {
-      return;
+      this.syncSubscription();
     }
-
-    for (final Subscription sub : this.subscriptions) {
-      sub.unsubscribe(channels);
-    }
-
-    this.channels.removeAll(Arrays.asList(channels));
   }
 
   /**
@@ -204,15 +220,15 @@ public class Redis implements IRedis {
   /** Closes the Redis connection and unsubscribes to all channels. */
   public void close() {
 
-    if (this.closing) {
-      return;
-    }
+    synchronized (this.lock) {
+      if (this.closing) {
+        return;
+      }
 
-    this.closing = true;
+      this.closing = true;
 
-    for (final Subscription sub : this.subscriptions) {
-      if (sub.isSubscribed()) {
-        sub.unsubscribe();
+      if (this.subscription != null && this.subscription.isSubscribed()) {
+        this.subscription.unsubscribe();
       }
     }
 
@@ -224,61 +240,126 @@ public class Redis implements IRedis {
   }
 
   /**
-   * Returns whether the channel is subscribed to or not.
+   * Returns whether the channel is in this instance's channel set. The set changes as soon as
+   * {@link #subscribe(String...)} or {@link #unsubscribe(String...)} returns, and the Redis server
+   * applies the change asynchronously.
    *
    * @param channel The channel to check
    * @return If the channel is subscribed to or not
    */
   public boolean isSubscribed(final String channel) {
-    return this.channels.contains(channel);
+    synchronized (this.lock) {
+      return this.channels.contains(channel);
+    }
   }
 
-  @RequiredArgsConstructor
-  private class Subscription extends JedisPubSub implements Runnable {
+  /**
+   * Sends the SUBSCRIBE and UNSUBSCRIBE commands needed to make the current pub/sub connection
+   * match the channel set. Does nothing until the server has confirmed the initial subscription,
+   * because the worker calls this again on that confirmation. Once the requested set is empty, the
+   * server is about to report zero subscriptions and end the subscribe loop, so this also does
+   * nothing and the worker picks up any newer channels when it resubscribes.
+   */
+  @GuardedBy("lock")
+  private void syncSubscription() {
 
-    private final String[] channels;
+    if (this.closing
+        || this.subscription == null
+        || this.requested.isEmpty()
+        || !this.subscription.isSubscribed()) {
+      return;
+    }
 
-    @Override
-    public void run() {
-      boolean firstTry = true;
+    final Set<String> missing = new LinkedHashSet<>(this.channels);
+    missing.removeAll(this.requested);
 
-      while (!Redis.this.closing && !Thread.interrupted() && !Redis.this.jedisPool.isClosed()) {
-        try (final Jedis jedis = Redis.this.jedisPool.getResource()) {
-          if (firstTry) {
-            Text.log("Redis pub/sub connection established.");
-            firstTry = false;
-          } else {
-            Text.log("Redis pub/sub connection re-established.");
-          }
+    final Set<String> extra = new LinkedHashSet<>(this.requested);
+    extra.removeAll(this.channels);
 
-          try {
-            jedis.subscribe(this, channels);
-            Text.log("Subscribed to Redis channels: " + Arrays.toString(channels));
-          } catch (final Exception ex) {
-            Text.log(
-                Level.WARNING,
-                "Failed to subcribe to Redis channels: " + Arrays.toString(channels));
-          }
+    try {
+      if (!missing.isEmpty()) {
+        this.subscription.subscribe(missing.toArray(new String[0]));
+        this.requested.addAll(missing);
+      }
 
+      if (!extra.isEmpty()) {
+        this.subscription.unsubscribe(extra.toArray(new String[0]));
+        this.requested.removeAll(extra);
+      }
+    } catch (final JedisException ex) {
+      Text.log(Level.WARNING, "Failed to update Redis channel subscriptions.");
+    }
+  }
+
+  private void runWorker() {
+    boolean firstTry = true;
+
+    while (true) {
+      final Subscription sub = new Subscription();
+      final String[] initialChannels;
+
+      synchronized (this.lock) {
+        if (this.closing
+            || Thread.interrupted()
+            || this.jedisPool.isClosed()
+            || this.channels.isEmpty()) {
+          this.workerRunning = false;
+          return;
+        }
+
+        initialChannels = this.channels.toArray(new String[0]);
+        this.requested.clear();
+        this.requested.addAll(this.channels);
+        this.subscription = sub;
+      }
+
+      try (final Jedis jedis = this.jedisPool.getResource()) {
+        if (firstTry) {
+          Text.log("Redis pub/sub connection established.");
+          firstTry = false;
+        } else {
+          Text.log("Redis pub/sub connection re-established.");
+        }
+
+        try {
+          jedis.subscribe(sub, initialChannels);
         } catch (final Exception ex) {
-          if (Redis.this.closing) {
-            return;
-          }
-
-          Text.log(Level.WARNING, "Redis pub/sub connection dropped, attempting to re-open...");
-
-          try {
-            super.unsubscribe();
-          } catch (final Exception ignored) {
-          }
-
-          // Sleep for 5 seconds to prevent massive spam in console
-          try {
-            Thread.sleep(5000);
-          } catch (final InterruptedException ie) {
-            Thread.currentThread().interrupt();
+          Text.log(
+              Level.WARNING,
+              "Failed to subcribe to Redis channels: " + Arrays.toString(initialChannels));
+        } finally {
+          // Detach before the connection returns to the pool so no other thread writes to it.
+          synchronized (this.lock) {
+            this.subscription = null;
           }
         }
+
+      } catch (final Exception ex) {
+        if (this.closing) {
+          return;
+        }
+
+        Text.log(Level.WARNING, "Redis pub/sub connection dropped, attempting to re-open...");
+
+        // Sleep for 5 seconds to prevent massive spam in console
+        try {
+          Thread.sleep(5000);
+        } catch (final InterruptedException ie) {
+          Thread.currentThread().interrupt();
+        }
+      }
+    }
+  }
+
+  /** Pub/sub listener for a single connection of the worker. */
+  private final class Subscription extends JedisPubSub {
+
+    @Override
+    public void onSubscribe(final String channel, final int subscribedChannels) {
+      Text.log("Subscribed to Redis channel: " + channel);
+
+      synchronized (Redis.this.lock) {
+        Redis.this.syncSubscription();
       }
     }
 

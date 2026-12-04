@@ -7,6 +7,9 @@ dependencies {
 
     implementation(libs.jedis)
     implementation(libs.commons.pool2)
+
+    testImplementation(project(":pluginbase-core"))
+    testImplementation(libs.spigot.api)
 }
 
 tasks.shadowJar {
