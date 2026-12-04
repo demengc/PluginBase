@@ -27,26 +27,31 @@ package dev.demeng.pluginbase.scheduler;
 
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import dev.demeng.pluginbase.exceptions.SchedulerTaskException;
-import java.util.Collections;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 
+/**
+ * Runs tasks on a cached worker pool, using a single timer thread to hand delayed and repeating
+ * tasks to the pool.
+ *
+ * <p>Shutting down stops delayed and repeating tasks that have not reached the worker pool, and
+ * rejects later submissions with a {@link java.util.concurrent.RejectedExecutionException}.
+ */
 final class BaseAsyncExecutor extends AbstractExecutorService implements ScheduledExecutorService {
 
   private final ExecutorService taskService;
-  private final ScheduledExecutorService timerExecutionService;
-
-  private final Set<ScheduledFuture<?>> tasks = Collections.newSetFromMap(new WeakHashMap<>());
+  private final ScheduledThreadPoolExecutor timerExecutionService;
 
   BaseAsyncExecutor() {
     this.taskService =
@@ -56,25 +61,31 @@ final class BaseAsyncExecutor extends AbstractExecutorService implements Schedul
                 .setNameFormat("pluginbase-scheduler-%d")
                 .build());
     this.timerExecutionService =
-        Executors.newSingleThreadScheduledExecutor(
+        new ScheduledThreadPoolExecutor(
+            1,
             new ThreadFactoryBuilder()
                 .setDaemon(true)
                 .setNameFormat("pluginbase-scheduler-timer")
                 .build());
+    this.timerExecutionService.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
   }
 
-  private ScheduledFuture<?> consumeTask(final ScheduledFuture<?> future) {
-    synchronized (this.tasks) {
-      this.tasks.add(future);
-    }
-    return future;
-  }
-
-  public void cancelRepeatingTasks() {
-    synchronized (this.tasks) {
-      for (final ScheduledFuture<?> task : this.tasks) {
-        task.cancel(false);
+  /**
+   * Shuts down if not already shut down, waits up to the timeout for running tasks to finish, then
+   * interrupts any that are still running. Restores the caller's interrupt flag if it is
+   * interrupted while waiting.
+   *
+   * @param timeout how long to wait for running tasks
+   */
+  void awaitTerminationOrForce(final Duration timeout) {
+    shutdown();
+    try {
+      if (!awaitTermination(timeout.toNanos(), TimeUnit.NANOSECONDS)) {
+        shutdownNow();
       }
+    } catch (final InterruptedException e) {
+      shutdownNow();
+      Thread.currentThread().interrupt();
     }
   }
 
@@ -87,8 +98,8 @@ final class BaseAsyncExecutor extends AbstractExecutorService implements Schedul
   public ScheduledFuture<?> schedule(
       final Runnable command, final long delay, final TimeUnit unit) {
     final Runnable delegate = SchedulerTaskException.wrap(command);
-    return consumeTask(
-        this.timerExecutionService.schedule(() -> this.taskService.execute(delegate), delay, unit));
+    return this.timerExecutionService.schedule(
+        () -> this.taskService.execute(delegate), delay, unit);
   }
 
   @Override
@@ -100,9 +111,8 @@ final class BaseAsyncExecutor extends AbstractExecutorService implements Schedul
   @Override
   public ScheduledFuture<?> scheduleAtFixedRate(
       final Runnable command, final long initialDelay, final long period, final TimeUnit unit) {
-    return consumeTask(
-        this.timerExecutionService.scheduleAtFixedRate(
-            new FixedRateWorker(SchedulerTaskException.wrap(command)), initialDelay, period, unit));
+    return this.timerExecutionService.scheduleAtFixedRate(
+        new FixedRateWorker(SchedulerTaskException.wrap(command)), initialDelay, period, unit);
   }
 
   @Override
@@ -113,28 +123,34 @@ final class BaseAsyncExecutor extends AbstractExecutorService implements Schedul
 
   @Override
   public void shutdown() {
-    // noop
+    this.timerExecutionService.shutdown();
+    this.taskService.shutdown();
   }
 
   @Override
   public List<Runnable> shutdownNow() {
-    // noop
-    return Collections.emptyList();
+    final List<Runnable> pending = new ArrayList<>(this.timerExecutionService.shutdownNow());
+    pending.addAll(this.taskService.shutdownNow());
+    return pending;
   }
 
   @Override
   public boolean isShutdown() {
-    return false;
+    return this.timerExecutionService.isShutdown() && this.taskService.isShutdown();
   }
 
   @Override
   public boolean isTerminated() {
-    return false;
+    return this.timerExecutionService.isTerminated() && this.taskService.isTerminated();
   }
 
   @Override
-  public boolean awaitTermination(final long timeout, final TimeUnit unit) {
-    throw new IllegalStateException("Not shutdown");
+  public boolean awaitTermination(final long timeout, final TimeUnit unit)
+      throws InterruptedException {
+    final long deadline = System.nanoTime() + unit.toNanos(timeout);
+    return this.timerExecutionService.awaitTermination(
+            deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
+        && this.taskService.awaitTermination(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
   }
 
   private final class FixedRateWorker implements Runnable {

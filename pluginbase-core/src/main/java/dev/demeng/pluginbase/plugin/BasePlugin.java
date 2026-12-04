@@ -118,8 +118,9 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
 
   private void shutdownFramework(@Nullable final Throwable disableFailure) {
     Throwable failure = disableFailure;
-    failure = runShutdownStage(failure, () -> this.terminableRegistry.closeAndReportException());
     failure = runShutdownStage(failure, BaseExecutors::shutdown);
+    failure = runShutdownStage(failure, () -> this.terminableRegistry.closeAndReportException());
+    failure = runShutdownStage(failure, BaseExecutors::awaitTermination);
     failure = runShutdownStage(failure, PendingPromises::cancelAll);
     failure = runShutdownStage(failure, ServerProperties::clearCache);
     failure = runShutdownStage(failure, () -> BaseManager.setPlugin(null));

@@ -27,6 +27,7 @@ package dev.demeng.pluginbase.scheduler;
 
 import dev.demeng.pluginbase.exceptions.SchedulerTaskException;
 import dev.demeng.pluginbase.plugin.BaseManager;
+import java.time.Duration;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import lombok.AccessLevel;
@@ -40,6 +41,7 @@ public final class BaseExecutors {
   private static final Executor SYNC_BUKKIT = new BukkitSyncExecutor();
   private static final Executor ASYNC_BUKKIT = new BukkitAsyncExecutor();
   private static final BaseAsyncExecutor ASYNC_BASE = new BaseAsyncExecutor();
+  private static final Duration SHUTDOWN_TIMEOUT = Duration.ofSeconds(3);
 
   public static Executor sync() {
     return SYNC_BUKKIT;
@@ -53,8 +55,31 @@ public final class BaseExecutors {
     return ASYNC_BUKKIT;
   }
 
+  /**
+   * Stops the {@link #asyncBase()} executor from accepting work, without waiting. Delayed and
+   * repeating tasks that have not started are cancelled, and later submissions are rejected with a
+   * {@link java.util.concurrent.RejectedExecutionException}. Tasks that are already running
+   * continue. The executor cannot be restarted.
+   *
+   * <p>Called by the framework when the plugin is disabled, after {@code disable()} returns and
+   * before the plugin's bound terminables are closed.
+   *
+   * @see #awaitTermination()
+   */
   public static void shutdown() {
-    ASYNC_BASE.cancelRepeatingTasks();
+    ASYNC_BASE.shutdown();
+  }
+
+  /**
+   * Waits up to 3 seconds for tasks still running on the {@link #asyncBase()} executor to finish,
+   * then interrupts any that remain. Shuts the executor down first if {@link #shutdown()} has not
+   * been called.
+   *
+   * <p>Called by the framework when the plugin is disabled, after the plugin's bound terminables
+   * are closed, so that workers which end when their resource closes do not hold up the wait.
+   */
+  public static void awaitTermination() {
+    ASYNC_BASE.awaitTerminationOrForce(SHUTDOWN_TIMEOUT);
   }
 
   private static final class BukkitSyncExecutor implements Executor {
