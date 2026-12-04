@@ -74,9 +74,4 @@ public final class BaseExecutors {
           .runTaskAsynchronously(BaseManager.getPlugin(), SchedulerTaskException.wrap(runnable));
     }
   }
-
-  @Deprecated
-  public static Runnable wrapRunnable(final Runnable runnable) {
-    return SchedulerTaskException.wrap(runnable);
-  }
 }
