@@ -149,6 +149,8 @@ Sounds.playCustomToPlayer(player, "myplugin.reward", 1.0f, 1.0f);
 
 Note: the direct custom methods take the raw sound name without the `custom:` prefix.
 
+`Sound` constants are version-specific. `Sound.ENTITY_PLAYER_LEVELUP` only exists on 1.9+ (1.8 calls it `LEVEL_UP`), so referencing it fails with `NoSuchFieldError` on 1.8. If your plugin supports 1.8, use the name-based methods above, which resolve either name on every version.
+
 ## UpdateChecker
 
 Checks for plugin updates against the SpigotMC API. The constructor performs a blocking HTTP request, so it should be called asynchronously.
