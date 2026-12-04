@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.demeng.pluginbase.bucket.factory.BucketFactory;
 import dev.demeng.pluginbase.bucket.partitioning.PartitioningStrategies;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class BucketTest {
@@ -121,5 +124,29 @@ class BucketTest {
     Bucket<String> bucket = createBucket(3);
     assertThatThrownBy(() -> bucket.getPartition(3)).isInstanceOf(IndexOutOfBoundsException.class);
     assertThatThrownBy(() -> bucket.getPartition(-1)).isInstanceOf(IndexOutOfBoundsException.class);
+  }
+
+  @Test
+  void newBucket_withCustomSupplier_usesSupplierForContentAndPartitions() {
+    AtomicInteger created = new AtomicInteger();
+    Bucket<String> bucket =
+        BucketFactory.newBucket(
+            3,
+            PartitioningStrategies.nextInCycle(),
+            () -> {
+              created.incrementAndGet();
+              return new HashSet<>();
+            });
+
+    assertThat(created).hasValue(4);
+
+    bucket.add("a");
+    bucket.add("b");
+    assertThat(bucket).containsExactlyInAnyOrder("a", "b");
+    assertThat(bucket.getPartitions().stream().mapToInt(Set::size).sum()).isEqualTo(2);
+
+    assertThat(bucket.remove("a")).isTrue();
+    assertThat(bucket).containsExactly("b");
+    assertThat(bucket.getPartitions()).noneMatch(p -> p.contains("a"));
   }
 }

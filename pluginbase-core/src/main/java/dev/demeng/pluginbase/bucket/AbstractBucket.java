@@ -33,7 +33,9 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 /**
  * An abstract implementation of {@link Bucket}.
@@ -62,17 +64,42 @@ public abstract class AbstractBucket<E> extends AbstractSet<E> implements Bucket
   /** A cycle of the partitions in this bucket */
   private final Cycle<BucketPartition<E>> partitionCycle;
 
+  /**
+   * Creates a bucket whose sets are supplied by {@link #createSet()}. Subclasses using this
+   * constructor must override {@link #createSet()}, and the override must not depend on subclass
+   * state because it is invoked before the subclass constructor body runs.
+   *
+   * @param size The number of partitions
+   * @param strategy The partitioning strategy
+   */
   protected AbstractBucket(final int size, final PartitioningStrategy<E> strategy) {
+    this(size, strategy, null);
+  }
+
+  /**
+   * Creates a bucket whose content set and partition sets are obtained from the given supplier.
+   *
+   * @param size The number of partitions
+   * @param strategy The partitioning strategy
+   * @param setSupplier Supplies a new set for the content and each partition, or null to use {@link
+   *     #createSet()}
+   */
+  protected AbstractBucket(
+      final int size,
+      final PartitioningStrategy<E> strategy,
+      @Nullable final Supplier<Set<E>> setSupplier) {
+    final Supplier<Set<E>> supplier = setSupplier != null ? setSupplier : this::createSet;
+
     this.strategy = strategy;
 
     this.size = size;
-    this.content = createSet();
+    this.content = supplier.get();
 
     final ImmutableList.Builder<Set<E>> sets = ImmutableList.builder();
     final ImmutableList.Builder<BucketPartition<E>> views = ImmutableList.builder();
 
     for (int i = 0; i < size; i++) {
-      final Set<E> set = createSet();
+      final Set<E> set = supplier.get();
       sets.add(set);
 
       final SetView view = new SetView(set, i);
@@ -85,11 +112,16 @@ public abstract class AbstractBucket<E> extends AbstractSet<E> implements Bucket
   }
 
   /**
-   * Supplies the set instances to use for each partition in the bucket
+   * Supplies the set instances to use for the content and each partition in the bucket when no set
+   * supplier is passed to the constructor.
    *
    * @return a new set
+   * @throws UnsupportedOperationException If not overridden
    */
-  protected abstract Set<E> createSet();
+  protected Set<E> createSet() {
+    throw new UnsupportedOperationException(
+        getClass().getName() + " must override createSet() or pass a set supplier");
+  }
 
   @Override
   public int getPartitionCount() {

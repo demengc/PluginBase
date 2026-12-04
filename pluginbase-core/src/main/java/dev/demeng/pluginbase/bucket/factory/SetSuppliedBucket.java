@@ -27,21 +27,14 @@ package dev.demeng.pluginbase.bucket.factory;
 
 import dev.demeng.pluginbase.bucket.AbstractBucket;
 import dev.demeng.pluginbase.bucket.partitioning.PartitioningStrategy;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 
 class SetSuppliedBucket<E> extends AbstractBucket<E> {
 
-  private final Supplier<Set<E>> setSupplier;
-
   SetSuppliedBucket(
       final int size, final PartitioningStrategy<E> strategy, final Supplier<Set<E>> setSupplier) {
-    super(size, strategy);
-    this.setSupplier = setSupplier;
-  }
-
-  @Override
-  protected Set<E> createSet() {
-    return this.setSupplier.get();
+    super(size, strategy, Objects.requireNonNull(setSupplier, "setSupplier"));
   }
 }
