@@ -153,7 +153,7 @@ Note: the direct custom methods take the raw sound name without the `custom:` pr
 
 ## UpdateChecker
 
-Checks for plugin updates against the SpigotMC API. The constructor performs a blocking HTTP request, so it should be called asynchronously.
+Checks for plugin updates against the SpigotMC API. The constructor performs a blocking HTTP request, so it should be called asynchronously. If SpigotMC does not connect or respond within 10 seconds, the result is `ERROR`.
 
 | Method | Return type | Description |
 |---|---|---|
