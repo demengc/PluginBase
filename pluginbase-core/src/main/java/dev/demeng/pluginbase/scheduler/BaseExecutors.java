@@ -49,8 +49,9 @@ public final class BaseExecutors {
   }
 
   /**
-   * Gets the executor that PluginBase runs async tasks on. A plugin that loads again after being
-   * disabled gets a new executor, so look this up on each use rather than keeping a reference.
+   * Gets the executor that PluginBase runs async tasks on. A plugin that is loaded again by the
+   * same class loader after being disabled gets a new executor, so look this up on each use rather
+   * than keeping a reference.
    *
    * @return The current async executor
    */
@@ -81,7 +82,9 @@ public final class BaseExecutors {
 
   /**
    * Replaces the {@link #asyncBase()} executor with a new one if it has been shut down, so that a
-   * plugin loaded again after being disabled can still run async tasks.
+   * plugin loaded again by the same class loader after being disabled can still run async tasks. A
+   * server reload creates a new class loader, and with it a new executor, so this only matters when
+   * one class loader loads the plugin more than once, as test harnesses do.
    *
    * <p>Called by the framework when the plugin loads.
    */

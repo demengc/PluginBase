@@ -32,6 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.jetbrains.annotations.ApiStatus;
+import org.jetbrains.annotations.VisibleForTesting;
 
 /**
  * Tracks {@link ServerThreadLock}s that are waiting for the main thread.
@@ -52,6 +53,11 @@ public final class PendingServerThreadLocks {
 
   static void remove(final ServerThreadLockImpl lock) {
     PENDING.remove(lock);
+  }
+
+  @VisibleForTesting
+  static int count() {
+    return PENDING.size();
   }
 
   /**

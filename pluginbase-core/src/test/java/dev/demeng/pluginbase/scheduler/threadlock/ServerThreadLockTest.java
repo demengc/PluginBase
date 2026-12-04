@@ -34,7 +34,7 @@ class ServerThreadLockTest {
         });
     worker.start();
 
-    awaitParkedOrDone(worker);
+    awaitPendingOrDone(worker);
     ticking.set(true);
     server.tickUntil(() -> !worker.isAlive());
 
@@ -59,7 +59,7 @@ class ServerThreadLockTest {
         });
     worker.start();
 
-    awaitParkedOrDone(worker);
+    awaitPendingOrDone(worker);
     PendingServerThreadLocks.failAll();
     worker.join(TimeUnit.SECONDS.toMillis(5));
     server.getScheduler().performOneTick();
@@ -68,10 +68,9 @@ class ServerThreadLockTest {
     assertThat(failure.get()).isInstanceOf(IllegalStateException.class);
   }
 
-  /** Waits until the worker blocks waiting for the main thread, or finishes without blocking. */
-  private static void awaitParkedOrDone(final Thread worker) throws InterruptedException {
-    while (worker.getState() != Thread.State.WAITING
-        && worker.getState() != Thread.State.TERMINATED) {
+  /** Waits until the worker's lock is waiting for the main thread, or the worker has finished. */
+  private static void awaitPendingOrDone(final Thread worker) throws InterruptedException {
+    while (PendingServerThreadLocks.count() == 0 && worker.isAlive()) {
       Thread.sleep(1);
     }
   }
