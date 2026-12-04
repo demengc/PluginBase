@@ -98,15 +98,16 @@ Custom parameter types can be registered through the builder. See Lamp's documen
 
 `@Default` supplies a fallback value when the argument is omitted. `@Optional` makes the parameter nullable instead.
 
+For a `Player` parameter that should default to the sender, use `@Default("@s")`. Lamp resolves `@s` to the sender on every server. Avoid `@Default("me")`: on servers where Lamp uses Brigadier (Paper 1.13+ and Spigot 1.13 to 1.19.0), `me` is looked up as a player literally named "me".
+
 ```java
 import dev.demeng.pluginbase.lib.lamp.annotation.Default;
 import dev.demeng.pluginbase.lib.lamp.annotation.Optional;
 
 @Command("heal")
-public void heal(Player sender, @Default("me") Player target) {
-    Player toHeal = target.getName().equals("me") ? sender : target;
-    toHeal.setHealth(20.0);
-    Text.tell(sender, "&aHealed " + toHeal.getName());
+public void heal(Player sender, @Default("@s") Player target) {
+    target.setHealth(20.0);
+    Text.tell(sender, "&aHealed " + target.getName());
 }
 
 @Command("teleport")
@@ -306,16 +307,14 @@ public class AdminCommands {
     @Description("Restore health and hunger")
     @CommandPermission("admin.heal")
     @Cooldown(value = 10, unit = TimeUnit.SECONDS)
-    public void heal(Player sender, @Default("me") Player target) {
-        Player toHeal = target.getName().equals("me") ? sender : target;
+    public void heal(Player sender, @Default("@s") Player target) {
+        target.setHealth(20.0);
+        target.setFoodLevel(20);
+        target.setSaturation(20.0f);
 
-        toHeal.setHealth(20.0);
-        toHeal.setFoodLevel(20);
-        toHeal.setSaturation(20.0f);
-
-        Text.tell(sender, "&aHealed " + toHeal.getName() + "!");
-        if (!toHeal.equals(sender)) {
-            Text.tell(toHeal, "&aYou were healed by " + sender.getName());
+        Text.tell(sender, "&aHealed " + target.getName() + "!");
+        if (!target.equals(sender)) {
+            Text.tell(target, "&aYou were healed by " + sender.getName());
         }
     }
 
@@ -340,29 +339,27 @@ public class AdminCommands {
     @CommandPermission("admin.fly")
     public void fly(
         Player sender,
-        @Default("me") Player target,
+        @Default("@s") Player target,
         @Switch("silent") boolean silent
     ) {
-        Player toToggle = target.getName().equals("me") ? sender : target;
-        boolean flying = !toToggle.getAllowFlight();
+        boolean flying = !target.getAllowFlight();
 
-        toToggle.setAllowFlight(flying);
-        toToggle.setFlying(flying);
+        target.setAllowFlight(flying);
+        target.setFlying(flying);
 
         if (!silent) {
             String status = flying ? "&aenabled" : "&cdisabled";
-            Text.tell(sender, "&7Flight " + status + " for " + toToggle.getName());
+            Text.tell(sender, "&7Flight " + status + " for " + target.getName());
         }
     }
 
     @Command("gamemode")
     @Description("Change game mode")
     @CommandPermission("admin.gamemode")
-    public void gamemode(Player sender, org.bukkit.GameMode mode, @Default("me") Player target) {
-        Player toChange = target.getName().equals("me") ? sender : target;
-        toChange.setGameMode(mode);
+    public void gamemode(Player sender, org.bukkit.GameMode mode, @Default("@s") Player target) {
+        target.setGameMode(mode);
 
-        Text.tell(sender, "&aSet " + toChange.getName() + "'s game mode to " + mode);
+        Text.tell(sender, "&aSet " + target.getName() + "'s game mode to " + mode);
     }
 }
 ```
