@@ -54,6 +54,7 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
   private static final String DEFAULT_SUBTITLE = "&fSee chat for details.";
   private static final String DEFAULT_RETRY_MESSAGE = "Invalid input! Please try again.";
   private static final String DEFAULT_TIMEOUT_MESSAGE = "You did not respond in time!";
+  private static final int TIMEOUT_SECONDS = 300;
 
   @NotNull private final Function<@NotNull String, @Nullable T> parser;
 
@@ -203,12 +204,13 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
     currentResponse = null;
     firstAttempt = true;
 
-    Text.sendTitle(p, resolvedTitle, resolvedSubtitle, 20, 12000, 20);
+    Text.sendTitle(p, resolvedTitle, resolvedSubtitle, 20, TIMEOUT_SECONDS * 20, 20);
 
     new ConversationFactory(BaseManager.getPlugin())
         .withModality(false)
         .withFirstPrompt(this)
         .withEscapeSequence(resolvedExitValue)
+        .withTimeout(TIMEOUT_SECONDS)
         .addConversationAbandonedListener(
             e -> {
               if (e.getCanceller() instanceof InactivityConversationCanceller) {
