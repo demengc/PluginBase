@@ -55,6 +55,8 @@ import redis.clients.jedis.exceptions.JedisException;
  */
 public class Redis implements IRedis {
 
+  private static final long RETRY_DELAY_MILLIS = 5000;
+
   @NotNull @Getter private final String serverId;
   @Getter private final JedisPool jedisPool;
 
@@ -70,6 +72,9 @@ public class Redis implements IRedis {
   @GuardedBy("lock")
   @Nullable
   private Subscription subscription;
+
+  @GuardedBy("lock")
+  private boolean subscriptionReleased;
 
   @GuardedBy("lock")
   private final Set<String> requested = new LinkedHashSet<>();
@@ -227,9 +232,7 @@ public class Redis implements IRedis {
 
       this.closing = true;
 
-      if (this.subscription != null && this.subscription.isSubscribed()) {
-        this.subscription.unsubscribe();
-      }
+      this.releaseSubscription();
     }
 
     if (this.jedisPool == null) {
@@ -291,6 +294,28 @@ public class Redis implements IRedis {
     }
   }
 
+  /**
+   * Unsubscribes the current pub/sub connection from every channel so that the worker's subscribe
+   * loop ends. Before the server has confirmed a subscription this does nothing, and the worker
+   * calls it again on confirmation. Unsubscribes at most once per connection.
+   */
+  @GuardedBy("lock")
+  private void releaseSubscription() {
+    if (this.subscription == null
+        || this.subscriptionReleased
+        || !this.subscription.isSubscribed()) {
+      return;
+    }
+
+    this.subscriptionReleased = true;
+
+    try {
+      this.subscription.unsubscribe();
+    } catch (final JedisException ex) {
+      Text.log(Level.WARNING, "Failed to unsubscribe from Redis channels: " + ex.getMessage());
+    }
+  }
+
   private void runWorker() {
     boolean firstTry = true;
 
@@ -311,6 +336,7 @@ public class Redis implements IRedis {
         this.requested.clear();
         this.requested.addAll(this.channels);
         this.subscription = sub;
+        this.subscriptionReleased = false;
       }
 
       try (final Jedis jedis = this.jedisPool.getResource()) {
@@ -323,10 +349,11 @@ public class Redis implements IRedis {
 
         try {
           jedis.subscribe(sub, initialChannels);
-        } catch (final Exception ex) {
-          Text.log(
-              Level.WARNING,
-              "Failed to subcribe to Redis channels: " + Arrays.toString(initialChannels));
+        } catch (final RuntimeException ex) {
+          // Only a dropped connection marks itself broken. After any other failure the connection
+          // may still be in subscribe mode, so it must be discarded instead of reused by publish.
+          jedis.getConnection().setBroken();
+          throw ex;
         } finally {
           // Detach before the connection returns to the pool so no other thread writes to it.
           synchronized (this.lock) {
@@ -339,13 +366,18 @@ public class Redis implements IRedis {
           return;
         }
 
-        Text.log(Level.WARNING, "Redis pub/sub connection dropped, attempting to re-open...");
+        Text.log(
+            Level.WARNING,
+            "Redis pub/sub connection failed, attempting to re-open: " + ex.getMessage());
 
-        // Sleep for 5 seconds to prevent massive spam in console
-        try {
-          Thread.sleep(5000);
-        } catch (final InterruptedException ie) {
-          Thread.currentThread().interrupt();
+        // A connection that never got as far as a confirmed subscription is likely to fail the
+        // same way again, so wait before retrying to avoid flooding the console.
+        if (!sub.isConfirmed()) {
+          try {
+            Thread.sleep(RETRY_DELAY_MILLIS);
+          } catch (final InterruptedException ie) {
+            Thread.currentThread().interrupt();
+          }
         }
       }
     }
@@ -354,12 +386,24 @@ public class Redis implements IRedis {
   /** Pub/sub listener for a single connection of the worker. */
   private final class Subscription extends JedisPubSub {
 
+    private volatile boolean confirmed;
+
+    /** Returns whether the server has confirmed at least one subscription on this connection. */
+    boolean isConfirmed() {
+      return this.confirmed;
+    }
+
     @Override
     public void onSubscribe(final String channel, final int subscribedChannels) {
+      this.confirmed = true;
       Text.log("Subscribed to Redis channel: " + channel);
 
       synchronized (Redis.this.lock) {
-        Redis.this.syncSubscription();
+        if (Redis.this.closing) {
+          Redis.this.releaseSubscription();
+        } else {
+          Redis.this.syncSubscription();
+        }
       }
     }
 
