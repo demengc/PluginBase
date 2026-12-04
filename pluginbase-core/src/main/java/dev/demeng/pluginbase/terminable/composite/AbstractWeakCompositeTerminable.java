@@ -36,7 +36,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 public class AbstractWeakCompositeTerminable implements CompositeTerminable {
 
   private final Deque<WeakReference<AutoCloseable>> closeables = new ConcurrentLinkedDeque<>();
-  private boolean closed = false;
+  private volatile boolean closed = false;
 
   protected AbstractWeakCompositeTerminable() {}
 
@@ -44,11 +44,14 @@ public class AbstractWeakCompositeTerminable implements CompositeTerminable {
   public CompositeTerminable with(final AutoCloseable autoCloseable) {
     Objects.requireNonNull(autoCloseable, "autoCloseable");
     this.closeables.push(new WeakReference<>(autoCloseable));
+    this.closed = false;
     return this;
   }
 
   @Override
   public void close() throws CompositeClosingException {
+    // Marked before draining so that a resource bound while closing always leaves this reopened.
+    this.closed = true;
     final List<Exception> caught = new ArrayList<>();
     for (WeakReference<AutoCloseable> ref; (ref = this.closeables.poll()) != null; ) {
       final AutoCloseable ac = ref.get();
@@ -62,7 +65,6 @@ public class AbstractWeakCompositeTerminable implements CompositeTerminable {
         caught.add(e);
       }
     }
-    this.closed = true;
 
     if (!caught.isEmpty()) {
       throw new CompositeClosingException(caught);

@@ -37,8 +37,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>The {@link #close()} method closes in LIFO (Last-In-First-Out) order.
  *
- * <p>{@link Terminable}s can be reused. The instance is effectively cleared on each invocation of
- * {@link #close()}.
+ * <p>Composites can be reused. Each invocation of {@link #close()} clears the instance, and binding
+ * a resource afterwards reopens it, so {@link #isClosed()} returns false until it is closed again.
  */
 public interface CompositeTerminable extends Terminable, TerminableConsumer {
 
