@@ -90,6 +90,8 @@ Schedulers.async().supply(() -> {
 });
 ```
 
+When the plugin is disabled, any promise whose task is still waiting to run (for example, a delayed task or a sync task queued from another thread) is cancelled, because the server drops those tasks. Callbacks that are already running finish normally. Code that blocks on `join()` or `get()` therefore gets a `CancellationException` instead of hanging.
+
 ## TaskBuilder API
 
 `Schedulers.builder()` provides a fluent builder for constructing tasks with explicit thread context and timing.

@@ -19,6 +19,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -170,6 +171,46 @@ class BasePromiseTest {
         .isInstanceOf(PromiseChainException.class)
         .extracting(Throwable::getCause)
         .isSameAs(boom);
+  }
+
+  @ParameterizedTest
+  @EnumSource(Stage.class)
+  void cancelAll_taskNotStarted_cancelsPromiseAndSkipsCallback(Stage stage) {
+    AtomicInteger calls = new AtomicInteger();
+
+    Promise<Integer> result =
+        stage.attach(Mode.ASYNC, stage.source(), () -> calls.incrementAndGet());
+    PendingPromises.cancelAll();
+    runtime.runPending();
+
+    assertThat(result.isCancelled()).isTrue();
+    assertThat(calls).hasValue(0);
+  }
+
+  @Test
+  void cancelAll_taskAlreadyRunning_completesNormally() {
+    Promise<Integer> result =
+        Promise.supplyingAsync(
+            () -> {
+              PendingPromises.cancelAll();
+              return 5;
+            });
+    runtime.runPending();
+
+    assertThat(result.getNow(null)).isEqualTo(5);
+  }
+
+  @Test
+  void cancelAll_recoveryStageDispatchedAfterward_stillRuns() {
+    Promise<Integer> source = Promise.supplyingAsync(() -> 1);
+    Promise<Integer> recovered =
+        source.exceptionallyAsync(t -> t instanceof CancellationException ? -1 : 0);
+
+    PendingPromises.cancelAll();
+    runtime.runPending();
+
+    assertThat(source.isCancelled()).isTrue();
+    assertThat(recovered.getNow(null)).isEqualTo(-1);
   }
 
   static Stream<Arguments> modesAndStages() {
