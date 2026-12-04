@@ -25,32 +25,40 @@
 
 package dev.demeng.pluginbase.promise;
 
-import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.delegate.Delegate;
 import dev.demeng.pluginbase.exceptions.PromiseChainException;
-import dev.demeng.pluginbase.exceptions.SchedulerTaskException;
-import dev.demeng.pluginbase.plugin.BaseManager;
-import dev.demeng.pluginbase.scheduler.BaseExecutors;
 import dev.demeng.pluginbase.scheduler.Ticks;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import org.bukkit.Bukkit;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Implementation of {@link Promise} using the server scheduler.
  *
+ * <p>A callback that throws, a task the runtime refuses to schedule, and a composed promise that
+ * fails or is cancelled all complete the returned promise exceptionally. Cancelling a promise
+ * before its callback starts prevents the callback from running.
+ *
  * @param <V> the result type
  */
 final class BasePromise<V> implements Promise<V> {
+
+  /**
+   * The runtime used to schedule tasks and report callback errors. Package-private so tests can run
+   * promises without a server.
+   */
+  static volatile PromiseRuntime runtime = PromiseRuntime.SERVER;
 
   @NotNull
   static <U> BasePromise<U> empty() {
@@ -69,9 +77,6 @@ final class BasePromise<V> implements Promise<V> {
 
   /** If the promise is currently being supplied */
   private final AtomicBoolean supplied = new AtomicBoolean(false);
-
-  /** If the execution of the promise is cancelled */
-  private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
   /** The completable future backing this promise */
   @NotNull private final CompletableFuture<V> fut;
@@ -93,29 +98,23 @@ final class BasePromise<V> implements Promise<V> {
   private BasePromise(@NotNull final CompletableFuture<V> fut) {
     this.fut = Objects.requireNonNull(fut, "future");
     this.supplied.set(true);
-    this.cancelled.set(fut.isCancelled());
   }
 
   /* utility methods */
 
   private void executeSync(@NotNull final Runnable runnable) {
-    if (ThreadContext.forCurrentThread() == ThreadContext.SYNC) {
-      SchedulerTaskException.wrap(runnable).run();
-    } else {
-      BaseExecutors.sync().execute(runnable);
-    }
+    runtime.executeSync(runnable);
   }
 
   private void executeAsync(@NotNull final Runnable runnable) {
-    BaseExecutors.asyncBase().execute(runnable);
+    runtime.executeAsync(runnable);
   }
 
   private void executeDelayedSync(@NotNull final Runnable runnable, final long delayTicks) {
     if (delayTicks <= 0) {
       executeSync(runnable);
     } else {
-      Bukkit.getScheduler()
-          .runTaskLater(BaseManager.getPlugin(), SchedulerTaskException.wrap(runnable), delayTicks);
+      runtime.executeDelayedSync(runnable, delayTicks);
     }
   }
 
@@ -123,9 +122,7 @@ final class BasePromise<V> implements Promise<V> {
     if (delayTicks <= 0) {
       executeAsync(runnable);
     } else {
-      Bukkit.getScheduler()
-          .runTaskLaterAsynchronously(
-              BaseManager.getPlugin(), SchedulerTaskException.wrap(runnable), delayTicks);
+      runtime.executeDelayedAsync(runnable, delayTicks);
     }
   }
 
@@ -134,11 +131,7 @@ final class BasePromise<V> implements Promise<V> {
     if (delay <= 0) {
       executeSync(runnable);
     } else {
-      Bukkit.getScheduler()
-          .runTaskLater(
-              BaseManager.getPlugin(),
-              SchedulerTaskException.wrap(runnable),
-              Ticks.from(delay, unit));
+      runtime.executeDelayedSync(runnable, Ticks.from(delay, unit));
     }
   }
 
@@ -147,16 +140,55 @@ final class BasePromise<V> implements Promise<V> {
     if (delay <= 0) {
       executeAsync(runnable);
     } else {
-      BaseExecutors.asyncBase().schedule(SchedulerTaskException.wrap(runnable), delay, unit);
+      runtime.executeDelayedAsync(runnable, delay, unit);
     }
   }
 
   private boolean complete(final V value) {
-    return !this.cancelled.get() && this.fut.complete(value);
+    return this.fut.complete(value);
   }
 
   private boolean completeExceptionally(@NotNull final Throwable t) {
-    return !this.cancelled.get() && this.fut.completeExceptionally(t);
+    return this.fut.completeExceptionally(t);
+  }
+
+  /**
+   * Completes this promise with the outcome of another stage, unwrapping the {@link
+   * CompletionException} that a derived {@link CompletableFuture} wraps failures in.
+   */
+  private void completeWith(@Nullable final V value, @Nullable final Throwable t) {
+    if (t == null) {
+      complete(value);
+    } else if (t instanceof CompletionException && t.getCause() != null) {
+      completeExceptionally(t.getCause());
+    } else {
+      completeExceptionally(t);
+    }
+  }
+
+  /**
+   * Completes this promise exceptionally with an error thrown by a callback, then reports the error
+   * on a best-effort basis.
+   */
+  private void fail(@NotNull final Throwable t) {
+    completeExceptionally(t);
+    try {
+      runtime.reportError(new PromiseChainException(t));
+    } catch (final Throwable ignored) {
+      // The failure is already observable through this promise, so a broken logger is not fatal.
+    }
+  }
+
+  /**
+   * Hands a task that completes this promise to the executor, completing this promise exceptionally
+   * if the executor rejects it.
+   */
+  private void dispatch(@NotNull final Consumer<Runnable> executor, @NotNull final Runnable task) {
+    try {
+      executor.accept(task);
+    } catch (final Throwable t) {
+      completeExceptionally(t);
+    }
   }
 
   private void markAsSupplied() {
@@ -165,11 +197,50 @@ final class BasePromise<V> implements Promise<V> {
     }
   }
 
+  /**
+   * Creates a promise that fails when this promise fails, and otherwise dispatches the task built
+   * from this promise's value.
+   */
+  @NotNull
+  private <U> Promise<U> chain(
+      @NotNull final Consumer<Runnable> executor,
+      @NotNull final BiFunction<BasePromise<U>, V, Runnable> task) {
+    final BasePromise<U> promise = empty();
+    this.fut.whenComplete(
+        (value, t) -> {
+          if (t != null) {
+            promise.completeExceptionally(t);
+          } else {
+            promise.dispatch(executor, task.apply(promise, value));
+          }
+        });
+    return promise;
+  }
+
+  /**
+   * Creates a promise that completes with this promise's value, or with the result of the function
+   * applied to this promise's failure.
+   */
+  @NotNull
+  private Promise<V> recover(
+      @NotNull final Consumer<Runnable> executor,
+      @NotNull final Function<Throwable, ? extends V> fn) {
+    final BasePromise<V> promise = empty();
+    this.fut.whenComplete(
+        (value, t) -> {
+          if (t == null) {
+            promise.complete(value);
+          } else {
+            promise.dispatch(executor, new ExceptionallyRunnable<>(promise, fn, t));
+          }
+        });
+    return promise;
+  }
+
   /* future methods */
 
   @Override
   public boolean cancel(final boolean mayInterruptIfRunning) {
-    this.cancelled.set(true);
     return this.fut.cancel(mayInterruptIfRunning);
   }
 
@@ -241,7 +312,7 @@ final class BasePromise<V> implements Promise<V> {
   @Override
   public Promise<V> supplySync(@NotNull final Supplier<V> supplier) {
     markAsSupplied();
-    executeSync(new SupplyRunnable(supplier));
+    dispatch(this::executeSync, new SupplyRunnable(supplier));
     return this;
   }
 
@@ -249,7 +320,7 @@ final class BasePromise<V> implements Promise<V> {
   @Override
   public Promise<V> supplyAsync(@NotNull final Supplier<V> supplier) {
     markAsSupplied();
-    executeAsync(new SupplyRunnable(supplier));
+    dispatch(this::executeAsync, new SupplyRunnable(supplier));
     return this;
   }
 
@@ -257,7 +328,7 @@ final class BasePromise<V> implements Promise<V> {
   @Override
   public Promise<V> supplyDelayedSync(@NotNull final Supplier<V> supplier, final long delayTicks) {
     markAsSupplied();
-    executeDelayedSync(new SupplyRunnable(supplier), delayTicks);
+    dispatch(r -> executeDelayedSync(r, delayTicks), new SupplyRunnable(supplier));
     return this;
   }
 
@@ -266,7 +337,7 @@ final class BasePromise<V> implements Promise<V> {
   public Promise<V> supplyDelayedSync(
       @NotNull final Supplier<V> supplier, final long delay, @NotNull final TimeUnit unit) {
     markAsSupplied();
-    executeDelayedSync(new SupplyRunnable(supplier), delay, unit);
+    dispatch(r -> executeDelayedSync(r, delay, unit), new SupplyRunnable(supplier));
     return this;
   }
 
@@ -274,7 +345,7 @@ final class BasePromise<V> implements Promise<V> {
   @Override
   public Promise<V> supplyDelayedAsync(@NotNull final Supplier<V> supplier, final long delayTicks) {
     markAsSupplied();
-    executeDelayedAsync(new SupplyRunnable(supplier), delayTicks);
+    dispatch(r -> executeDelayedAsync(r, delayTicks), new SupplyRunnable(supplier));
     return this;
   }
 
@@ -283,7 +354,7 @@ final class BasePromise<V> implements Promise<V> {
   public Promise<V> supplyDelayedAsync(
       @NotNull final Supplier<V> supplier, final long delay, @NotNull final TimeUnit unit) {
     markAsSupplied();
-    executeDelayedAsync(new SupplyRunnable(supplier), delay, unit);
+    dispatch(r -> executeDelayedAsync(r, delay, unit), new SupplyRunnable(supplier));
     return this;
   }
 
@@ -291,7 +362,7 @@ final class BasePromise<V> implements Promise<V> {
   @Override
   public Promise<V> supplyExceptionallySync(@NotNull final Callable<V> callable) {
     markAsSupplied();
-    executeSync(new ThrowingSupplyRunnable(callable));
+    dispatch(this::executeSync, new ThrowingSupplyRunnable(callable));
     return this;
   }
 
@@ -299,7 +370,7 @@ final class BasePromise<V> implements Promise<V> {
   @Override
   public Promise<V> supplyExceptionallyAsync(@NotNull final Callable<V> callable) {
     markAsSupplied();
-    executeAsync(new ThrowingSupplyRunnable(callable));
+    dispatch(this::executeAsync, new ThrowingSupplyRunnable(callable));
     return this;
   }
 
@@ -308,7 +379,7 @@ final class BasePromise<V> implements Promise<V> {
   public Promise<V> supplyExceptionallyDelayedSync(
       @NotNull final Callable<V> callable, final long delayTicks) {
     markAsSupplied();
-    executeDelayedSync(new ThrowingSupplyRunnable(callable), delayTicks);
+    dispatch(r -> executeDelayedSync(r, delayTicks), new ThrowingSupplyRunnable(callable));
     return this;
   }
 
@@ -317,7 +388,7 @@ final class BasePromise<V> implements Promise<V> {
   public Promise<V> supplyExceptionallyDelayedSync(
       @NotNull final Callable<V> callable, final long delay, @NotNull final TimeUnit unit) {
     markAsSupplied();
-    executeDelayedSync(new ThrowingSupplyRunnable(callable), delay, unit);
+    dispatch(r -> executeDelayedSync(r, delay, unit), new ThrowingSupplyRunnable(callable));
     return this;
   }
 
@@ -326,7 +397,7 @@ final class BasePromise<V> implements Promise<V> {
   public Promise<V> supplyExceptionallyDelayedAsync(
       @NotNull final Callable<V> callable, final long delayTicks) {
     markAsSupplied();
-    executeDelayedAsync(new ThrowingSupplyRunnable(callable), delayTicks);
+    dispatch(r -> executeDelayedAsync(r, delayTicks), new ThrowingSupplyRunnable(callable));
     return this;
   }
 
@@ -335,54 +406,29 @@ final class BasePromise<V> implements Promise<V> {
   public Promise<V> supplyExceptionallyDelayedAsync(
       @NotNull final Callable<V> callable, final long delay, @NotNull final TimeUnit unit) {
     markAsSupplied();
-    executeDelayedAsync(new ThrowingSupplyRunnable(callable), delay, unit);
+    dispatch(r -> executeDelayedAsync(r, delay, unit), new ThrowingSupplyRunnable(callable));
     return this;
   }
 
   @NotNull
   @Override
   public <U> Promise<U> thenApplySync(@NotNull final Function<? super V, ? extends U> fn) {
-    final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            executeSync(new ApplyRunnable<>(promise, fn, value));
-          }
-        });
-    return promise;
+    return chain(this::executeSync, (promise, value) -> new ApplyRunnable<>(promise, fn, value));
   }
 
   @NotNull
   @Override
   public <U> Promise<U> thenApplyAsync(@NotNull final Function<? super V, ? extends U> fn) {
-    final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            executeAsync(new ApplyRunnable<>(promise, fn, value));
-          }
-        });
-    return promise;
+    return chain(this::executeAsync, (promise, value) -> new ApplyRunnable<>(promise, fn, value));
   }
 
   @NotNull
   @Override
   public <U> Promise<U> thenApplyDelayedSync(
       @NotNull final Function<? super V, ? extends U> fn, final long delayTicks) {
-    final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            executeDelayedSync(new ApplyRunnable<>(promise, fn, value), delayTicks);
-          }
-        });
-    return promise;
+    return chain(
+        r -> executeDelayedSync(r, delayTicks),
+        (promise, value) -> new ApplyRunnable<>(promise, fn, value));
   }
 
   @NotNull
@@ -391,32 +437,18 @@ final class BasePromise<V> implements Promise<V> {
       @NotNull final Function<? super V, ? extends U> fn,
       final long delay,
       @NotNull final TimeUnit unit) {
-    final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            executeDelayedSync(new ApplyRunnable<>(promise, fn, value), delay, unit);
-          }
-        });
-    return promise;
+    return chain(
+        r -> executeDelayedSync(r, delay, unit),
+        (promise, value) -> new ApplyRunnable<>(promise, fn, value));
   }
 
   @NotNull
   @Override
   public <U> Promise<U> thenApplyDelayedAsync(
       @NotNull final Function<? super V, ? extends U> fn, final long delayTicks) {
-    final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            executeDelayedAsync(new ApplyRunnable<>(promise, fn, value), delayTicks);
-          }
-        });
-    return promise;
+    return chain(
+        r -> executeDelayedAsync(r, delayTicks),
+        (promise, value) -> new ApplyRunnable<>(promise, fn, value));
   }
 
   @NotNull
@@ -425,64 +457,32 @@ final class BasePromise<V> implements Promise<V> {
       @NotNull final Function<? super V, ? extends U> fn,
       final long delay,
       @NotNull final TimeUnit unit) {
-    final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            executeDelayedAsync(new ApplyRunnable<>(promise, fn, value), delay, unit);
-          }
-        });
-    return promise;
+    return chain(
+        r -> executeDelayedAsync(r, delay, unit),
+        (promise, value) -> new ApplyRunnable<>(promise, fn, value));
   }
 
   @NotNull
   @Override
   public <U> Promise<U> thenComposeSync(
       @NotNull final Function<? super V, ? extends Promise<U>> fn) {
-    final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            executeSync(new ComposeRunnable<>(promise, fn, value, true));
-          }
-        });
-    return promise;
+    return chain(this::executeSync, (promise, value) -> new ComposeRunnable<>(promise, fn, value));
   }
 
   @NotNull
   @Override
   public <U> Promise<U> thenComposeAsync(
       @NotNull final Function<? super V, ? extends Promise<U>> fn) {
-    final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            executeAsync(new ComposeRunnable<>(promise, fn, value, false));
-          }
-        });
-    return promise;
+    return chain(this::executeAsync, (promise, value) -> new ComposeRunnable<>(promise, fn, value));
   }
 
   @NotNull
   @Override
   public <U> Promise<U> thenComposeDelayedSync(
       @NotNull final Function<? super V, ? extends Promise<U>> fn, final long delayTicks) {
-    final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            executeDelayedSync(new ComposeRunnable<>(promise, fn, value, true), delayTicks);
-          }
-        });
-    return promise;
+    return chain(
+        r -> executeDelayedSync(r, delayTicks),
+        (promise, value) -> new ComposeRunnable<>(promise, fn, value));
   }
 
   @NotNull
@@ -491,32 +491,18 @@ final class BasePromise<V> implements Promise<V> {
       @NotNull final Function<? super V, ? extends Promise<U>> fn,
       final long delay,
       @NotNull final TimeUnit unit) {
-    final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            executeDelayedSync(new ComposeRunnable<>(promise, fn, value, true), delay, unit);
-          }
-        });
-    return promise;
+    return chain(
+        r -> executeDelayedSync(r, delay, unit),
+        (promise, value) -> new ComposeRunnable<>(promise, fn, value));
   }
 
   @NotNull
   @Override
   public <U> Promise<U> thenComposeDelayedAsync(
       @NotNull final Function<? super V, ? extends Promise<U>> fn, final long delayTicks) {
-    final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            executeDelayedAsync(new ComposeRunnable<>(promise, fn, value, false), delayTicks);
-          }
-        });
-    return promise;
+    return chain(
+        r -> executeDelayedAsync(r, delayTicks),
+        (promise, value) -> new ComposeRunnable<>(promise, fn, value));
   }
 
   @NotNull
@@ -525,62 +511,28 @@ final class BasePromise<V> implements Promise<V> {
       @NotNull final Function<? super V, ? extends Promise<U>> fn,
       final long delay,
       @NotNull final TimeUnit unit) {
-    final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            executeDelayedAsync(new ComposeRunnable<>(promise, fn, value, false), delay, unit);
-          }
-        });
-    return promise;
+    return chain(
+        r -> executeDelayedAsync(r, delay, unit),
+        (promise, value) -> new ComposeRunnable<>(promise, fn, value));
   }
 
   @NotNull
   @Override
   public Promise<V> exceptionallySync(@NotNull final Function<Throwable, ? extends V> fn) {
-    final BasePromise<V> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t == null) {
-            promise.complete(value);
-          } else {
-            executeSync(new ExceptionallyRunnable<>(promise, fn, t));
-          }
-        });
-    return promise;
+    return recover(this::executeSync, fn);
   }
 
   @NotNull
   @Override
   public Promise<V> exceptionallyAsync(@NotNull final Function<Throwable, ? extends V> fn) {
-    final BasePromise<V> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t == null) {
-            promise.complete(value);
-          } else {
-            executeAsync(new ExceptionallyRunnable<>(promise, fn, t));
-          }
-        });
-    return promise;
+    return recover(this::executeAsync, fn);
   }
 
   @NotNull
   @Override
   public Promise<V> exceptionallyDelayedSync(
       @NotNull final Function<Throwable, ? extends V> fn, final long delayTicks) {
-    final BasePromise<V> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t == null) {
-            promise.complete(value);
-          } else {
-            executeDelayedSync(new ExceptionallyRunnable<>(promise, fn, t), delayTicks);
-          }
-        });
-    return promise;
+    return recover(r -> executeDelayedSync(r, delayTicks), fn);
   }
 
   @NotNull
@@ -589,32 +541,14 @@ final class BasePromise<V> implements Promise<V> {
       @NotNull final Function<Throwable, ? extends V> fn,
       final long delay,
       @NotNull final TimeUnit unit) {
-    final BasePromise<V> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t == null) {
-            promise.complete(value);
-          } else {
-            executeDelayedSync(new ExceptionallyRunnable<>(promise, fn, t), delay, unit);
-          }
-        });
-    return promise;
+    return recover(r -> executeDelayedSync(r, delay, unit), fn);
   }
 
   @NotNull
   @Override
   public Promise<V> exceptionallyDelayedAsync(
       @NotNull final Function<Throwable, ? extends V> fn, final long delayTicks) {
-    final BasePromise<V> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t == null) {
-            promise.complete(value);
-          } else {
-            executeDelayedAsync(new ExceptionallyRunnable<>(promise, fn, t), delayTicks);
-          }
-        });
-    return promise;
+    return recover(r -> executeDelayedAsync(r, delayTicks), fn);
   }
 
   @NotNull
@@ -623,16 +557,7 @@ final class BasePromise<V> implements Promise<V> {
       @NotNull final Function<Throwable, ? extends V> fn,
       final long delay,
       @NotNull final TimeUnit unit) {
-    final BasePromise<V> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t == null) {
-            promise.complete(value);
-          } else {
-            executeDelayedAsync(new ExceptionallyRunnable<>(promise, fn, t), delay, unit);
-          }
-        });
-    return promise;
+    return recover(r -> executeDelayedAsync(r, delay, unit), fn);
   }
 
   /* delegating behaviour runnables */
@@ -652,14 +577,13 @@ final class BasePromise<V> implements Promise<V> {
 
     @Override
     public void run() {
-      if (BasePromise.this.cancelled.get()) {
+      if (BasePromise.this.isDone()) {
         return;
       }
       try {
-        BasePromise.this.fut.complete(this.supplier.call());
+        BasePromise.this.complete(this.supplier.call());
       } catch (final Throwable t) {
-        Common.error(new PromiseChainException(t), "Error whilst executing promise chain.", false);
-        BasePromise.this.fut.completeExceptionally(t);
+        BasePromise.this.fail(t);
       }
     }
   }
@@ -679,14 +603,13 @@ final class BasePromise<V> implements Promise<V> {
 
     @Override
     public void run() {
-      if (BasePromise.this.cancelled.get()) {
+      if (BasePromise.this.isDone()) {
         return;
       }
       try {
-        BasePromise.this.fut.complete(this.supplier.get());
+        BasePromise.this.complete(this.supplier.get());
       } catch (final Throwable t) {
-        Common.error(new PromiseChainException(t), "Error whilst executing promise chain.", false);
-        BasePromise.this.fut.completeExceptionally(t);
+        BasePromise.this.fail(t);
       }
     }
   }
@@ -713,14 +636,13 @@ final class BasePromise<V> implements Promise<V> {
 
     @Override
     public void run() {
-      if (BasePromise.this.cancelled.get()) {
+      if (this.promise.isDone()) {
         return;
       }
       try {
         this.promise.complete(this.function.apply(this.value));
       } catch (final Throwable t) {
-        Common.error(new PromiseChainException(t), "Error whilst executing promise chain.", false);
-        this.promise.completeExceptionally(t);
+        this.promise.fail(t);
       }
     }
   }
@@ -730,17 +652,14 @@ final class BasePromise<V> implements Promise<V> {
     private final BasePromise<U> promise;
     private final Function<? super V, ? extends Promise<U>> function;
     private final V value;
-    private final boolean sync;
 
     private ComposeRunnable(
         final BasePromise<U> promise,
         final Function<? super V, ? extends Promise<U>> function,
-        final V value,
-        final boolean sync) {
+        final V value) {
       this.promise = promise;
       this.function = function;
       this.value = value;
-      this.sync = sync;
     }
 
     @Override
@@ -750,7 +669,7 @@ final class BasePromise<V> implements Promise<V> {
 
     @Override
     public void run() {
-      if (BasePromise.this.cancelled.get()) {
+      if (this.promise.isDone()) {
         return;
       }
       try {
@@ -758,20 +677,15 @@ final class BasePromise<V> implements Promise<V> {
         if (p == null) {
           this.promise.complete(null);
         } else {
-          if (this.sync) {
-            p.thenAcceptSync(this.promise::complete);
-          } else {
-            p.thenAcceptAsync(this.promise::complete);
-          }
+          p.toCompletableFuture().whenComplete(this.promise::completeWith);
         }
       } catch (final Throwable t) {
-        Common.error(new PromiseChainException(t), "Error whilst executing promise chain.", false);
-        this.promise.completeExceptionally(t);
+        this.promise.fail(t);
       }
     }
   }
 
-  private final class ExceptionallyRunnable<U> implements Runnable, Delegate<Function> {
+  private static final class ExceptionallyRunnable<U> implements Runnable, Delegate<Function> {
 
     private final BasePromise<U> promise;
     private final Function<Throwable, ? extends U> function;
@@ -793,14 +707,13 @@ final class BasePromise<V> implements Promise<V> {
 
     @Override
     public void run() {
-      if (BasePromise.this.cancelled.get()) {
+      if (this.promise.isDone()) {
         return;
       }
       try {
         this.promise.complete(this.function.apply(this.t));
       } catch (final Throwable t) {
-        Common.error(new PromiseChainException(t), "Error whilst executing promise chain.", false);
-        this.promise.completeExceptionally(t);
+        this.promise.fail(t);
       }
     }
   }
