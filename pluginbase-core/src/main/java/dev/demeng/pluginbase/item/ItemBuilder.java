@@ -211,12 +211,11 @@ public class ItemBuilder {
    */
   public ItemBuilder clearEnchants() {
 
-    updateMeta(
-        meta -> {
-          for (final Enchantment enchant : meta.getEnchants().keySet()) {
-            meta.removeEnchant(enchant);
-          }
-        });
+    updateMeta(meta -> {
+      for (final Enchantment enchant : meta.getEnchants().keySet()) {
+        meta.removeEnchant(enchant);
+      }
+    });
 
     return this;
   }
@@ -250,13 +249,12 @@ public class ItemBuilder {
    */
   public ItemBuilder addLore(@NotNull final String line) {
 
-    updateMeta(
-        meta -> {
-          final List<String> lore =
-              new ArrayList<>(Common.getOrDefault(meta.getLore(), Collections.emptyList()));
-          lore.add(Text.colorize(line));
-          meta.setLore(lore);
-        });
+    updateMeta(meta -> {
+      final List<String> lore =
+          new ArrayList<>(Common.getOrDefault(meta.getLore(), Collections.emptyList()));
+      lore.add(Text.colorize(line));
+      meta.setLore(lore);
+    });
 
     return this;
   }
@@ -305,12 +303,11 @@ public class ItemBuilder {
    */
   public ItemBuilder clearFlags() {
 
-    updateMeta(
-        meta -> {
-          for (final ItemFlag flag : meta.getItemFlags()) {
-            meta.removeItemFlags(flag);
-          }
-        });
+    updateMeta(meta -> {
+      for (final ItemFlag flag : meta.getItemFlags()) {
+        meta.removeItemFlags(flag);
+      }
+    });
 
     return this;
   }

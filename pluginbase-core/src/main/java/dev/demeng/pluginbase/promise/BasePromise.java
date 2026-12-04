@@ -210,14 +210,13 @@ final class BasePromise<V> implements Promise<V> {
       @NotNull final Consumer<Runnable> executor,
       @NotNull final BiFunction<BasePromise<U>, V, Runnable> task) {
     final BasePromise<U> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t != null) {
-            promise.completeExceptionally(t);
-          } else {
-            promise.dispatch(executor, task.apply(promise, value));
-          }
-        });
+    this.fut.whenComplete((value, t) -> {
+      if (t != null) {
+        promise.completeExceptionally(t);
+      } else {
+        promise.dispatch(executor, task.apply(promise, value));
+      }
+    });
     return promise;
   }
 
@@ -230,14 +229,13 @@ final class BasePromise<V> implements Promise<V> {
       @NotNull final Consumer<Runnable> executor,
       @NotNull final Function<Throwable, ? extends V> fn) {
     final BasePromise<V> promise = empty();
-    this.fut.whenComplete(
-        (value, t) -> {
-          if (t == null) {
-            promise.complete(value);
-          } else {
-            promise.dispatch(executor, new ExceptionallyRunnable<>(promise, fn, t));
-          }
-        });
+    this.fut.whenComplete((value, t) -> {
+      if (t == null) {
+        promise.complete(value);
+      } else {
+        promise.dispatch(executor, new ExceptionallyRunnable<>(promise, fn, t));
+      }
+    });
     return promise;
   }
 

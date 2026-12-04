@@ -287,22 +287,21 @@ class MenuManagerTest {
       when(player.getUniqueId()).thenReturn(uuid);
       when(player.getOpenInventory()).thenAnswer(invocation -> view);
       when(player.openInventory(any(Inventory.class)))
-          .thenAnswer(
-              invocation -> {
-                if (view != craftingView) {
-                  final InventoryView closing = view;
-                  manager.handleClose(new InventoryCloseEvent(closing));
-                  view = craftingView;
-                }
+          .thenAnswer(invocation -> {
+            if (view != craftingView) {
+              final InventoryView closing = view;
+              manager.handleClose(new InventoryCloseEvent(closing));
+              view = craftingView;
+            }
 
-                if (cancelNextOpen) {
-                  cancelNextOpen = false;
-                  return null;
-                }
+            if (cancelNextOpen) {
+              cancelNextOpen = false;
+              return null;
+            }
 
-                view = view(invocation.getArgument(0));
-                return view;
-              });
+            view = view(invocation.getArgument(0));
+            return view;
+          });
     }
 
     private InventoryClickEvent click(final int rawSlot) {
@@ -321,11 +320,10 @@ class MenuManagerTest {
       when(view.getInventory(anyInt()))
           .thenAnswer(invocation -> (int) invocation.getArgument(0) < top.getSize() ? top : bottom);
       when(view.convertSlot(anyInt()))
-          .thenAnswer(
-              invocation -> {
-                final int raw = invocation.getArgument(0);
-                return raw < top.getSize() ? raw : raw - top.getSize();
-              });
+          .thenAnswer(invocation -> {
+            final int raw = invocation.getArgument(0);
+            return raw < top.getSize() ? raw : raw - top.getSize();
+          });
       return view;
     }
   }

@@ -336,11 +336,10 @@ public interface ISql extends Terminable {
   default Promise<Void> executeStrictAsync(
       @Language("SQL") @NotNull final String statement,
       @NotNull final SqlConsumer<PreparedStatement> preparer) {
-    return supplyStrictAsync(
-        () -> {
-          this.executeStrict(statement, preparer);
-          return null;
-        });
+    return supplyStrictAsync(() -> {
+      this.executeStrict(statement, preparer);
+      return null;
+    });
   }
 
   /**
@@ -451,16 +450,15 @@ public interface ISql extends Terminable {
       return new int[0];
     }
 
-    return this.transaction(
-        connection -> {
-          try (final PreparedStatement stmt = connection.prepareStatement(builder.getStatement())) {
-            for (final SqlConsumer<PreparedStatement> handler : builder.getHandlers()) {
-              handler.accept(stmt);
-              stmt.addBatch();
-            }
-            return stmt.executeBatch();
-          }
-        });
+    return this.transaction(connection -> {
+      try (final PreparedStatement stmt = connection.prepareStatement(builder.getStatement())) {
+        for (final SqlConsumer<PreparedStatement> handler : builder.getHandlers()) {
+          handler.accept(stmt);
+          stmt.addBatch();
+        }
+        return stmt.executeBatch();
+      }
+    });
   }
 
   /**
@@ -567,17 +565,16 @@ public interface ISql extends Terminable {
     final Promise<T> promise = Promise.empty();
     try {
       BaseExecutors.asyncBase()
-          .execute(
-              () -> {
-                final T result;
-                try {
-                  result = task.call();
-                } catch (final Throwable ex) {
-                  promise.supplyException(ex);
-                  return;
-                }
-                promise.supply(result);
-              });
+          .execute(() -> {
+            final T result;
+            try {
+              result = task.call();
+            } catch (final Throwable ex) {
+              promise.supplyException(ex);
+              return;
+            }
+            promise.supply(result);
+          });
     } catch (final RuntimeException rejected) {
       promise.supplyException(rejected);
     }

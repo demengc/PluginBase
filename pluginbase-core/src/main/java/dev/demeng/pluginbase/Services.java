@@ -52,10 +52,9 @@ public final class Services {
   public static <T> T load(@NotNull final Class<T> clazz) {
     Objects.requireNonNull(clazz, "clazz");
     return get(clazz)
-        .orElseThrow(
-            () ->
-                new IllegalStateException(
-                    "No registration present for service '" + clazz.getName() + "'"));
+        .orElseThrow(() ->
+            new IllegalStateException(
+                "No registration present for service '" + clazz.getName() + "'"));
   }
 
   /**

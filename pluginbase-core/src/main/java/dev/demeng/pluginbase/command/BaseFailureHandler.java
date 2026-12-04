@@ -95,16 +95,15 @@ public final class BaseFailureHandler<A extends CommandActor> implements Failure
       failedAttempts.stream()
           .map(potential -> potential.context().command().path())
           .max(Comparator.comparingDouble(cmd -> StringSimilarity.similarity(userInput, cmd)))
-          .ifPresent(
-              bestMatch ->
-                  Text.tell(
+          .ifPresent(bestMatch ->
+              Text.tell(
+                  bukkitActor.sender(),
+                  Text.localizedOrDefault(
                       bukkitActor.sender(),
-                      Text.localizedOrDefault(
-                          bukkitActor.sender(),
-                          "commands.failed-resolve",
-                          "&cUnknown command: &e/{0}&c. Did you mean &e/{1}&c?",
-                          userInput,
-                          bestMatch)));
+                      "commands.failed-resolve",
+                      "&cUnknown command: &e/{0}&c. Did you mean &e/{1}&c?",
+                      userInput,
+                      bestMatch)));
 
     } else {
       realExceptions.get(0).handleException();

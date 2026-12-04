@@ -122,15 +122,14 @@ class SqlStrictTest {
       sql.executeStrict(INSERT, row(1, "alice"));
       final String query = "SELECT name FROM players WHERE id = ?";
 
-      assertThatThrownBy(
-              () ->
-                  sql.queryStrict(
-                      query,
-                      stmt -> stmt.setInt(1, 1),
-                      rs -> {
-                        rs.next();
-                        return rs.getInt("no_such_column");
-                      }))
+      assertThatThrownBy(() ->
+              sql.queryStrict(
+                  query,
+                  stmt -> stmt.setInt(1, 1),
+                  rs -> {
+                    rs.next();
+                    return rs.getInt("no_such_column");
+                  }))
           .isInstanceOf(SQLException.class);
       assertThat(
               failureOf(
@@ -203,16 +202,15 @@ class SqlStrictTest {
      */
     private BatchBuilder blockingBatch(final CountDownLatch bound, final CountDownLatch changed) {
       return sql.batch(INSERT)
-          .batch(
-              stmt -> {
-                bound.countDown();
-                try {
-                  changed.await(10, TimeUnit.SECONDS);
-                } catch (final InterruptedException ex) {
-                  Thread.currentThread().interrupt();
-                }
-                row(1, "alice").accept(stmt);
-              })
+          .batch(stmt -> {
+            bound.countDown();
+            try {
+              changed.await(10, TimeUnit.SECONDS);
+            } catch (final InterruptedException ex) {
+              Thread.currentThread().interrupt();
+            }
+            row(1, "alice").accept(stmt);
+          })
           .batch(row(2, "bob"));
     }
 
@@ -241,16 +239,14 @@ class SqlStrictTest {
     void transactionRollsBackAndRethrowsWhenWorkFails() throws SQLException {
       final IllegalStateException failure = new IllegalStateException("boom");
 
-      assertThatThrownBy(
-              () ->
-                  sql.transaction(
-                      connection -> {
-                        try (PreparedStatement stmt = connection.prepareStatement(INSERT)) {
-                          row(1, "alice").accept(stmt);
-                          stmt.execute();
-                        }
-                        throw failure;
-                      }))
+      assertThatThrownBy(() ->
+              sql.transaction(connection -> {
+                try (PreparedStatement stmt = connection.prepareStatement(INSERT)) {
+                  row(1, "alice").accept(stmt);
+                  stmt.execute();
+                }
+                throw failure;
+              }))
           .isSameAs(failure);
       assertThat(countRows()).isZero();
     }
@@ -286,12 +282,10 @@ class SqlStrictTest {
       doThrow(rollbackFailure).when(connection).rollback();
       final SQLException workFailure = new SQLException("work failed");
 
-      assertThatThrownBy(
-              () ->
-                  sql.transaction(
-                      c -> {
-                        throw workFailure;
-                      }))
+      assertThatThrownBy(() ->
+              sql.transaction(c -> {
+                throw workFailure;
+              }))
           .isSameAs(workFailure)
           .hasSuppressedException(rollbackFailure);
 

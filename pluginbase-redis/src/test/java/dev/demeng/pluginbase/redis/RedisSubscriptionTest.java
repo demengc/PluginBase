@@ -208,14 +208,13 @@ class RedisSubscriptionTest {
           .sendCommand(any(CommandArguments.class));
 
       when(this.mock.getUnflushedObject())
-          .thenAnswer(
-              invocation -> {
-                final Object reply = this.replies.take();
-                if (reply == DROP) {
-                  throw new JedisConnectionException("Connection dropped");
-                }
-                return reply;
-              });
+          .thenAnswer(invocation -> {
+            final Object reply = this.replies.take();
+            if (reply == DROP) {
+              throw new JedisConnectionException("Connection dropped");
+            }
+            return reply;
+          });
     }
 
     private synchronized void handle(final CommandArguments args) {

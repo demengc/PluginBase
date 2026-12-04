@@ -211,18 +211,17 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
         .withFirstPrompt(this)
         .withEscapeSequence(resolvedExitValue)
         .withTimeout(TIMEOUT_SECONDS)
-        .addConversationAbandonedListener(
-            e -> {
-              if (e.getCanceller() instanceof InactivityConversationCanceller) {
-                Text.tell(p, "&c" + resolvedTimeoutMessage);
-              }
+        .addConversationAbandonedListener(e -> {
+          if (e.getCanceller() instanceof InactivityConversationCanceller) {
+            Text.tell(p, "&c" + resolvedTimeoutMessage);
+          }
 
-              Text.clearTitle(p);
+          Text.clearTitle(p);
 
-              if (exitRunnable != null) {
-                exitRunnable.run();
-              }
-            })
+          if (exitRunnable != null) {
+            exitRunnable.run();
+          }
+        })
         .buildConversation(p)
         .begin();
   }

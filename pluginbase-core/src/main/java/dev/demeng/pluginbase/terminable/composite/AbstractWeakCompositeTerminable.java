@@ -76,10 +76,9 @@ public class AbstractWeakCompositeTerminable implements CompositeTerminable {
 
   @Override
   public void cleanup() {
-    this.closeables.removeIf(
-        ref -> {
-          final AutoCloseable ac = ref.get();
-          return ac == null || (ac instanceof Terminable && ((Terminable) ac).isClosed());
-        });
+    this.closeables.removeIf(ref -> {
+      final AutoCloseable ac = ref.get();
+      return ac == null || (ac instanceof Terminable && ((Terminable) ac).isClosed());
+    });
   }
 }

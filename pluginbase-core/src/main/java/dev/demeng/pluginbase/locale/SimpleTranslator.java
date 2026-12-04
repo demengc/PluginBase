@@ -119,15 +119,14 @@ final class SimpleTranslator implements Translator {
         return registeredBundle.get(key);
       }
     }
-    LOGGER.fine(
-        () ->
-            "Translation key not found: \""
-                + key
-                + "\" (requested: "
-                + locale
-                + ", default: "
-                + this.locale
-                + ")");
+    LOGGER.fine(() ->
+        "Translation key not found: \""
+            + key
+            + "\" (requested: "
+            + locale
+            + ", default: "
+            + this.locale
+            + ")");
     return key;
   }
 
@@ -150,15 +149,14 @@ final class SimpleTranslator implements Translator {
         return registeredBundle.getArray(key);
       }
     }
-    LOGGER.fine(
-        () ->
-            "Translation array key not found: \""
-                + key
-                + "\" (requested: "
-                + locale
-                + ", default: "
-                + this.locale
-                + ")");
+    LOGGER.fine(() ->
+        "Translation array key not found: \""
+            + key
+            + "\" (requested: "
+            + locale
+            + ", default: "
+            + this.locale
+            + ")");
     return new String[] {key};
   }
 
@@ -195,13 +193,12 @@ final class SimpleTranslator implements Translator {
       }
     }
     if (loaded == 0 && locales.length > 0) {
-      LOGGER.warning(
-          () ->
-              "No resource bundles found for \""
-                  + resourceBundle
-                  + "\" across "
-                  + locales.length
-                  + " locale(s)");
+      LOGGER.warning(() ->
+          "No resource bundles found for \""
+              + resourceBundle
+              + "\" across "
+              + locales.length
+              + " locale(s)");
     }
   }
 

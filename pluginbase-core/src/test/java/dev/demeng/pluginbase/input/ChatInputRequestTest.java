@@ -60,10 +60,8 @@ class ChatInputRequestTest {
     final ArgumentCaptor<Runnable> timeout = ArgumentCaptor.forClass(Runnable.class);
     verify(scheduler)
         .scheduleSyncDelayedTask(any(Plugin.class), timeout.capture(), eq(FIVE_MINUTES_IN_TICKS));
-    text.verify(
-        () ->
-            Text.sendTitle(
-                eq(player), any(), any(), eq(20), eq((int) FIVE_MINUTES_IN_TICKS), eq(20)));
+    text.verify(() ->
+        Text.sendTitle(eq(player), any(), any(), eq(20), eq((int) FIVE_MINUTES_IN_TICKS), eq(20)));
     text.verify(() -> Text.tell(eq(player), anyString()), never());
     verify(onExit, never()).run();
 

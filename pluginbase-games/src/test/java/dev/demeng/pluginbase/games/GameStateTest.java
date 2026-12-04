@@ -66,10 +66,9 @@ class GameStateTest {
     final RuntimeException failure = new IllegalStateException("boom");
     final Exception closeFailure = new Exception("close failed");
     final FailingState state = new FailingState(failure);
-    state.bind(
-        () -> {
-          throw closeFailure;
-        });
+    state.bind(() -> {
+      throw closeFailure;
+    });
 
     assertThatThrownBy(state::start).isInstanceOf(PluginErrorException.class);
     common.verify(
