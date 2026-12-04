@@ -27,7 +27,8 @@ package dev.demeng.pluginbase;
 import dev.demeng.pluginbase.text.Text;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URL;
+import java.net.URI;
+import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.Scanner;
 import lombok.Getter;
@@ -39,13 +40,16 @@ import org.jetbrains.annotations.Nullable;
 /** Simple utility for checking for resource updates on SpigotMC. */
 public class UpdateChecker {
 
+  private static final int TIMEOUT_MILLIS = 10_000;
+
   @Getter private final int resourceId;
   @Getter private final String latestVersion;
   @Getter private final UpdateChecker.Result result;
 
   /**
    * Creates a new update checker instance and caches the latest version from Spigot. Should be
-   * called asynchronously.
+   * called asynchronously, since it blocks while contacting Spigot. The result is {@link
+   * Result#ERROR} if Spigot cannot be reached or does not connect or respond within 10 seconds.
    *
    * @param resourceId The resource ID on SpigotMC
    */
@@ -87,20 +91,22 @@ public class UpdateChecker {
 
   private String retrieveVersionFromSpigot() {
 
-    try (final InputStream inputStream =
-            new URL("https://api.spigotmc.org/legacy/update.php?resource=" + resourceId)
-                .openStream();
-        final Scanner scanner = new Scanner(inputStream, StandardCharsets.UTF_8)) {
+    try {
+      final URLConnection connection =
+          URI.create("https://api.spigotmc.org/legacy/update.php?resource=" + resourceId)
+              .toURL()
+              .openConnection();
+      connection.setConnectTimeout(TIMEOUT_MILLIS);
+      connection.setReadTimeout(TIMEOUT_MILLIS);
 
-      if (scanner.hasNext()) {
-        return scanner.next();
+      try (final InputStream inputStream = connection.getInputStream();
+          final Scanner scanner = new Scanner(inputStream, StandardCharsets.UTF_8)) {
+        return scanner.hasNext() ? scanner.next() : null;
       }
 
     } catch (final IOException ex) {
       return null;
     }
-
-    return null;
   }
 
   /** The result of an update check. */
