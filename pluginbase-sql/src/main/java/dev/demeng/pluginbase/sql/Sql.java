@@ -59,6 +59,11 @@ public class Sql implements ISql {
 
   public static final String DEFAULT_JDBC_URL_HEAD = "jdbc:mysql://{host}:{port}/{database}";
   public static final String DEFAULT_JDBC_URL_TAIL = "?autoReconnect=true&useSSL=false";
+
+  /**
+   * The JDBC URL used when none is given. It sets {@code useSSL=false}, so the connection is
+   * unencrypted unless {@link SqlCredentials#isSsl()} is enabled.
+   */
   public static final String DEFAULT_JDBC_URL = DEFAULT_JDBC_URL_HEAD + DEFAULT_JDBC_URL_TAIL;
 
   private static final AtomicInteger POOL_COUNTER = new AtomicInteger(0);
@@ -76,6 +81,11 @@ public class Sql implements ISql {
    * Creates a new SQL database manager instance with the optimized settings. Initializes a new
    * Hikari data source and SQL stream.
    *
+   * <p>The default JDBC URL connects without TLS, which is only suitable for a database on the same
+   * machine or a trusted private network. For any other database, enable {@link
+   * SqlCredentials#isSsl()} so that the connection is encrypted and the server's certificate and
+   * host name are verified.
+   *
    * @param driverClass The driver class name (ex. com.mysql.cj.jdbc.Driver)
    * @param jdbcUrl The JDBC URL, or null for the default URL
    * @param credentials The database credentials
@@ -85,13 +95,25 @@ public class Sql implements ISql {
       @Nullable final String jdbcUrl,
       @NotNull final SqlCredentials credentials) {
 
-    final HikariConfig hikari = new HikariConfig();
-
+    final HikariConfig hikari = createConfig(driverClass, jdbcUrl, credentials);
     hikari.setPoolName(Common.getName() + "-" + POOL_COUNTER.getAndIncrement());
 
-    hikari.setDriverClassName(Common.getOrDefault(driverClass, MYSQL_DRIVER));
+    this.source = new HikariDataSource(hikari);
+    this.stream = SqlStream.connect(this.source);
+  }
+
+  @VisibleForTesting
+  @NotNull
+  static HikariConfig createConfig(
+      @Nullable final String driverClass,
+      @Nullable final String jdbcUrl,
+      @NotNull final SqlCredentials credentials) {
+
+    final HikariConfig hikari = new HikariConfig();
+
+    hikari.setDriverClassName(Objects.requireNonNullElse(driverClass, MYSQL_DRIVER));
     hikari.setJdbcUrl(
-        Common.getOrDefault(jdbcUrl, DEFAULT_JDBC_URL)
+        Objects.requireNonNullElse(jdbcUrl, DEFAULT_JDBC_URL)
             .replace("{host}", credentials.getHost())
             .replace("{port}", "" + credentials.getPort())
             .replace("{database}", credentials.getDatabase()));
@@ -122,12 +144,15 @@ public class Sql implements ISql {
     properties.put("cacheCallableStmts", "true");
     properties.put("socketTimeout", String.valueOf(TimeUnit.SECONDS.toMillis(30)));
 
+    if (credentials.isSsl()) {
+      properties.put("sslMode", "VERIFY_IDENTITY");
+    }
+
     for (final Map.Entry<String, String> property : properties.entrySet()) {
       hikari.addDataSourceProperty(property.getKey(), property.getValue());
     }
 
-    this.source = new HikariDataSource(hikari);
-    this.stream = SqlStream.connect(this.source);
+    return hikari;
   }
 
   /**

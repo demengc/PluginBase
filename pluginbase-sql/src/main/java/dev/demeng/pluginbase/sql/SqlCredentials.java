@@ -48,7 +48,37 @@ public final class SqlCredentials {
   @NotNull private final String password;
 
   /**
-   * Gets database credentials from a configuration section.
+   * If the connection should use TLS and verify the server's certificate and host name. The
+   * certificate must be trusted by the JVM. Requires MySQL Connector/J 8.0.13 or newer (the default
+   * {@link Sql#MYSQL_DRIVER}). When false, the default JDBC URL connects without encryption.
+   */
+  private final boolean ssl;
+
+  /**
+   * Creates database credentials for an unencrypted connection, which is only suitable for a
+   * database on the same machine or a trusted private network.
+   *
+   * @param host The host (IP) of the database
+   * @param port The port to the database
+   * @param database The name of the database
+   * @param user The username to the database
+   * @param password The password to the database
+   * @return The database credentials provided
+   */
+  @NotNull
+  public static SqlCredentials of(
+      @NotNull final String host,
+      final int port,
+      @NotNull final String database,
+      @NotNull final String user,
+      @NotNull final String password) {
+    return of(host, port, database, user, password, false);
+  }
+
+  /**
+   * Gets database credentials from a configuration section. Reads {@code host}, {@code port},
+   * {@code database}, {@code user}, {@code password} and {@code ssl}, where {@code ssl} defaults to
+   * false.
    *
    * @param section The configuration section
    * @return The database credentials provided
@@ -60,6 +90,7 @@ public final class SqlCredentials {
         section.getInt("port", 3306),
         section.getString("database", "minecraft"),
         section.getString("user", "root"),
-        section.getString("password", "root"));
+        section.getString("password", "root"),
+        section.getBoolean("ssl", false));
   }
 }
