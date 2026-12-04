@@ -24,11 +24,24 @@ SqlCredentials credentials = SqlCredentials.of(
 );
 ```
 
-You can also load credentials from a Bukkit `ConfigurationSection` (expects keys `host`, `port`, `database`, `user`, `password` with sensible defaults):
+You can also load credentials from a Bukkit `ConfigurationSection` (expects keys `host`, `port`, `database`, `user`, `password` and `ssl` with sensible defaults):
 
 ```java
 SqlCredentials credentials = SqlCredentials.of(getConfig().getConfigurationSection("database"));
 ```
+
+### Encryption
+
+By default, the connection is **not encrypted**. That's fine for a database on the same machine or a trusted private network, but credentials and data travel in plain text otherwise. To connect to a remote database, enable verified TLS by passing `true` as the last argument (or setting `ssl: true` in the config section):
+
+```java
+SqlCredentials credentials = SqlCredentials.of(
+    "db.example.com", 3306, "minecraft", "user", "password",
+    true  // ssl
+);
+```
+
+With `ssl` enabled, the driver is given `sslMode=VERIFY_IDENTITY`: the connection fails unless the server presents a certificate trusted by the JVM whose host name matches `host`. This applies to custom JDBC URLs as well, and requires MySQL Connector/J 8.0.13 or newer (the default `Sql.MYSQL_DRIVER`).
 
 ### Creating a connection
 
@@ -42,7 +55,7 @@ Sql sql = new Sql(null, null, credentials);
 Sql sql = new Sql(Sql.MYSQL_DRIVER, Sql.DEFAULT_JDBC_URL, credentials);
 ```
 
-`DEFAULT_JDBC_URL` is `jdbc:mysql://{host}:{port}/{database}?autoReconnect=true&useSSL=false`. The `{host}`, `{port}`, and `{database}` placeholders are replaced automatically from the credentials. You can provide a custom JDBC URL with the same placeholders, or a fully hardcoded URL.
+`DEFAULT_JDBC_URL` is `jdbc:mysql://{host}:{port}/{database}?autoReconnect=true&useSSL=false`. The `{host}`, `{port}`, and `{database}` placeholders are replaced automatically from the credentials. Because of `useSSL=false`, this URL is unencrypted unless [`ssl` is enabled](#encryption). You can provide a custom JDBC URL with the same placeholders, or a fully hardcoded URL.
 
 ### Constants
 
