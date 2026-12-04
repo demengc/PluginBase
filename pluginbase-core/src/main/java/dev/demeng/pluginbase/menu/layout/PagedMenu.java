@@ -25,6 +25,7 @@
 package dev.demeng.pluginbase.menu.layout;
 
 import dev.demeng.pluginbase.Common;
+import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.menu.IMenu;
 import dev.demeng.pluginbase.menu.MenuManager;
 import dev.demeng.pluginbase.menu.model.MenuButton;
@@ -263,30 +264,40 @@ public abstract class PagedMenu implements IMenu {
 
     Page(final String title, final MenuButton previous, final MenuButton next) {
       super(pageSize, title);
+      super.addButton(previous.getSlot(), previous.getStack(), event -> navigate(event, -1));
+      super.addButton(next.getSlot(), next.getStack(), event -> navigate(event, 1));
+    }
 
-      super.addButton(
-          MenuButton.create(
-              previous.getSlot(),
-              previous.getStack(),
-              event -> {
-                final Player p = (Player) event.getWhoClicked();
-                final Integer playerCurrentPage = MenuManager.getOpenedPages().get(p.getUniqueId());
-                if (playerCurrentPage != null && playerCurrentPage > 0) {
-                  PagedMenu.this.open(playerCurrentPage - 1, p);
-                }
-              }));
+    /**
+     * Moves the clicking player by the offset from their recorded page. The page is opened on the
+     * next tick, as Bukkit does not support opening inventories during a click event, and only if
+     * the player is still online and viewing this page by then.
+     */
+    private void navigate(final InventoryClickEvent event, final int offset) {
+      final Player player = (Player) event.getWhoClicked();
+      final UUID playerUuid = player.getUniqueId();
+      final Integer currentPage = MenuManager.getOpenedPages().get(playerUuid);
 
-      super.addButton(
-          MenuButton.create(
-              next.getSlot(),
-              next.getStack(),
-              event -> {
-                final Player p = (Player) event.getWhoClicked();
-                final Integer playerCurrentPage = MenuManager.getOpenedPages().get(p.getUniqueId());
-                if (playerCurrentPage != null && playerCurrentPage + 1 < pages.size()) {
-                  PagedMenu.this.open(playerCurrentPage + 1, p);
-                }
-              }));
+      if (currentPage == null) {
+        return;
+      }
+
+      final int targetPage = currentPage + offset;
+
+      if (targetPage < 0 || targetPage >= pages.size()) {
+        return;
+      }
+
+      final UUID pageUuid = Page.this.getUuid();
+      final Runnable openTarget =
+          () -> {
+            if (player.isOnline()
+                && pageUuid.equals(MenuManager.getOpenedMenus().get(playerUuid))) {
+              PagedMenu.this.open(targetPage, player);
+            }
+          };
+
+      var _ = Schedulers.sync().runLater(openTarget, 1L);
     }
 
     @Override

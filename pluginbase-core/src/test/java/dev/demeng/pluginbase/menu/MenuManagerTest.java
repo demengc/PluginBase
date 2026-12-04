@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -13,12 +14,15 @@ import dev.demeng.pluginbase.TestServer;
 import dev.demeng.pluginbase.menu.layout.Menu;
 import dev.demeng.pluginbase.menu.layout.PagedMenu;
 import dev.demeng.pluginbase.menu.model.MenuButton;
+import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.text.Text;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -34,6 +38,9 @@ import org.bukkit.event.inventory.InventoryType.SlotType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitScheduler;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -48,6 +55,7 @@ class MenuManagerTest {
   private static final int MENU_SIZE = 9;
 
   private final MenuManager manager = new MenuManager();
+  private final Queue<Runnable> nextTick = new ArrayDeque<>();
 
   private MockedStatic<Bukkit> bukkit;
   private MockedStatic<Text> text;
@@ -65,6 +73,15 @@ class MenuManagerTest {
     bukkit
         .when(() -> Bukkit.createInventory(isNull(), anyInt(), any()))
         .thenAnswer(invocation -> inventory(invocation.getArgument(1)));
+
+    final BukkitScheduler scheduler = mock(BukkitScheduler.class);
+    when(scheduler.runTaskLater(any(Plugin.class), any(Runnable.class), anyLong()))
+        .thenAnswer(invocation -> {
+          nextTick.add(invocation.getArgument(1));
+          return null;
+        });
+    bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+    BaseManager.setPlugin(mock(JavaPlugin.class));
   }
 
   @AfterEach
@@ -72,6 +89,7 @@ class MenuManagerTest {
     MenuManager.getMenus().clear();
     MenuManager.getOpenedMenus().clear();
     MenuManager.getOpenedPages().clear();
+    BaseManager.setPlugin(null);
     text.close();
     bukkit.close();
   }
@@ -182,15 +200,33 @@ class MenuManagerTest {
 
     menu.open(player.player);
     player.click(8);
+    assertThat(player.view.getTopInventory()).isSameAs(pages.get(0).getInventory());
+    tick();
     assertThat(player.view.getTopInventory()).isSameAs(pages.get(1).getInventory());
     assertThat(MenuManager.getOpenedPages()).containsEntry(player.uuid, 1);
 
     player.click(8);
+    tick();
     assertThat(player.view.getTopInventory()).isSameAs(pages.get(1).getInventory());
 
     player.click(7);
+    tick();
     assertThat(player.view.getTopInventory()).isSameAs(pages.get(0).getInventory());
     assertThat(MenuManager.getOpenedPages()).containsEntry(player.uuid, 0);
+  }
+
+  @Test
+  void pagedNavigation_afterMenuClosedBeforeNextTick_doesNotReopen() {
+    final FakePlayer player = new FakePlayer();
+    final PagedMenu menu = pagedMenu(10);
+
+    menu.open(player.player);
+    player.click(8);
+    player.close();
+    tick();
+
+    assertThat(player.view).isSameAs(player.craftingView);
+    assertThat(MenuManager.getOpenedMenus()).isEmpty();
   }
 
   @Test
@@ -201,7 +237,14 @@ class MenuManagerTest {
     page.open(player.player);
 
     assertThatCode(() -> player.click(7)).doesNotThrowAnyException();
+    tick();
     assertThat(player.view.getTopInventory()).isSameAs(page.getInventory());
+  }
+
+  private void tick() {
+    final List<Runnable> tasks = new ArrayList<>(nextTick);
+    nextTick.clear();
+    tasks.forEach(Runnable::run);
   }
 
   private static PagedMenu pagedMenu(final int buttons) {
@@ -285,6 +328,7 @@ class MenuManagerTest {
 
     private FakePlayer() {
       when(player.getUniqueId()).thenReturn(uuid);
+      when(player.isOnline()).thenReturn(true);
       when(player.getOpenInventory()).thenAnswer(invocation -> view);
       when(player.openInventory(any(Inventory.class)))
           .thenAnswer(invocation -> {
@@ -302,6 +346,11 @@ class MenuManagerTest {
             view = view(invocation.getArgument(0));
             return view;
           });
+    }
+
+    private void close() {
+      manager.handleClose(new InventoryCloseEvent(view));
+      view = craftingView;
     }
 
     private InventoryClickEvent click(final int rawSlot) {
