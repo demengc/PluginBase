@@ -23,6 +23,8 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.AfterEach;
@@ -167,6 +169,44 @@ class RedisSubscriptionTest {
     assertThat(connection.commands()).containsExactly("SUBSCRIBE [a]", "UNSUBSCRIBE []");
   }
 
+  @Test
+  void onMessage_withIncompleteEnvelope_logsTruncatedPayloadWithoutDispatching() {
+    final List<String> warnings = new CopyOnWriteArrayList<>();
+    final Handler handler =
+        new Handler() {
+          @Override
+          public void publish(final LogRecord logRecord) {
+            warnings.add(logRecord.getMessage());
+          }
+
+          @Override
+          public void flush() {}
+
+          @Override
+          public void close() {}
+        };
+    final Logger logger = Logger.getLogger(RedisSubscriptionTest.class.getName());
+    logger.addHandler(handler);
+
+    try {
+      final FakeServerConnection connection = new FakeServerConnection();
+      when(this.pool.getResource()).thenReturn(new Jedis(connection.mock));
+      this.redis = new Redis("server", this.pool, this.executor, "a");
+      awaitUntil(() -> connection.subscribed().equals(Set.of("a")));
+
+      final String payload = "{\"serverId\":\"s\",\"padding\":\"" + "x".repeat(1000) + "\"}";
+      connection.deliver("a", payload);
+
+      awaitUntil(() -> warnings.stream().anyMatch(w -> w.startsWith("Failed to read")));
+      assertThat(warnings)
+          .filteredOn(w -> w.startsWith("Failed to read"))
+          .singleElement()
+          .satisfies(w -> assertThat(w).hasSizeLessThan(400).endsWith("... (1029 characters)"));
+    } finally {
+      logger.removeHandler(handler);
+    }
+  }
+
   private static void awaitUntil(final BooleanSupplier condition) {
     final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TIMEOUT_MILLIS);
 
@@ -259,6 +299,10 @@ class RedisSubscriptionTest {
       } else {
         this.held.add(reply);
       }
+    }
+
+    private void deliver(final String channel, final String payload) {
+      this.replies.add(Arrays.asList(encode("message"), encode(channel), encode(payload)));
     }
 
     private void drop() {

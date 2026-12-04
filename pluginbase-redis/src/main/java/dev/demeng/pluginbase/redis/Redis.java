@@ -56,6 +56,7 @@ import redis.clients.jedis.exceptions.JedisException;
 public class Redis implements IRedis {
 
   private static final long RETRY_DELAY_MILLIS = 5000;
+  private static final int MAX_LOGGED_PAYLOAD_LENGTH = 256;
 
   @NotNull @Getter private final String serverId;
   @Getter private final JedisPool jedisPool;
@@ -396,6 +397,18 @@ public class Redis implements IRedis {
     }
   }
 
+  @NotNull
+  private static String truncateForLog(@NotNull final String payload) {
+    if (payload.length() <= MAX_LOGGED_PAYLOAD_LENGTH) {
+      return payload;
+    }
+
+    return payload.substring(0, MAX_LOGGED_PAYLOAD_LENGTH)
+        + "... ("
+        + payload.length()
+        + " characters)";
+  }
+
   /** Pub/sub listener for a single connection of the worker. */
   private final class Subscription extends JedisPubSub {
 
@@ -431,7 +444,10 @@ public class Redis implements IRedis {
       if (mto.isEmpty()) {
         Text.log(
             Level.WARNING,
-            "Failed to read Redis message from channel '" + channel + "': " + message);
+            "Failed to read Redis message from channel '"
+                + channel
+                + "': "
+                + truncateForLog(message));
         return;
       }
 
