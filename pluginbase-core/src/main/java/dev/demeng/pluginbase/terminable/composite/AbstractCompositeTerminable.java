@@ -43,11 +43,14 @@ public class AbstractCompositeTerminable implements CompositeTerminable {
   public CompositeTerminable with(final AutoCloseable autoCloseable) {
     Objects.requireNonNull(autoCloseable, "autoCloseable");
     this.closeables.push(autoCloseable);
+    this.closed = false;
     return this;
   }
 
   @Override
   public void close() throws CompositeClosingException {
+    // Marked before draining so that a resource bound while closing always leaves this reopened.
+    this.closed = true;
     final List<Exception> caught = new ArrayList<>();
     for (AutoCloseable ac; (ac = this.closeables.poll()) != null; ) {
       try {
@@ -56,7 +59,6 @@ public class AbstractCompositeTerminable implements CompositeTerminable {
         caught.add(e);
       }
     }
-    this.closed = true;
 
     if (!caught.isEmpty()) {
       throw new CompositeClosingException(caught);
