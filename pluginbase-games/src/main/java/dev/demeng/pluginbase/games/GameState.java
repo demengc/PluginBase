@@ -27,6 +27,7 @@ package dev.demeng.pluginbase.games;
 
 import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.exceptions.PluginErrorException;
+import dev.demeng.pluginbase.terminable.Terminable;
 import dev.demeng.pluginbase.terminable.composite.CompositeTerminable;
 import dev.demeng.pluginbase.terminable.module.TerminableModule;
 import java.util.concurrent.TimeUnit;
@@ -39,9 +40,13 @@ import org.jetbrains.annotations.NotNull;
  * dev.demeng.pluginbase.terminable.Terminable}s should be bound to the registry using {@link
  * #bind(AutoCloseable)} or {@link #bindModule(TerminableModule)}, and will be terminated when the
  * state ends.
+ *
+ * <p>A state is itself a {@link Terminable}: closing it ends it. Binding a state to the plugin (for
+ * example, {@code bind(series)} in a {@code BasePlugin}) ends it when the plugin disables, so that
+ * {@link #onEnd()} runs and its bound resources are closed.
  */
 @RequiredArgsConstructor
-public abstract class GameState {
+public abstract class GameState implements Terminable {
 
   /** If this state has begun. */
   @Getter private boolean started;
@@ -150,6 +155,17 @@ public abstract class GameState {
     } catch (final Exception ex) {
       throw new PluginErrorException(ex, "Exception during state end.", false);
     }
+  }
+
+  /** Ends the state, same as {@link #end()}. Does nothing if the state never started or ended. */
+  @Override
+  public void close() {
+    end();
+  }
+
+  @Override
+  public boolean isClosed() {
+    return ended;
   }
 
   @NotNull
