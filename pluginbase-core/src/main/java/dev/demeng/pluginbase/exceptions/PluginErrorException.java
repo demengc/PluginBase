@@ -27,8 +27,7 @@ package dev.demeng.pluginbase.exceptions;
 import dev.demeng.pluginbase.Common;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An extension of RuntimeException that calls {@link Common#error(Throwable, String, boolean,
@@ -37,13 +36,13 @@ import org.jetbrains.annotations.Nullable;
 public class PluginErrorException extends RuntimeException {
 
   public PluginErrorException(
-      @NotNull final String description, final boolean disable, final Player... players) {
+      final String description, final boolean disable, final Player... players) {
     Common.error(this, description, disable, players);
   }
 
   public PluginErrorException(
       @Nullable final Throwable t,
-      @NotNull final String description,
+      final String description,
       final boolean disable,
       final Player... players) {
     Common.error(t, description, disable, players);

@@ -30,7 +30,6 @@ import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.scheduler.BaseExecutors;
 import java.util.concurrent.TimeUnit;
 import org.bukkit.Bukkit;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Runs the tasks scheduled by {@link BasePromise} and reports the errors thrown by promise
@@ -42,7 +41,7 @@ interface PromiseRuntime {
   PromiseRuntime SERVER =
       new PromiseRuntime() {
         @Override
-        public void executeSync(@NotNull final Runnable task) {
+        public void executeSync(final Runnable task) {
           if (ThreadContext.forCurrentThread() == ThreadContext.SYNC) {
             SchedulerTaskException.wrap(task).run();
           } else {
@@ -51,18 +50,18 @@ interface PromiseRuntime {
         }
 
         @Override
-        public void executeAsync(@NotNull final Runnable task) {
+        public void executeAsync(final Runnable task) {
           BaseExecutors.asyncBase().execute(task);
         }
 
         @Override
-        public void executeDelayedSync(@NotNull final Runnable task, final long delayTicks) {
+        public void executeDelayedSync(final Runnable task, final long delayTicks) {
           Bukkit.getScheduler()
               .runTaskLater(BaseManager.getPlugin(), SchedulerTaskException.wrap(task), delayTicks);
         }
 
         @Override
-        public void executeDelayedAsync(@NotNull final Runnable task, final long delayTicks) {
+        public void executeDelayedAsync(final Runnable task, final long delayTicks) {
           Bukkit.getScheduler()
               .runTaskLaterAsynchronously(
                   BaseManager.getPlugin(), SchedulerTaskException.wrap(task), delayTicks);
@@ -70,13 +69,13 @@ interface PromiseRuntime {
 
         @Override
         public void executeDelayedAsync(
-            @NotNull final Runnable task, final long delay, @NotNull final TimeUnit unit) {
+            final Runnable task, final long delay, final TimeUnit unit) {
           var _ =
               BaseExecutors.asyncBase().schedule(SchedulerTaskException.wrap(task), delay, unit);
         }
 
         @Override
-        public void reportError(@NotNull final Throwable error) {
+        public void reportError(final Throwable error) {
           Common.error(error, "Error whilst executing promise chain.", false);
         }
       };
@@ -86,14 +85,14 @@ interface PromiseRuntime {
    *
    * @param task the task
    */
-  void executeSync(@NotNull Runnable task);
+  void executeSync(Runnable task);
 
   /**
    * Runs the task on an asynchronous worker thread.
    *
    * @param task the task
    */
-  void executeAsync(@NotNull Runnable task);
+  void executeAsync(Runnable task);
 
   /**
    * Runs the task on the main thread after the delay.
@@ -101,7 +100,7 @@ interface PromiseRuntime {
    * @param task the task
    * @param delayTicks the delay in ticks
    */
-  void executeDelayedSync(@NotNull Runnable task, long delayTicks);
+  void executeDelayedSync(Runnable task, long delayTicks);
 
   /**
    * Runs the task on an asynchronous thread after the delay.
@@ -109,7 +108,7 @@ interface PromiseRuntime {
    * @param task the task
    * @param delayTicks the delay in ticks
    */
-  void executeDelayedAsync(@NotNull Runnable task, long delayTicks);
+  void executeDelayedAsync(Runnable task, long delayTicks);
 
   /**
    * Runs the task on an asynchronous worker thread after the delay.
@@ -118,12 +117,12 @@ interface PromiseRuntime {
    * @param delay the delay
    * @param unit the unit of the delay
    */
-  void executeDelayedAsync(@NotNull Runnable task, long delay, @NotNull TimeUnit unit);
+  void executeDelayedAsync(Runnable task, long delay, TimeUnit unit);
 
   /**
    * Reports an error thrown by a promise callback.
    *
    * @param error the error
    */
-  void reportError(@NotNull Throwable error);
+  void reportError(Throwable error);
 }

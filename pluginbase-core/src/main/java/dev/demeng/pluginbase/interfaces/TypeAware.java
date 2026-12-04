@@ -26,7 +26,6 @@
 package dev.demeng.pluginbase.interfaces;
 
 import com.google.common.reflect.TypeToken;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Represents an object that knows its own type parameter.
@@ -35,6 +34,5 @@ import org.jetbrains.annotations.NotNull;
  */
 public interface TypeAware<T> {
 
-  @NotNull
   TypeToken<T> getType();
 }

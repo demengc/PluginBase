@@ -27,7 +27,6 @@ package dev.demeng.pluginbase.scheduler.builder;
 
 import dev.demeng.pluginbase.scheduler.Task;
 import java.util.function.Consumer;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Queues execution of tasks using {@link dev.demeng.pluginbase.scheduler.Scheduler}, often
@@ -35,9 +34,7 @@ import org.jetbrains.annotations.NotNull;
  */
 public interface ContextualTaskBuilder {
 
-  @NotNull
-  Task consume(@NotNull Consumer<Task> consumer);
+  Task consume(Consumer<Task> consumer);
 
-  @NotNull
-  Task run(@NotNull Runnable runnable);
+  Task run(Runnable runnable);
 }

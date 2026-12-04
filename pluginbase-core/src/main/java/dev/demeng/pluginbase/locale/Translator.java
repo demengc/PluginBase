@@ -26,7 +26,6 @@ package dev.demeng.pluginbase.locale;
 
 import java.util.Locale;
 import java.util.ResourceBundle;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Represents a translator. A translator allows localizing messages, adding bundles, registering
@@ -39,7 +38,7 @@ public interface Translator {
    *
    * @return The newly created translator
    */
-  static @NotNull Translator create() {
+  static Translator create() {
     return new SimpleTranslator();
   }
 
@@ -50,7 +49,7 @@ public interface Translator {
    * @param key Key to check for
    * @return {@code true} if this translator has a localized message for the key
    */
-  boolean containsKey(@NotNull String key);
+  boolean containsKey(String key);
 
   /**
    * Returns whether {@link #get(String, Locale)} would find a message for the given key, checking
@@ -60,7 +59,7 @@ public interface Translator {
    * @param locale Locale to check first
    * @return {@code true} if this translator has a localized message for the key
    */
-  boolean containsKey(@NotNull String key, @NotNull Locale locale);
+  boolean containsKey(String key, Locale locale);
 
   /**
    * Returns the message that corresponds to the given key, using the current {@link #getLocale()}.
@@ -70,8 +69,7 @@ public interface Translator {
    * @param key Message key to fetch with
    * @return The translated message, or the key if not found.
    */
-  @NotNull
-  String get(@NotNull String key);
+  String get(String key);
 
   /**
    * Returns the message that corresponds to the given key, using the given locale. Falls back to
@@ -82,8 +80,7 @@ public interface Translator {
    * @param locale Locale to get with
    * @return The translated message, or the key if not found.
    */
-  @NotNull
-  String get(@NotNull String key, @NotNull Locale locale);
+  String get(String key, Locale locale);
 
   /**
    * Returns the message array that corresponds to the given key, using the current {@link
@@ -94,7 +91,7 @@ public interface Translator {
    * @param key Message key to fetch with
    * @return The translated message array, or a single-element array of the key if not found.
    */
-  default @NotNull String @NotNull [] getArray(@NotNull String key) {
+  default String[] getArray(String key) {
     return new String[] {get(key)};
   }
 
@@ -108,7 +105,7 @@ public interface Translator {
    * @param locale Locale to get with
    * @return The translated message array, or a single-element array of the key if not found.
    */
-  default @NotNull String @NotNull [] getArray(@NotNull String key, @NotNull Locale locale) {
+  default String[] getArray(String key, Locale locale) {
     return new String[] {get(key, locale)};
   }
 
@@ -117,14 +114,14 @@ public interface Translator {
    *
    * @param reader The locale reader to add
    */
-  void add(@NotNull LocaleReader reader);
+  void add(LocaleReader reader);
 
   /**
    * Registers the given resource bundle
    *
    * @param resourceBundle Resource bundle to register
    */
-  void add(@NotNull ResourceBundle resourceBundle);
+  void add(ResourceBundle resourceBundle);
 
   /**
    * Adds the given resource bundle from "/locales" in the plugin data folder. This will only
@@ -143,7 +140,7 @@ public interface Translator {
    *
    * @param resourceBundle Resource bundle to register
    */
-  void addResourceBundleFromFolder(@NotNull final String resourceBundle);
+  void addResourceBundleFromFolder(final String resourceBundle);
 
   /**
    * Adds the given resource bundle. This will only register for the given {@link Locale}s.
@@ -163,8 +160,7 @@ public interface Translator {
    * @param resourceBundle Resource bundle to register
    * @param locales Locales to register for
    */
-  void addResourceBundle(
-      @NotNull ClassLoader loader, @NotNull String resourceBundle, @NotNull Locale... locales);
+  void addResourceBundle(ClassLoader loader, String resourceBundle, Locale... locales);
 
   /**
    * Adds the given resource bundle. This will automatically check for all locales in {@link
@@ -184,7 +180,7 @@ public interface Translator {
    * @param loader Class loader for the bundle
    * @param resourceBundle Resource bundle to register
    */
-  void addResourceBundle(@NotNull ClassLoader loader, @NotNull String resourceBundle);
+  void addResourceBundle(ClassLoader loader, String resourceBundle);
 
   /** Clears all currently registered locales. */
   void clear();
@@ -194,7 +190,6 @@ public interface Translator {
    *
    * @return The default locale
    */
-  @NotNull
   Locale getLocale();
 
   /**
@@ -202,7 +197,7 @@ public interface Translator {
    *
    * @param locale The locale of this translator
    */
-  void setLocale(@NotNull Locale locale);
+  void setLocale(Locale locale);
 
   /**
    * Adds the given resource bundle from the current class loader.
@@ -210,8 +205,7 @@ public interface Translator {
    * @param resourceBundle Resource bundle to register
    * @see #addResourceBundle(ClassLoader, String, Locale...)
    */
-  default void addResourceBundle(
-      @NotNull final String resourceBundle, @NotNull final Locale... locales) {
+  default void addResourceBundle(final String resourceBundle, final Locale... locales) {
     addResourceBundle(getClass().getClassLoader(), resourceBundle, locales);
   }
 
@@ -221,7 +215,7 @@ public interface Translator {
    * @param resourceBundle Resource bundle to register
    * @see #addResourceBundle(ClassLoader, String)
    */
-  default void addResourceBundle(@NotNull final String resourceBundle) {
+  default void addResourceBundle(final String resourceBundle) {
     addResourceBundle(getClass().getClassLoader(), resourceBundle);
   }
 }

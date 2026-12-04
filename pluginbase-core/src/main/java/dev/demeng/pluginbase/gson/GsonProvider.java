@@ -34,7 +34,6 @@ import java.io.Reader;
 import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import org.jetbrains.annotations.NotNull;
 
 /** Provides static instances of {@link Gson}. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -55,7 +54,6 @@ public final class GsonProvider {
    *
    * @return the standard Gson instance
    */
-  @NotNull
   public static Gson standard() {
     return STANDARD_GSON;
   }
@@ -66,7 +64,6 @@ public final class GsonProvider {
    *
    * @return the pretty-printing Gson instance
    */
-  @NotNull
   public static Gson prettyPrinting() {
     return PRETTY_PRINT_GSON;
   }
@@ -77,7 +74,6 @@ public final class GsonProvider {
    * @return the shared JsonParser
    */
   @SuppressWarnings("deprecation")
-  @NotNull
   public static JsonParser parser() {
     return PARSER;
   }
@@ -90,8 +86,7 @@ public final class GsonProvider {
    */
   // JsonParser.parseReader does not exist in the Gson 2.2.4 bundled with 1.8.8 servers.
   @SuppressWarnings({"deprecation", "InlineMeInliner"})
-  @NotNull
-  public static JsonObject readObject(@NotNull final Reader reader) {
+  public static JsonObject readObject(final Reader reader) {
     return PARSER.parse(reader).getAsJsonObject();
   }
 
@@ -103,8 +98,7 @@ public final class GsonProvider {
    */
   // JsonParser.parseString does not exist in the Gson 2.2.4 bundled with 1.8.8 servers.
   @SuppressWarnings({"deprecation", "InlineMeInliner"})
-  @NotNull
-  public static JsonObject readObject(@NotNull final String s) {
+  public static JsonObject readObject(final String s) {
     return PARSER.parse(s).getAsJsonObject();
   }
 
@@ -114,8 +108,7 @@ public final class GsonProvider {
    * @param writer the target to write the JSON to
    * @param object the object to serialize
    */
-  public static void writeObject(
-      @NotNull final Appendable writer, @NotNull final JsonObject object) {
+  public static void writeObject(final Appendable writer, final JsonObject object) {
     standard().toJson(object, writer);
   }
 
@@ -125,8 +118,7 @@ public final class GsonProvider {
    * @param writer the target to write the JSON to
    * @param object the object to serialize
    */
-  public static void writeObjectPretty(
-      @NotNull final Appendable writer, @NotNull final JsonObject object) {
+  public static void writeObjectPretty(final Appendable writer, final JsonObject object) {
     prettyPrinting().toJson(object, writer);
   }
 
@@ -136,8 +128,7 @@ public final class GsonProvider {
    * @param writer the target to write the JSON to
    * @param element the element to serialize
    */
-  public static void writeElement(
-      @NotNull final Appendable writer, @NotNull final JsonElement element) {
+  public static void writeElement(final Appendable writer, final JsonElement element) {
     standard().toJson(element, writer);
   }
 
@@ -147,8 +138,7 @@ public final class GsonProvider {
    * @param writer the target to write the JSON to
    * @param element the element to serialize
    */
-  public static void writeElementPretty(
-      @NotNull final Appendable writer, @NotNull final JsonElement element) {
+  public static void writeElementPretty(final Appendable writer, final JsonElement element) {
     prettyPrinting().toJson(element, writer);
   }
 
@@ -158,8 +148,7 @@ public final class GsonProvider {
    * @param element the element to serialize
    * @return the JSON string representation
    */
-  @NotNull
-  public static String toString(@NotNull final JsonElement element) {
+  public static String toString(final JsonElement element) {
     return Objects.requireNonNull(standard().toJson(element));
   }
 
@@ -169,8 +158,7 @@ public final class GsonProvider {
    * @param element the element to serialize
    * @return the pretty-printed JSON string representation
    */
-  @NotNull
-  public static String toStringPretty(@NotNull final JsonElement element) {
+  public static String toStringPretty(final JsonElement element) {
     return Objects.requireNonNull(prettyPrinting().toJson(element));
   }
 }

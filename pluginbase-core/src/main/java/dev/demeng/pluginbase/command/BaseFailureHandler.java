@@ -30,7 +30,6 @@ import dev.demeng.pluginbase.text.StringSimilarity;
 import dev.demeng.pluginbase.text.Text;
 import java.util.Comparator;
 import java.util.List;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Unmodifiable;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
 import revxrsal.commands.command.CommandActor;
@@ -69,9 +68,9 @@ public final class BaseFailureHandler<A extends CommandActor> implements Failure
    */
   @Override
   public void handleFailedAttempts(
-      @NotNull final A actor,
-      @NotNull @Unmodifiable final List<Potential<A>> failedAttempts,
-      @NotNull final StringStream input) {
+      final A actor,
+      @Unmodifiable final List<Potential<A>> failedAttempts,
+      final StringStream input) {
 
     if (failedAttempts.isEmpty()) {
       return;

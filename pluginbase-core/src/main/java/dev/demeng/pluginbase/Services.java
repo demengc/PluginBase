@@ -34,7 +34,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.ServicePriority;
-import org.jetbrains.annotations.NotNull;
 
 /** Utility class for interacting with the Bukkit {@link org.bukkit.plugin.ServicesManager}. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -48,8 +47,7 @@ public final class Services {
    * @param <T> the service class type
    * @return the service instance
    */
-  @NotNull
-  public static <T> T load(@NotNull final Class<T> clazz) {
+  public static <T> T load(final Class<T> clazz) {
     Objects.requireNonNull(clazz, "clazz");
     return get(clazz)
         .orElseThrow(() ->
@@ -64,8 +62,7 @@ public final class Services {
    * @param <T> the service class type
    * @return the service instance, as an optional
    */
-  @NotNull
-  public static <T> Optional<T> get(@NotNull final Class<T> clazz) {
+  public static <T> Optional<T> get(final Class<T> clazz) {
     Objects.requireNonNull(clazz, "clazz");
     final RegisteredServiceProvider<T> registration =
         Bukkit.getServicesManager().getRegistration(clazz);
@@ -85,12 +82,8 @@ public final class Services {
    * @param <T> the service class type
    * @return the same service instance
    */
-  @NotNull
   public static <T> T provide(
-      @NotNull final Class<T> clazz,
-      @NotNull final T instance,
-      @NotNull final Plugin plugin,
-      @NotNull final ServicePriority priority) {
+      final Class<T> clazz, final T instance, final Plugin plugin, final ServicePriority priority) {
     Objects.requireNonNull(clazz, "clazz");
     Objects.requireNonNull(instance, "instance");
     Objects.requireNonNull(plugin, "plugin");
@@ -108,11 +101,8 @@ public final class Services {
    * @param <T> the service class type
    * @return the same service instance
    */
-  @NotNull
   public static <T> T provide(
-      @NotNull final Class<T> clazz,
-      @NotNull final T instance,
-      @NotNull final ServicePriority priority) {
+      final Class<T> clazz, final T instance, final ServicePriority priority) {
     return provide(clazz, instance, BaseManager.getPlugin(), priority);
   }
 
@@ -124,8 +114,7 @@ public final class Services {
    * @param <T> the service class type
    * @return the same service instance
    */
-  @NotNull
-  public static <T> T provide(@NotNull final Class<T> clazz, @NotNull final T instance) {
+  public static <T> T provide(final Class<T> clazz, final T instance) {
     return provide(clazz, instance, ServicePriority.Normal);
   }
 }

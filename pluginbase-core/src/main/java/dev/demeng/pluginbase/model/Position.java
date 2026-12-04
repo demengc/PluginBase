@@ -30,32 +30,31 @@ import lombok.Value;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 
 /** An immutable and serializable Location object without the yaw or pitch. */
 @Value(staticConstructor = "of")
 public class Position implements YamlSerializable {
 
-  @NotNull private final String world;
+  // @NonNull is redundant under @NullMarked but makes Lombok generate runtime null checks.
+  @NonNull private final String world;
   private final double x;
   private final double y;
   private final double z;
 
-  @NotNull
-  public static Position of(@NotNull final Location loc) {
+  public static Position of(final Location loc) {
     return of(Objects.requireNonNull(loc.getWorld()).getName(), loc.getX(), loc.getY(), loc.getZ());
   }
 
   @Override
-  public void serialize(@NotNull final ConfigurationSection section) {
+  public void serialize(final ConfigurationSection section) {
     section.set("world", world);
     section.set("x", x);
     section.set("y", y);
     section.set("z", z);
   }
 
-  @NotNull
-  public static Position deserialize(@NotNull final ConfigurationSection section) {
+  public static Position deserialize(final ConfigurationSection section) {
     return of(
         Objects.requireNonNull(section.getString("world")),
         section.getDouble("x"),
@@ -68,7 +67,6 @@ public class Position implements YamlSerializable {
    *
    * @return The Bukkit Location
    */
-  @NotNull
   public Location toLocation() {
     return new Location(Bukkit.getWorld(world), x, y, z);
   }

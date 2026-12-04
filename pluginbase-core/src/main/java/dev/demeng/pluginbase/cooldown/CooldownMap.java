@@ -31,7 +31,6 @@ import java.util.concurrent.TimeUnit;
 import lombok.Getter;
 import net.jodah.expiringmap.ExpirationPolicy;
 import net.jodah.expiringmap.ExpiringMap;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * A self-populating map of cooldown instances.
@@ -58,8 +57,7 @@ public class CooldownMap<T> {
    * @param base The cooldown to base off
    * @return A new collection
    */
-  @NotNull
-  public static <T> CooldownMap<T> create(@NotNull final Cooldown base) {
+  public static <T> CooldownMap<T> create(final Cooldown base) {
     return new CooldownMap<>(base);
   }
 
@@ -72,8 +70,7 @@ public class CooldownMap<T> {
    * @param key The key
    * @return A cooldown instance
    */
-  @NotNull
-  public Cooldown get(@NotNull final T key) {
+  public Cooldown get(final T key) {
     this.cache.putIfAbsent(key, base.copy());
     return this.cache.get(key);
   }
@@ -89,7 +86,7 @@ public class CooldownMap<T> {
    * @throws IllegalArgumentException If the cooldown's duration differs from the base cooldown's
    *     duration
    */
-  public void put(@NotNull final T key, @NotNull final Cooldown cooldown) {
+  public void put(final T key, final Cooldown cooldown) {
 
     if (cooldown.getDuration() != base.getDuration()) {
       throw new IllegalArgumentException(
@@ -104,7 +101,6 @@ public class CooldownMap<T> {
    *
    * @return The backing map
    */
-  @NotNull
   public Map<T, Cooldown> getAll() {
     return cache;
   }
@@ -116,7 +112,7 @@ public class CooldownMap<T> {
    * @param key The key to test
    * @return {@code true} if the key is not currently on cooldown
    */
-  public boolean test(@NotNull final T key) {
+  public boolean test(final T key) {
     return get(key).test();
   }
 
@@ -128,7 +124,7 @@ public class CooldownMap<T> {
    * @param key The key to test
    * @return {@code true} if the key is not currently on cooldown
    */
-  public boolean testSilently(@NotNull final T key) {
+  public boolean testSilently(final T key) {
     return get(key).testSilently();
   }
 
@@ -139,7 +135,7 @@ public class CooldownMap<T> {
    * @param key The key to check
    * @return Milliseconds elapsed since the last test
    */
-  public long elapsed(@NotNull final T key) {
+  public long elapsed(final T key) {
     return get(key).elapsed();
   }
 
@@ -149,7 +145,7 @@ public class CooldownMap<T> {
    *
    * @param key The key whose cooldown should be reset
    */
-  public void reset(@NotNull final T key) {
+  public void reset(final T key) {
     get(key).reset();
   }
 
@@ -160,7 +156,7 @@ public class CooldownMap<T> {
    * @param key The key to check
    * @return Remaining cooldown time in milliseconds, or {@code 0} if not on cooldown
    */
-  public long remainingMillis(@NotNull final T key) {
+  public long remainingMillis(final T key) {
     return get(key).remainingMillis();
   }
 
@@ -173,7 +169,7 @@ public class CooldownMap<T> {
    * @param unit The time unit to express the result in
    * @return Remaining cooldown time in the given unit, or {@code 0} if not on cooldown
    */
-  public long remainingTime(@NotNull final T key, @NotNull final TimeUnit unit) {
+  public long remainingTime(final T key, final TimeUnit unit) {
     return get(key).remainingTime(unit);
   }
 
@@ -185,8 +181,7 @@ public class CooldownMap<T> {
    * @param key The key to check
    * @return The last tested timestamp, or an empty optional if never tested
    */
-  @NotNull
-  public OptionalLong getLastTested(@NotNull final T key) {
+  public OptionalLong getLastTested(final T key) {
     return get(key).getLastTested();
   }
 
@@ -197,7 +192,7 @@ public class CooldownMap<T> {
    * @param key The key whose cooldown should be updated
    * @param time The timestamp to set, as milliseconds since the epoch
    */
-  public void setLastTested(@NotNull final T key, final long time) {
+  public void setLastTested(final T key, final long time) {
     get(key).setLastTested(time);
   }
 }

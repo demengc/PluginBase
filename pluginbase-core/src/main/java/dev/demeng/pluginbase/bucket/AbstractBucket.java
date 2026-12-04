@@ -34,8 +34,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An abstract implementation of {@link Bucket}.
@@ -128,19 +127,16 @@ public abstract class AbstractBucket<E> extends AbstractSet<E> implements Bucket
     return this.size;
   }
 
-  @Nonnull
   @Override
   public BucketPartition<E> getPartition(final int index) {
     return this.partitionView.get(index);
   }
 
-  @Nonnull
   @Override
   public List<BucketPartition<E>> getPartitions() {
     return this.partitionView;
   }
 
-  @Nonnull
   @Override
   public Cycle<BucketPartition<E>> asCycle() {
     return this.partitionCycle;
@@ -181,7 +177,6 @@ public abstract class AbstractBucket<E> extends AbstractSet<E> implements Bucket
     this.content.clear();
   }
 
-  @Nonnull
   @Override
   public Iterator<E> iterator() {
     return new BucketIterator();
@@ -213,7 +208,7 @@ public abstract class AbstractBucket<E> extends AbstractSet<E> implements Bucket
   private final class BucketIterator implements Iterator<E> {
 
     private final Iterator<E> delegate = AbstractBucket.this.content.iterator();
-    private E current;
+    private @Nullable E current;
 
     @Override
     public boolean hasNext() {
@@ -316,12 +311,12 @@ public abstract class AbstractBucket<E> extends AbstractSet<E> implements Bucket
     }
 
     @Override
-    public <T> T[] toArray(@Nonnull final T[] a) {
+    public <T> T[] toArray(final T[] a) {
       return this.backing.toArray(a);
     }
 
     @Override
-    public boolean containsAll(@Nonnull final Collection<?> c) {
+    public boolean containsAll(final Collection<?> c) {
       return this.backing.containsAll(c);
     }
 
@@ -338,7 +333,7 @@ public abstract class AbstractBucket<E> extends AbstractSet<E> implements Bucket
   private final class SetViewIterator implements Iterator<E> {
 
     private final Iterator<E> delegate;
-    private E current;
+    private @Nullable E current;
 
     private SetViewIterator(final Iterator<E> delegate) {
       this.delegate = delegate;

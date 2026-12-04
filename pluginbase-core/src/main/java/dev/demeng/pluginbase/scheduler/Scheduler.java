@@ -33,7 +33,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import org.jetbrains.annotations.NotNull;
 
 /** Utility for scheduling tasks */
 public interface Scheduler extends Executor {
@@ -43,7 +42,6 @@ public interface Scheduler extends Executor {
    *
    * @return the context
    */
-  @NotNull
   ThreadContext getContext();
 
   /**
@@ -53,8 +51,7 @@ public interface Scheduler extends Executor {
    * @param <T> the return type
    * @return a Promise which will return the result of the computation
    */
-  @NotNull
-  default <T> Promise<T> supply(@NotNull final Supplier<T> supplier) {
+  default <T> Promise<T> supply(final Supplier<T> supplier) {
     Objects.requireNonNull(supplier, "supplier");
     return Promise.supplying(getContext(), supplier);
   }
@@ -66,8 +63,7 @@ public interface Scheduler extends Executor {
    * @param <T> the return type
    * @return a Promise which will return the result of the computation
    */
-  @NotNull
-  default <T> Promise<T> call(@NotNull final Callable<T> callable) {
+  default <T> Promise<T> call(final Callable<T> callable) {
     Objects.requireNonNull(callable, "callable");
     return Promise.supplying(getContext(), Delegates.callableToSupplier(callable));
   }
@@ -78,8 +74,7 @@ public interface Scheduler extends Executor {
    * @param runnable the runnable
    * @return a Promise which will return when the runnable is complete
    */
-  @NotNull
-  default Promise<Void> run(@NotNull final Runnable runnable) {
+  default Promise<Void> run(final Runnable runnable) {
     Objects.requireNonNull(runnable, "runnable");
     return Promise.supplying(getContext(), Delegates.runnableToSupplier(runnable));
   }
@@ -92,8 +87,7 @@ public interface Scheduler extends Executor {
    * @param <T> the return type
    * @return a Promise which will return the result of the computation
    */
-  @NotNull
-  default <T> Promise<T> supplyLater(@NotNull final Supplier<T> supplier, final long delayTicks) {
+  default <T> Promise<T> supplyLater(final Supplier<T> supplier, final long delayTicks) {
     Objects.requireNonNull(supplier, "supplier");
     return Promise.supplyingDelayed(getContext(), supplier, delayTicks);
   }
@@ -107,9 +101,8 @@ public interface Scheduler extends Executor {
    * @param <T> the return type
    * @return a Promise which will return the result of the computation
    */
-  @NotNull
   default <T> Promise<T> supplyLater(
-      @NotNull final Supplier<T> supplier, final long delay, @NotNull final TimeUnit unit) {
+      final Supplier<T> supplier, final long delay, final TimeUnit unit) {
     Objects.requireNonNull(supplier, "supplier");
     return Promise.supplyingDelayed(getContext(), supplier, delay, unit);
   }
@@ -122,8 +115,7 @@ public interface Scheduler extends Executor {
    * @param <T> the return type
    * @return a Promise which will return the result of the computation
    */
-  @NotNull
-  default <T> Promise<T> callLater(@NotNull final Callable<T> callable, final long delayTicks) {
+  default <T> Promise<T> callLater(final Callable<T> callable, final long delayTicks) {
     Objects.requireNonNull(callable, "callable");
     return Promise.supplyingDelayed(
         getContext(), Delegates.callableToSupplier(callable), delayTicks);
@@ -138,9 +130,8 @@ public interface Scheduler extends Executor {
    * @param <T> the return type
    * @return a Promise which will return the result of the computation
    */
-  @NotNull
   default <T> Promise<T> callLater(
-      @NotNull final Callable<T> callable, final long delay, @NotNull final TimeUnit unit) {
+      final Callable<T> callable, final long delay, final TimeUnit unit) {
     Objects.requireNonNull(callable, "callable");
     return Promise.supplyingDelayed(
         getContext(), Delegates.callableToSupplier(callable), delay, unit);
@@ -153,8 +144,7 @@ public interface Scheduler extends Executor {
    * @param delayTicks the delay in ticks before calling the supplier
    * @return a Promise which will return when the runnable is complete
    */
-  @NotNull
-  default Promise<Void> runLater(@NotNull final Runnable runnable, final long delayTicks) {
+  default Promise<Void> runLater(final Runnable runnable, final long delayTicks) {
     Objects.requireNonNull(runnable, "runnable");
     return Promise.supplyingDelayed(
         getContext(), Delegates.runnableToSupplier(runnable), delayTicks);
@@ -168,9 +158,7 @@ public interface Scheduler extends Executor {
    * @param unit the unit of delay
    * @return a Promise which will return when the runnable is complete
    */
-  @NotNull
-  default Promise<Void> runLater(
-      @NotNull final Runnable runnable, final long delay, @NotNull final TimeUnit unit) {
+  default Promise<Void> runLater(final Runnable runnable, final long delay, final TimeUnit unit) {
     Objects.requireNonNull(runnable, "runnable");
     return Promise.supplyingDelayed(
         getContext(), Delegates.runnableToSupplier(runnable), delay, unit);
@@ -184,8 +172,7 @@ public interface Scheduler extends Executor {
    * @param intervalTicks the interval at which the task will repeat
    * @return a task instance
    */
-  @NotNull
-  Task runRepeating(@NotNull Consumer<Task> consumer, long delayTicks, long intervalTicks);
+  Task runRepeating(Consumer<Task> consumer, long delayTicks, long intervalTicks);
 
   /**
    * Schedule a repeating task to run
@@ -197,13 +184,12 @@ public interface Scheduler extends Executor {
    * @param intervalUnit the
    * @return a task instance
    */
-  @NotNull
   Task runRepeating(
-      @NotNull Consumer<Task> consumer,
+      Consumer<Task> consumer,
       long delay,
-      @NotNull TimeUnit delayUnit,
+      TimeUnit delayUnit,
       long interval,
-      @NotNull TimeUnit intervalUnit);
+      TimeUnit intervalUnit);
 
   /**
    * Schedule a repeating task to run
@@ -213,9 +199,8 @@ public interface Scheduler extends Executor {
    * @param intervalTicks the interval at which the task will repeat
    * @return a task instance
    */
-  @NotNull
   default Task runRepeating(
-      @NotNull final Runnable runnable, final long delayTicks, final long intervalTicks) {
+      final Runnable runnable, final long delayTicks, final long intervalTicks) {
     return runRepeating(Delegates.runnableToConsumer(runnable), delayTicks, intervalTicks);
   }
 
@@ -229,13 +214,12 @@ public interface Scheduler extends Executor {
    * @param intervalUnit the
    * @return a task instance
    */
-  @NotNull
   default Task runRepeating(
-      @NotNull final Runnable runnable,
+      final Runnable runnable,
       final long delay,
-      @NotNull final TimeUnit delayUnit,
+      final TimeUnit delayUnit,
       final long interval,
-      @NotNull final TimeUnit intervalUnit) {
+      final TimeUnit intervalUnit) {
     return runRepeating(
         Delegates.runnableToConsumer(runnable), delay, delayUnit, interval, intervalUnit);
   }

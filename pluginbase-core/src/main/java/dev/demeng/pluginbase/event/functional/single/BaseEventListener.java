@@ -40,7 +40,6 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.EventExecutor;
 import org.bukkit.plugin.Plugin;
-import org.jetbrains.annotations.NotNull;
 
 class BaseEventListener<T extends Event> implements SingleSubscription<T>, EventExecutor, Listener {
 
@@ -153,7 +152,6 @@ class BaseEventListener<T extends Event> implements SingleSubscription<T>, Event
     }
   }
 
-  @NotNull
   @Override
   public Class<T> getEventClass() {
     return this.eventClass;

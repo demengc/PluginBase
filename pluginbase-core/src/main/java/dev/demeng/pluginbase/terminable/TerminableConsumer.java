@@ -26,7 +26,6 @@
 package dev.demeng.pluginbase.terminable;
 
 import dev.demeng.pluginbase.terminable.module.TerminableModule;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Accepts {@link AutoCloseable}s (and by inheritance {@link Terminable}s), as well as {@link
@@ -42,8 +41,7 @@ public interface TerminableConsumer {
    * @param <T> the terminable type
    * @return the same terminable
    */
-  @NotNull
-  <T extends AutoCloseable> T bind(@NotNull T terminable);
+  <T extends AutoCloseable> T bind(T terminable);
 
   /**
    * Binds with the given terminable module.
@@ -52,8 +50,7 @@ public interface TerminableConsumer {
    * @param <T> the module type
    * @return the same module
    */
-  @NotNull
-  default <T extends TerminableModule> T bindModule(@NotNull final T module) {
+  default <T extends TerminableModule> T bindModule(final T module) {
     module.setup(this);
     return module;
   }

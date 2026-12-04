@@ -29,7 +29,6 @@ import java.util.function.Consumer;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.bukkit.event.Cancellable;
-import org.jetbrains.annotations.NotNull;
 
 /** Defines standard event predicates for use in functional event handlers. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -41,7 +40,6 @@ public final class EventHandlers {
    * @param <T> the event type
    * @return a consumer which cancels the event
    */
-  @NotNull
   public static <T extends Cancellable> Consumer<T> cancel() {
     return e -> e.setCancelled(true);
   }
@@ -52,7 +50,6 @@ public final class EventHandlers {
    * @param <T> the event type
    * @return a consumer which un-cancels the event
    */
-  @NotNull
   public static <T extends Cancellable> Consumer<T> uncancel() {
     return e -> e.setCancelled(false);
   }

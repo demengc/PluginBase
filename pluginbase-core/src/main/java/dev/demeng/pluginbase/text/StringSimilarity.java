@@ -26,7 +26,6 @@ package dev.demeng.pluginbase.text;
 
 import java.util.Locale;
 import lombok.experimental.UtilityClass;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Utility class for calculating string similarity using various algorithms. Useful for implementing
@@ -44,7 +43,7 @@ public class StringSimilarity {
    * @param s2 The second string
    * @return The Levenshtein distance between the two strings
    */
-  public static int levenshteinDistance(@NotNull final String s1, @NotNull final String s2) {
+  public static int levenshteinDistance(final String s1, final String s2) {
     final String str1 = s1.toLowerCase(Locale.ROOT);
     final String str2 = s2.toLowerCase(Locale.ROOT);
 
@@ -88,7 +87,7 @@ public class StringSimilarity {
    * @param s2 The second string
    * @return A similarity score between 0.0 and 1.0
    */
-  public static double similarity(@NotNull final String s1, @NotNull final String s2) {
+  public static double similarity(final String s1, final String s2) {
     final int distance = levenshteinDistance(s1, s2);
     final int maxLength = Math.max(s1.length(), s2.length());
 
@@ -108,8 +107,7 @@ public class StringSimilarity {
    * @param threshold The minimum similarity score (0.0 to 1.0) required to consider strings similar
    * @return true if the similarity score is greater than or equal to the threshold
    */
-  public static boolean isSimilar(
-      @NotNull final String s1, @NotNull final String s2, final double threshold) {
+  public static boolean isSimilar(final String s1, final String s2, final double threshold) {
     return similarity(s1, s2) >= threshold;
   }
 }

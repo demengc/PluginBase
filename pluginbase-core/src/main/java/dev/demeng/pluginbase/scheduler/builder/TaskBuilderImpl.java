@@ -34,7 +34,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
-import org.jetbrains.annotations.NotNull;
 
 class TaskBuilderImpl implements TaskBuilder {
 
@@ -48,13 +47,11 @@ class TaskBuilderImpl implements TaskBuilder {
     this.async = new ThreadContextualBuilder(ThreadContext.ASYNC);
   }
 
-  @NotNull
   @Override
   public TaskBuilder.ThreadContextual sync() {
     return this.sync;
   }
 
-  @NotNull
   @Override
   public TaskBuilder.ThreadContextual async() {
     return this.async;
@@ -70,45 +67,38 @@ class TaskBuilderImpl implements TaskBuilder {
       this.instant = new ContextualPromiseBuilderImpl(context);
     }
 
-    @NotNull
     @Override
     public ContextualPromiseBuilder now() {
       return this.instant;
     }
 
-    @NotNull
     @Override
     public DelayedTick after(final long ticks) {
       return new DelayedTickBuilder(this.context, ticks);
     }
 
-    @NotNull
     @Override
-    public DelayedTime after(final long duration, @NotNull final TimeUnit unit) {
+    public DelayedTime after(final long duration, final TimeUnit unit) {
       return new DelayedTimeBuilder(this.context, duration, unit);
     }
 
-    @NotNull
     @Override
     public ContextualTaskBuilder afterAndEvery(final long ticks) {
       return new ContextualTaskBuilderTickImpl(this.context, ticks, ticks);
     }
 
-    @NotNull
     @Override
-    public ContextualTaskBuilder afterAndEvery(final long duration, @NotNull final TimeUnit unit) {
+    public ContextualTaskBuilder afterAndEvery(final long duration, final TimeUnit unit) {
       return new ContextualTaskBuilderTimeImpl(this.context, duration, unit, duration, unit);
     }
 
-    @NotNull
     @Override
     public ContextualTaskBuilder every(final long ticks) {
       return new ContextualTaskBuilderTickImpl(this.context, 0, ticks);
     }
 
-    @NotNull
     @Override
-    public ContextualTaskBuilder every(final long duration, @NotNull final TimeUnit unit) {
+    public ContextualTaskBuilder every(final long duration, final TimeUnit unit) {
       return new ContextualTaskBuilderTimeImpl(
           this.context, 0, TimeUnit.NANOSECONDS, duration, unit);
     }
@@ -120,25 +110,21 @@ class TaskBuilderImpl implements TaskBuilder {
     private final ThreadContext context;
     private final long delay;
 
-    @NotNull
     @Override
-    public <T> Promise<T> supply(@NotNull final Supplier<T> supplier) {
+    public <T> Promise<T> supply(final Supplier<T> supplier) {
       return Schedulers.get(this.context).supplyLater(supplier, this.delay);
     }
 
-    @NotNull
     @Override
-    public <T> Promise<T> call(@NotNull final Callable<T> callable) {
+    public <T> Promise<T> call(final Callable<T> callable) {
       return Schedulers.get(this.context).callLater(callable, this.delay);
     }
 
-    @NotNull
     @Override
-    public Promise<Void> run(@NotNull final Runnable runnable) {
+    public Promise<Void> run(final Runnable runnable) {
       return Schedulers.get(this.context).runLater(runnable, this.delay);
     }
 
-    @NotNull
     @Override
     public ContextualTaskBuilder every(final long ticks) {
       return new ContextualTaskBuilderTickImpl(this.context, this.delay, ticks);
@@ -152,25 +138,21 @@ class TaskBuilderImpl implements TaskBuilder {
     private final long delay;
     private final TimeUnit delayUnit;
 
-    @NotNull
     @Override
-    public <T> Promise<T> supply(@NotNull final Supplier<T> supplier) {
+    public <T> Promise<T> supply(final Supplier<T> supplier) {
       return Schedulers.get(this.context).supplyLater(supplier, this.delay, this.delayUnit);
     }
 
-    @NotNull
     @Override
-    public <T> Promise<T> call(@NotNull final Callable<T> callable) {
+    public <T> Promise<T> call(final Callable<T> callable) {
       return Schedulers.get(this.context).callLater(callable, this.delay, this.delayUnit);
     }
 
-    @NotNull
     @Override
-    public Promise<Void> run(@NotNull final Runnable runnable) {
+    public Promise<Void> run(final Runnable runnable) {
       return Schedulers.get(this.context).runLater(runnable, this.delay, this.delayUnit);
     }
 
-    @NotNull
     @Override
     public ContextualTaskBuilder every(final long duration, final TimeUnit unit) {
       return new ContextualTaskBuilderTimeImpl(
@@ -186,21 +168,18 @@ class TaskBuilderImpl implements TaskBuilder {
       this.context = context;
     }
 
-    @NotNull
     @Override
-    public <T> Promise<T> supply(@NotNull final Supplier<T> supplier) {
+    public <T> Promise<T> supply(final Supplier<T> supplier) {
       return Schedulers.get(this.context).supply(supplier);
     }
 
-    @NotNull
     @Override
-    public <T> Promise<T> call(@NotNull final Callable<T> callable) {
+    public <T> Promise<T> call(final Callable<T> callable) {
       return Schedulers.get(this.context).call(callable);
     }
 
-    @NotNull
     @Override
-    public Promise<Void> run(@NotNull final Runnable runnable) {
+    public Promise<Void> run(final Runnable runnable) {
       return Schedulers.get(this.context).run(runnable);
     }
   }
@@ -212,15 +191,13 @@ class TaskBuilderImpl implements TaskBuilder {
     private final long delay;
     private final long interval;
 
-    @NotNull
     @Override
-    public Task consume(@NotNull final Consumer<Task> consumer) {
+    public Task consume(final Consumer<Task> consumer) {
       return Schedulers.get(this.context).runRepeating(consumer, this.delay, this.interval);
     }
 
-    @NotNull
     @Override
-    public Task run(@NotNull final Runnable runnable) {
+    public Task run(final Runnable runnable) {
       return Schedulers.get(this.context).runRepeating(runnable, this.delay, this.interval);
     }
   }
@@ -234,16 +211,14 @@ class TaskBuilderImpl implements TaskBuilder {
     private final long interval;
     private final TimeUnit intervalUnit;
 
-    @NotNull
     @Override
-    public Task consume(@NotNull final Consumer<Task> consumer) {
+    public Task consume(final Consumer<Task> consumer) {
       return Schedulers.get(this.context)
           .runRepeating(consumer, this.delay, this.delayUnit, this.interval, this.intervalUnit);
     }
 
-    @NotNull
     @Override
-    public Task run(@NotNull final Runnable runnable) {
+    public Task run(final Runnable runnable) {
       return Schedulers.get(this.context)
           .runRepeating(runnable, this.delay, this.delayUnit, this.interval, this.intervalUnit);
     }

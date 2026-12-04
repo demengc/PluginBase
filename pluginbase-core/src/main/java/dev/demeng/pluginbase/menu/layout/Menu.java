@@ -47,25 +47,23 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** A GUI menu (custom inventory) that will be displayed to a player. */
 public abstract class Menu implements IMenu {
 
   /** The unique ID of this menu. */
-  @NotNull @Getter private final UUID uuid = UUID.randomUUID();
+  @Getter private final UUID uuid = UUID.randomUUID();
 
   /** The {@link Inventory} related to this menu. */
-  @NotNull @Getter private final Inventory inventory;
+  @Getter private final Inventory inventory;
 
   /**
    * A map of all the actions for the menu buttons, with the key being the slot number, and the
    * value being the consumer for the click event if the slot clicked matches the key.
    */
-  @NotNull private final Map<Integer, Consumer<InventoryClickEvent>> actions = new HashMap<>();
+  private final Map<Integer, Consumer<InventoryClickEvent>> actions = new HashMap<>();
 
-  @NotNull
   public Map<Integer, Consumer<InventoryClickEvent>> getActions() {
     return Collections.unmodifiableMap(actions);
   }
@@ -79,7 +77,7 @@ public abstract class Menu implements IMenu {
    *     equal to 54, and a multiple of 9
    * @param title The menu title, colorized internally
    */
-  protected Menu(final int size, @NotNull final String title) {
+  protected Menu(final int size, final String title) {
     this.inventory = Bukkit.createInventory(null, size, Text.colorize(title));
   }
 
@@ -113,7 +111,7 @@ public abstract class Menu implements IMenu {
    */
   public void addButton(
       final int slot,
-      @NotNull final ItemStack stack,
+      final ItemStack stack,
       @Nullable final Consumer<InventoryClickEvent> actions) {
     addButton(MenuButton.create(slot, stack, actions));
   }
@@ -125,7 +123,7 @@ public abstract class Menu implements IMenu {
    * @param actions The actions of the button
    */
   public void addButton(
-      @NotNull final ItemStack stack, @Nullable final Consumer<InventoryClickEvent> actions) {
+      final ItemStack stack, @Nullable final Consumer<InventoryClickEvent> actions) {
     final int slot = inventory.firstEmpty();
     addButton(MenuButton.create(slot, stack, actions));
   }
@@ -227,7 +225,7 @@ public abstract class Menu implements IMenu {
    *
    * @param section The configuration containing the fillers to set
    */
-  public void applyFillersFromConfig(@NotNull final ConfigurationSection section) {
+  public void applyFillersFromConfig(final ConfigurationSection section) {
     applyFillersFromConfig(section, null);
   }
 
@@ -238,8 +236,7 @@ public abstract class Menu implements IMenu {
    * @param translator The translator for strings in the item
    */
   public void applyFillersFromConfig(
-      @NotNull final ConfigurationSection section,
-      @Nullable final UnaryOperator<String> translator) {
+      final ConfigurationSection section, @Nullable final UnaryOperator<String> translator) {
 
     for (final String fillerType : section.getKeys(false)) {
 
@@ -256,7 +253,7 @@ public abstract class Menu implements IMenu {
     }
   }
 
-  private void applyRowFillerFromConfig(final ConfigurationSection rowSection) {
+  private void applyRowFillerFromConfig(@Nullable final ConfigurationSection rowSection) {
 
     if (rowSection == null) {
       return;
@@ -273,7 +270,7 @@ public abstract class Menu implements IMenu {
     }
   }
 
-  private void applyColumnFillerFromConfig(final ConfigurationSection columnSection) {
+  private void applyColumnFillerFromConfig(@Nullable final ConfigurationSection columnSection) {
 
     if (columnSection == null) {
       return;
@@ -293,7 +290,8 @@ public abstract class Menu implements IMenu {
   }
 
   private void applyCustomFillerFromConfig(
-      final ConfigurationSection customSection, final UnaryOperator<String> translator) {
+      @Nullable final ConfigurationSection customSection,
+      @Nullable final UnaryOperator<String> translator) {
 
     if (customSection == null) {
       return;

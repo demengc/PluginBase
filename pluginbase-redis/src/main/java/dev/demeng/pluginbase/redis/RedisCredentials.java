@@ -29,15 +29,14 @@ package dev.demeng.pluginbase.redis;
 import lombok.Data;
 import lombok.ToString;
 import org.bukkit.configuration.ConfigurationSection;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** The POJO containing the credentials to a Redis instance. */
 @Data(staticConstructor = "of")
 public final class RedisCredentials {
 
   /** The host (IP) of the instance. Local host is supported. */
-  @NotNull private final String host;
+  private final String host;
 
   /** The port to the instance, typically 6379. */
   private final int port;
@@ -52,7 +51,7 @@ public final class RedisCredentials {
   private final boolean ssl;
 
   private RedisCredentials(
-      @NotNull final String host,
+      final String host,
       final int port,
       @Nullable final String user,
       @Nullable final String password,
@@ -81,8 +80,7 @@ public final class RedisCredentials {
    * @param section The configuration section
    * @return The Redis credentials provided
    */
-  @NotNull
-  public static RedisCredentials of(@NotNull final ConfigurationSection section) {
+  public static RedisCredentials of(final ConfigurationSection section) {
     return of(
         section.getString("host", "localhost"),
         section.getInt("port", 6379),

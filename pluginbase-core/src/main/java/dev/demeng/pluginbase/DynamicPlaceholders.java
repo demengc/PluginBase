@@ -33,8 +33,7 @@ import java.util.function.UnaryOperator;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An easy way to provides methods for setting placeholders in lists and item stacks, simply by
@@ -48,8 +47,7 @@ public interface DynamicPlaceholders {
    * @param str The string to replace
    * @return The replaced string
    */
-  @NotNull
-  String setPlaceholders(@NotNull String str);
+  String setPlaceholders(String str);
 
   /**
    * Sets the placeholders in the string.
@@ -57,7 +55,6 @@ public interface DynamicPlaceholders {
    * @param str The string to replace
    * @return The replaced string, or an empty string if the provided string is null
    */
-  @NotNull
   default String replace(@Nullable final String str) {
 
     if (str == null) {
@@ -73,7 +70,6 @@ public interface DynamicPlaceholders {
    * @param list The list to replace
    * @return The replaced list, or an empty list if the provided list is null
    */
-  @NotNull
   default List<String> replace(@Nullable final List<String> list) {
 
     if (list == null) {
@@ -96,7 +92,6 @@ public interface DynamicPlaceholders {
    * @param stack The item stack to replace
    * @return The replaced item stack, or air if the provided stack is null
    */
-  @NotNull
   default ItemStack replace(@Nullable final ItemStack stack) {
 
     if (stack == null || stack.getType() == Material.AIR) {
@@ -123,7 +118,6 @@ public interface DynamicPlaceholders {
    *
    * @return The replacing function
    */
-  @NotNull
   default Function<String, String> toFunction() {
     return this::replace;
   }
@@ -133,7 +127,6 @@ public interface DynamicPlaceholders {
    *
    * @return The replacing operator
    */
-  @NotNull
   default UnaryOperator<String> toOperator() {
     return this::replace;
   }

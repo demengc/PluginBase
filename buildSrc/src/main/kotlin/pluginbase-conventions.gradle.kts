@@ -31,6 +31,17 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.errorprone {
         disableWarningsInGeneratedCode.set(true)
+        error("NullAway")
+        option("NullAway:AnnotatedPackages", "dev.demeng.pluginbase")
+        option("NullAway:JSpecifyMode", "true")
+        option("NullAway:AcknowledgeRestrictiveAnnotations", "true")
+        option("NullAway:KnownInitializers", "org.bukkit.plugin.Plugin.onLoad")
+    }
+}
+
+tasks.named<JavaCompile>("compileTestJava") {
+    options.errorprone {
+        disable("NullAway")
     }
 }
 
@@ -43,10 +54,12 @@ val libs = the<VersionCatalogsExtension>().named("libs")
 dependencies {
     "compileOnly"(libs.findLibrary("spigot-api").get())
     "compileOnly"(libs.findLibrary("annotations").get())
-    "compileOnly"(libs.findLibrary("jsr305").get())
+    "compileOnly"(libs.findLibrary("jspecify").get())
+    "compileOnly"(libs.findLibrary("errorprone-annotations").get())
     "compileOnly"(libs.findLibrary("lombok").get())
     "annotationProcessor"(libs.findLibrary("lombok").get())
     "errorprone"(libs.findLibrary("errorprone-core").get())
+    "errorprone"(libs.findLibrary("nullaway").get())
 
     "testImplementation"(libs.findLibrary("junit-jupiter").get())
     "testRuntimeOnly"(libs.findLibrary("junit-platform-launcher").get())

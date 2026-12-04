@@ -35,7 +35,6 @@ import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
-import org.jetbrains.annotations.NotNull;
 
 class SingleSubscriptionBuilderImpl<T extends Event> implements SingleSubscriptionBuilder<T> {
 
@@ -55,11 +54,9 @@ class SingleSubscriptionBuilderImpl<T extends Event> implements SingleSubscripti
     this.priority = priority;
   }
 
-  @NotNull
   @Override
   public SingleSubscriptionBuilder<T> expireIf(
-      @NotNull final BiPredicate<SingleSubscription<T>, T> predicate,
-      @NotNull final ExpiryTestStage... testPoints) {
+      final BiPredicate<SingleSubscription<T>, T> predicate, final ExpiryTestStage... testPoints) {
     Objects.requireNonNull(testPoints, "testPoints");
     Objects.requireNonNull(predicate, "predicate");
     for (final ExpiryTestStage testPoint : testPoints) {
@@ -73,31 +70,27 @@ class SingleSubscriptionBuilderImpl<T extends Event> implements SingleSubscripti
     return this;
   }
 
-  @NotNull
   @Override
-  public SingleSubscriptionBuilder<T> filter(@NotNull final Predicate<T> predicate) {
+  public SingleSubscriptionBuilder<T> filter(final Predicate<T> predicate) {
     Objects.requireNonNull(predicate, "predicate");
     this.filters.add(predicate);
     return this;
   }
 
-  @NotNull
   @Override
   public SingleSubscriptionBuilder<T> exceptionConsumer(
-      @NotNull final BiConsumer<? super T, Throwable> exceptionConsumer) {
+      final BiConsumer<? super T, Throwable> exceptionConsumer) {
     Objects.requireNonNull(exceptionConsumer, "exceptionConsumer");
     this.exceptionConsumer = exceptionConsumer;
     return this;
   }
 
-  @NotNull
   @Override
   public SingleSubscriptionBuilder<T> handleSubclasses() {
     this.handleSubclasses = true;
     return this;
   }
 
-  @NotNull
   @Override
   public SingleHandlerList<T> handlers() {
     return new SingleHandlerListImpl<>(this);

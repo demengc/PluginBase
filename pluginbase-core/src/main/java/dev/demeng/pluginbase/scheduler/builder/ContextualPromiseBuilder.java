@@ -28,7 +28,6 @@ package dev.demeng.pluginbase.scheduler.builder;
 import dev.demeng.pluginbase.promise.Promise;
 import java.util.concurrent.Callable;
 import java.util.function.Supplier;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Builds instances of {@link Promise}, often combining parameters with variables already known by
@@ -36,12 +35,9 @@ import org.jetbrains.annotations.NotNull;
  */
 public interface ContextualPromiseBuilder {
 
-  @NotNull
-  <T> Promise<T> supply(@NotNull Supplier<T> supplier);
+  <T> Promise<T> supply(Supplier<T> supplier);
 
-  @NotNull
-  <T> Promise<T> call(@NotNull Callable<T> callable);
+  <T> Promise<T> call(Callable<T> callable);
 
-  @NotNull
-  Promise<Void> run(@NotNull Runnable runnable);
+  Promise<Void> run(Runnable runnable);
 }

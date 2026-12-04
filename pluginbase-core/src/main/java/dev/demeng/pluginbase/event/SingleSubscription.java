@@ -26,7 +26,6 @@
 package dev.demeng.pluginbase.event;
 
 import org.bukkit.event.Event;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Represents a subscription to a single given event.
@@ -40,6 +39,5 @@ public interface SingleSubscription<T extends Event> extends Subscription {
    *
    * @return the class the handler is handling.
    */
-  @NotNull
   Class<T> getEventClass();
 }

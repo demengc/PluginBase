@@ -47,8 +47,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.ItemStack;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** A paginated GUI menu that will be displayed to a player. */
 public abstract class PagedMenu implements IMenu {
@@ -57,12 +56,11 @@ public abstract class PagedMenu implements IMenu {
   private static final String CURRENT_PAGE_PLACEHOLDER = "%current-page%";
 
   /** The unique ID of this menu. */
-  @NotNull @Getter private final UUID uuid = UUID.randomUUID();
+  @Getter private final UUID uuid = UUID.randomUUID();
 
   /** The single-paged menus (pages) related to this paged menu. */
-  @NotNull private final List<Menu> pages = new ArrayList<>();
+  private final List<Menu> pages = new ArrayList<>();
 
-  @NotNull
   public List<Menu> getPages() {
     return Collections.unmodifiableList(pages);
   }
@@ -79,7 +77,7 @@ public abstract class PagedMenu implements IMenu {
    * @param title The menu title, colorized internally and permits page number placeholders
    * @param settings The settings for the paged menu
    */
-  protected PagedMenu(final int pageSize, @NotNull final String title, final Settings settings) {
+  protected PagedMenu(final int pageSize, final String title, final Settings settings) {
     this.pageSize = pageSize;
     this.title = title;
     this.settings = settings;
@@ -99,7 +97,7 @@ public abstract class PagedMenu implements IMenu {
    *     outside the page, list an available slot twice, put the previous and next buttons in the
    *     same slot, or leave no available slot free of navigation buttons
    */
-  public void fill(@NotNull final List<MenuButton> buttons) {
+  public void fill(final List<MenuButton> buttons) {
 
     if (!pages.isEmpty()) {
       throw new IllegalStateException("Paged menu is already filled");
@@ -231,7 +229,7 @@ public abstract class PagedMenu implements IMenu {
    */
   public void addButton(
       final int slot,
-      @NotNull final ItemStack stack,
+      final ItemStack stack,
       @Nullable final Consumer<InventoryClickEvent> actions) {
     for (final Menu page : pages) {
       page.addButton(MenuButton.create(slot, stack, actions));
@@ -311,7 +309,7 @@ public abstract class PagedMenu implements IMenu {
     }
 
     @Override
-    public boolean onClose(@NotNull final InventoryCloseEvent event) {
+    public boolean onClose(final InventoryCloseEvent event) {
       return PagedMenu.this.onClose(event);
     }
   }
@@ -324,7 +322,6 @@ public abstract class PagedMenu implements IMenu {
      *
      * @return The previous page button
      */
-    @NotNull
     MenuButton getPreviousButton();
 
     /**
@@ -333,7 +330,6 @@ public abstract class PagedMenu implements IMenu {
      *
      * @return The dummy previous page button
      */
-    @NotNull
     MenuButton getDummyPreviousButton();
 
     /**
@@ -341,7 +337,6 @@ public abstract class PagedMenu implements IMenu {
      *
      * @return The next page button
      */
-    @NotNull
     MenuButton getNextButton();
 
     /**
@@ -350,7 +345,6 @@ public abstract class PagedMenu implements IMenu {
      *
      * @return The dummy next page button
      */
-    @NotNull
     MenuButton getDummyNextButton();
 
     /**
@@ -362,7 +356,6 @@ public abstract class PagedMenu implements IMenu {
      *
      * @return The list of slots that buttons can use
      */
-    @NotNull
     List<Integer> getAvailableSlots();
 
     /**
@@ -371,11 +364,10 @@ public abstract class PagedMenu implements IMenu {
      * @param section The configuration section to get the settings from
      * @return The paged settings as defined in the configuration section
      */
-    @NotNull
-    static Settings fromConfig(@NotNull final ConfigurationSection section) {
+    static Settings fromConfig(final ConfigurationSection section) {
       return new Settings() {
         @Override
-        public @NotNull MenuButton getPreviousButton() {
+        public MenuButton getPreviousButton() {
           return MenuButton.create(
               Objects.requireNonNull(
                   section.getConfigurationSection("previous-page"),
@@ -384,7 +376,7 @@ public abstract class PagedMenu implements IMenu {
         }
 
         @Override
-        public @NotNull MenuButton getDummyPreviousButton() {
+        public MenuButton getDummyPreviousButton() {
           return MenuButton.create(
               getPreviousButton().getSlot(),
               ItemSerializer.deserialize(
@@ -395,7 +387,7 @@ public abstract class PagedMenu implements IMenu {
         }
 
         @Override
-        public @NotNull MenuButton getNextButton() {
+        public MenuButton getNextButton() {
           return MenuButton.create(
               Objects.requireNonNull(
                   section.getConfigurationSection("next-page"), "'Next page' button is null"),
@@ -403,7 +395,7 @@ public abstract class PagedMenu implements IMenu {
         }
 
         @Override
-        public @NotNull MenuButton getDummyNextButton() {
+        public MenuButton getDummyNextButton() {
           return MenuButton.create(
               getNextButton().getSlot(),
               ItemSerializer.deserialize(
@@ -414,7 +406,7 @@ public abstract class PagedMenu implements IMenu {
         }
 
         @Override
-        public @NotNull List<Integer> getAvailableSlots() {
+        public List<Integer> getAvailableSlots() {
 
           if (section.isConfigurationSection("listing-range")) {
             // Old config format support.
@@ -429,7 +421,7 @@ public abstract class PagedMenu implements IMenu {
 
           try {
             Common.forEachInt(
-                section.getString("available-slots"), slot -> available.add(slot - 1));
+                section.getString("available-slots", ""), slot -> available.add(slot - 1));
           } catch (final IllegalArgumentException ex) {
             Common.error(ex, "Failed to parse listing range.", false);
           }

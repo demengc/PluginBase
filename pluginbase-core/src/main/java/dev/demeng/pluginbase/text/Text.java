@@ -51,8 +51,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Message-related utilities, including console and chat messages.
@@ -112,7 +111,6 @@ public final class Text {
    * @param sender The sender to get the locale of
    * @return The sender's locale or the default locale if the sender's locale could not be resolved
    */
-  @NotNull
   public static Locale getLocale(@Nullable final CommandSender sender) {
 
     if (sender instanceof Player player) {
@@ -155,11 +153,8 @@ public final class Text {
    * @return The localized message, or key if unable to resolve
    * @see #getLocale(CommandSender)
    */
-  @NotNull
   public static String localized(
-      @Nullable final String key,
-      @Nullable final CommandSender sender,
-      @NotNull final Object... args) {
+      @Nullable final String key, @Nullable final CommandSender sender, final Object... args) {
 
     if (key == null) {
       return "";
@@ -183,9 +178,8 @@ public final class Text {
    * @param args Arguments for positioned placeholders ({n})
    * @return The localized message, or key if unable to resolve
    */
-  @NotNull
   public static String localized(
-      @Nullable final String key, @Nullable final Locale locale, @NotNull final Object... args) {
+      @Nullable final String key, @Nullable final Locale locale, final Object... args) {
 
     if (key == null) {
       return "";
@@ -209,8 +203,7 @@ public final class Text {
    * @param args Arguments for positioned placeholders ({n})
    * @return The localized message, or key if unable to resolve
    */
-  @NotNull
-  public static String localizedDef(@Nullable final String key, @NotNull final Object... args) {
+  public static String localizedDef(@Nullable final String key, final Object... args) {
     return localized(key, (Locale) null, args);
   }
 
@@ -224,12 +217,11 @@ public final class Text {
    * @param args Arguments for placeholders in the localized message
    * @return The localized or default message (not colorized)
    */
-  @NotNull
   public static String localizedOrDefault(
       @Nullable final CommandSender sender,
       @Nullable final String key,
-      @NotNull final String defaultMessage,
-      @NotNull final Object... args) {
+      final String defaultMessage,
+      final Object... args) {
 
     if (key == null) {
       return defaultMessage;
@@ -251,11 +243,8 @@ public final class Text {
    *
    * @see #localized(String, CommandSender, Object...)
    */
-  @NotNull
   public static String tl(
-      @Nullable final String key,
-      @Nullable final CommandSender sender,
-      @NotNull final Object... args) {
+      @Nullable final String key, @Nullable final CommandSender sender, final Object... args) {
     return localized(key, sender, args);
   }
 
@@ -264,9 +253,8 @@ public final class Text {
    *
    * @see #localized(String, Locale, Object...)
    */
-  @NotNull
   public static String tl(
-      @Nullable final String key, @Nullable final Locale locale, @NotNull final Object... args) {
+      @Nullable final String key, @Nullable final Locale locale, final Object... args) {
     return localized(key, locale, args);
   }
 
@@ -282,9 +270,8 @@ public final class Text {
    * @param args The arguments to replace in the localized string
    * @return The localized string
    */
-  @NotNull
   public static String localizePlaceholders(
-      @Nullable final String str, @Nullable final Locale locale, @NotNull final Object... args) {
+      @Nullable final String str, @Nullable final Locale locale, final Object... args) {
 
     if (str == null) {
       return "";
@@ -308,11 +295,8 @@ public final class Text {
     return result.toString();
   }
 
-  @NotNull
   public static String localizePlaceholders(
-      @Nullable final String str,
-      @Nullable final CommandSender sender,
-      @NotNull final Object... args) {
+      @Nullable final String str, @Nullable final CommandSender sender, final Object... args) {
     return localizePlaceholders(str, getLocale(sender), args);
   }
 
@@ -324,9 +308,7 @@ public final class Text {
    * @param args The arguments to replace in the localized string
    * @return The localized string
    */
-  @NotNull
-  public static String localizePlaceholdersDef(
-      @Nullable final String str, @NotNull final Object... args) {
+  public static String localizePlaceholdersDef(@Nullable final String str, final Object... args) {
     return localizePlaceholders(str, BaseManager.getTranslator().getLocale(), args);
   }
 
@@ -339,7 +321,6 @@ public final class Text {
    *
    * @return The prefix
    */
-  @NotNull
   public static String getPrefix() {
     return BaseManager.getBaseSettings().prefix();
   }
@@ -351,8 +332,7 @@ public final class Text {
    * @param sender The command sender
    * @return The separation line
    */
-  @NotNull
-  public static String line(@NotNull final CommandSender sender) {
+  public static String line(final CommandSender sender) {
     return sender instanceof Player ? CHAT_LINE : CONSOLE_LINE;
   }
 
@@ -364,7 +344,6 @@ public final class Text {
    * @param str The plain string
    * @return Colorized string, or empty if the provided string is null
    */
-  @NotNull
   public static String colorize(@Nullable final String str) {
 
     if (str == null) {
@@ -408,7 +387,6 @@ public final class Text {
    * @return Colorized strings, or an empty collection if the provided list is null
    * @see #colorize(String)
    */
-  @NotNull
   public static List<String> colorize(@Nullable final List<String> strList) {
 
     if (strList == null) {
@@ -424,7 +402,6 @@ public final class Text {
    * @param str The plain, non-prefixed string
    * @return Formatted string, or empty if the provided string is null
    */
-  @NotNull
   public static String format(@Nullable final String str) {
 
     if (str == null) {
@@ -444,7 +421,6 @@ public final class Text {
    * @param str The plain string
    * @return Formatted string with red message
    */
-  @NotNull
   public static String error(@Nullable final String str) {
 
     if (str == null) {
@@ -462,7 +438,6 @@ public final class Text {
    *
    * @return the MiniMessage instance
    */
-  @NotNull
   public static MiniMessage miniMessage() {
     try {
       return AdventureBridge.MINI;
@@ -482,7 +457,6 @@ public final class Text {
    * @param str The raw string
    * @return The result component for the string, or empty if the provided string is null
    */
-  @NotNull
   public static Component parseMini(@Nullable final String str) {
     try {
       return AdventureBridge.parseMini(str);
@@ -503,7 +477,6 @@ public final class Text {
    * @param str The raw string(s)
    * @return The serialized component for the string, or empty if the provided string is null
    */
-  @NotNull
   public static String legacyParseMini(@Nullable final String str) {
     return legacySerialize(parseMini(str));
   }
@@ -519,8 +492,7 @@ public final class Text {
    * @return The serialized component
    * @see #legacyParseMini(String)
    */
-  @NotNull
-  public static String legacySerialize(@NotNull final Component component) {
+  public static String legacySerialize(final Component component) {
     try {
       return AdventureBridge.legacySerialize(component);
     } catch (final LinkageError e) {
@@ -536,7 +508,6 @@ public final class Text {
    * @param str The string to strip
    * @return The stripped string, or an empty string if the provided one is null
    */
-  @NotNull
   public static String strip(@Nullable final String str) {
 
     if (str == null) {
@@ -553,7 +524,6 @@ public final class Text {
    * @return The stripped string list, or an empty list if the provided one is null
    * @see #strip(String)
    */
-  @NotNull
   public static List<String> strip(@Nullable final List<String> strList) {
 
     if (strList == null) {
@@ -569,8 +539,7 @@ public final class Text {
    * @param str The string
    * @return The string with the first letter in upper case and the rest in lower case
    */
-  @NotNull
-  public static String capitalizeFirst(@NotNull final String str) {
+  public static String capitalizeFirst(final String str) {
 
     if (str.isEmpty()) {
       return str;
@@ -586,8 +555,7 @@ public final class Text {
    * @param delimiter The delimiter to use for splitting the string
    * @return The string in Title Case
    */
-  @NotNull
-  public static String titleCase(@NotNull final String str, @NotNull final String delimiter) {
+  public static String titleCase(final String str, final String delimiter) {
 
     final StringBuilder builder = new StringBuilder();
     final Iterator<String> iterator = Arrays.stream(str.split(delimiter)).iterator();
@@ -608,7 +576,6 @@ public final class Text {
    * @param str The string to split
    * @return The list of lines
    */
-  @NotNull
   public static List<String> splitLines(@Nullable final String str) {
 
     if (str == null) {
@@ -672,7 +639,7 @@ public final class Text {
    * @param str The message to send
    * @param level The logging level
    */
-  public static void log(final Level level, final String str) {
+  public static void log(final Level level, @Nullable final String str) {
 
     if (str == null) {
       return;
@@ -698,7 +665,7 @@ public final class Text {
    * @param sender The command sender that will receive the message
    * @param str The message to send
    */
-  public static void tell(@NotNull final CommandSender sender, @Nullable final String str) {
+  public static void tell(final CommandSender sender, @Nullable final String str) {
 
     if (str == null || str.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
       return;
@@ -723,9 +690,7 @@ public final class Text {
    * @param resolvers The tag resolvers to use when parsing a {@code "mini:"} message
    */
   public static void tell(
-      @NotNull final CommandSender sender,
-      @Nullable final String str,
-      @NotNull final TagResolver... resolvers) {
+      final CommandSender sender, @Nullable final String str, final TagResolver... resolvers) {
 
     if (str == null || str.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
       return;
@@ -752,7 +717,7 @@ public final class Text {
    * @see #tell(CommandSender, String)
    */
   public static void tellLocalized(
-      @NotNull final CommandSender sender, @Nullable final String key, final Object... args) {
+      final CommandSender sender, @Nullable final String key, final Object... args) {
 
     if (key == null) {
       return;
@@ -787,9 +752,9 @@ public final class Text {
    * @see #tell(CommandSender, String, TagResolver...)
    */
   public static void tellLocalized(
-      @NotNull final CommandSender sender,
+      final CommandSender sender,
       @Nullable final String key,
-      @NotNull final TagResolver resolver,
+      final TagResolver resolver,
       final Object... args) {
 
     if (key == null) {
@@ -815,7 +780,7 @@ public final class Text {
    * @param str The message to send
    * @see #tell(CommandSender, String)
    */
-  public static void tellRaw(@NotNull final CommandSender sender, @Nullable final String str) {
+  public static void tellRaw(final CommandSender sender, @Nullable final String str) {
 
     if (str == null || str.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
       return;
@@ -837,9 +802,7 @@ public final class Text {
    * @see #tell(CommandSender, String, TagResolver...)
    */
   public static void tellRaw(
-      @NotNull final CommandSender sender,
-      @Nullable final String str,
-      @NotNull final TagResolver... resolvers) {
+      final CommandSender sender, @Nullable final String str, final TagResolver... resolvers) {
 
     if (str == null || str.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
       return;
@@ -865,7 +828,7 @@ public final class Text {
    * @see #tellLocalized(CommandSender, String, Object...)
    */
   public static void tellLocalizedRaw(
-      @NotNull final CommandSender sender, @Nullable final String key, final Object... args) {
+      final CommandSender sender, @Nullable final String key, final Object... args) {
 
     if (key == null) {
       return;
@@ -894,9 +857,9 @@ public final class Text {
    * @see #tellLocalized(CommandSender, String, TagResolver, Object...)
    */
   public static void tellLocalizedRaw(
-      @NotNull final CommandSender sender,
+      final CommandSender sender,
       @Nullable final String key,
-      @NotNull final TagResolver resolver,
+      final TagResolver resolver,
       final Object... args) {
 
     if (key == null) {
@@ -924,8 +887,7 @@ public final class Text {
    * @param component The component to send
    * @see #parseMini(String)
    */
-  public static void tellComponent(
-      @NotNull final Player player, @NotNull final Component component) {
+  public static void tellComponent(final Player player, final Component component) {
     try {
       AdventureBridge.tell(player, component);
     } catch (final LinkageError e) {
@@ -944,7 +906,7 @@ public final class Text {
    * @param player The player that will receive the message
    * @param str The message to send
    */
-  public static void tellCentered(@NotNull final Player player, @Nullable final String str) {
+  public static void tellCentered(final Player player, @Nullable final String str) {
 
     if (str == null || str.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
       return;
@@ -1050,7 +1012,7 @@ public final class Text {
    * @param subtitle The subtitle to send, or null for none
    */
   public static void sendTitle(
-      @NotNull final Player player, @Nullable final String title, @Nullable final String subtitle) {
+      final Player player, @Nullable final String title, @Nullable final String subtitle) {
     Titles.sendTitle(player, Text.colorize(title), Text.colorize(subtitle));
   }
 
@@ -1065,7 +1027,7 @@ public final class Text {
    * @param fadeOut The fade out duration, in ticks
    */
   public static void sendTitle(
-      @NotNull final Player player,
+      final Player player,
       @Nullable final String title,
       @Nullable final String subtitle,
       final int fadeIn,
@@ -1079,7 +1041,7 @@ public final class Text {
    *
    * @param player The player who should have their title and subtitle cleared
    */
-  public static void clearTitle(@NotNull final Player player) {
+  public static void clearTitle(final Player player) {
     Titles.clearTitle(player);
   }
 
@@ -1134,7 +1096,6 @@ public final class Text {
 
     private AdventureBridge() {}
 
-    @NotNull
     static Component parseMini(@Nullable final String str) {
       if (str == null) {
         return Component.empty();
@@ -1142,12 +1103,11 @@ public final class Text {
       return MINI.deserialize(str);
     }
 
-    @NotNull
-    static String legacySerialize(@NotNull final Component component) {
+    static String legacySerialize(final Component component) {
       return LegacyComponentSerializer.legacySection().serialize(component);
     }
 
-    static void tell(@NotNull final CommandSender sender, @NotNull final Component component) {
+    static void tell(final CommandSender sender, final Component component) {
       // On Paper every CommandSender, the console included, is an Audience. On Spigot this whole
       // class fails to load (Audience missing) and the calling boundary catches the LinkageError.
       if (sender instanceof Audience audience) {
@@ -1158,10 +1118,10 @@ public final class Text {
     }
 
     static void sendMini(
-        @NotNull final CommandSender sender,
-        @NotNull final String mini,
+        final CommandSender sender,
+        final String mini,
         final boolean prefixed,
-        @NotNull final TagResolver... resolvers) {
+        final TagResolver... resolvers) {
       tell(sender, prefixed ? prefixMini(mini, resolvers) : MINI.deserialize(mini, resolvers));
     }
 
@@ -1170,9 +1130,7 @@ public final class Text {
      * prefix goes on each line, every line is parsed on its own, so tags do not carry over line
      * breaks and cannot restyle the prefix.
      */
-    @NotNull
-    private static Component prefixMini(
-        @NotNull final String mini, @NotNull final TagResolver... resolvers) {
+    private static Component prefixMini(final String mini, final TagResolver... resolvers) {
       final Component prefix =
           LegacyComponentSerializer.legacySection().deserialize(colorize(getPrefix()));
 

@@ -46,7 +46,6 @@ import lombok.RequiredArgsConstructor;
 import org.bukkit.Bukkit;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitScheduler;
-import org.jetbrains.annotations.NotNull;
 
 /** Provides common instances of {@link Scheduler}. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -61,7 +60,6 @@ public final class Schedulers {
    * @param context the context
    * @return a scheduler
    */
-  @NotNull
   public static Scheduler get(final ThreadContext context) {
     return switch (context) {
       case SYNC -> sync();
@@ -74,7 +72,6 @@ public final class Schedulers {
    *
    * @return a sync executor instance
    */
-  @NotNull
   public static Scheduler sync() {
     return SYNC_SCHEDULER;
   }
@@ -84,7 +81,6 @@ public final class Schedulers {
    *
    * @return an async executor instance
    */
-  @NotNull
   public static Scheduler async() {
     return ASYNC_SCHEDULER;
   }
@@ -94,7 +90,6 @@ public final class Schedulers {
    *
    * @return bukkit's scheduler
    */
-  @NotNull
   public static BukkitScheduler bukkit() {
     return Bukkit.getScheduler();
   }
@@ -104,7 +99,6 @@ public final class Schedulers {
    *
    * @return a task builder
    */
-  @NotNull
   public static TaskBuilder builder() {
     return TaskBuilder.newBuilder();
   }
@@ -116,30 +110,27 @@ public final class Schedulers {
       BaseExecutors.sync().execute(runnable);
     }
 
-    @NotNull
     @Override
     public ThreadContext getContext() {
       return ThreadContext.SYNC;
     }
 
-    @NotNull
     @Override
     public Task runRepeating(
-        @NotNull final Consumer<Task> consumer, final long delayTicks, final long intervalTicks) {
+        final Consumer<Task> consumer, final long delayTicks, final long intervalTicks) {
       Objects.requireNonNull(consumer, "consumer");
       final BaseTask task = new BaseTask(consumer);
       task.runTaskTimer(BaseManager.getPlugin(), delayTicks, intervalTicks);
       return task;
     }
 
-    @NotNull
     @Override
     public Task runRepeating(
-        @NotNull final Consumer<Task> consumer,
+        final Consumer<Task> consumer,
         final long delay,
-        @NotNull final TimeUnit delayUnit,
+        final TimeUnit delayUnit,
         final long interval,
-        @NotNull final TimeUnit intervalUnit) {
+        final TimeUnit intervalUnit) {
       return runRepeating(
           consumer, Ticks.from(delay, delayUnit), Ticks.from(interval, intervalUnit));
     }
@@ -152,30 +143,27 @@ public final class Schedulers {
       BaseExecutors.asyncBase().execute(runnable);
     }
 
-    @NotNull
     @Override
     public ThreadContext getContext() {
       return ThreadContext.ASYNC;
     }
 
-    @NotNull
     @Override
     public Task runRepeating(
-        @NotNull final Consumer<Task> consumer, final long delayTicks, final long intervalTicks) {
+        final Consumer<Task> consumer, final long delayTicks, final long intervalTicks) {
       Objects.requireNonNull(consumer, "consumer");
       final BaseTask task = new BaseTask(consumer);
       task.runTaskTimerAsynchronously(BaseManager.getPlugin(), delayTicks, intervalTicks);
       return task;
     }
 
-    @NotNull
     @Override
     public Task runRepeating(
-        @NotNull final Consumer<Task> consumer,
+        final Consumer<Task> consumer,
         final long delay,
-        @NotNull final TimeUnit delayUnit,
+        final TimeUnit delayUnit,
         final long interval,
-        @NotNull final TimeUnit intervalUnit) {
+        final TimeUnit intervalUnit) {
       Objects.requireNonNull(consumer, "consumer");
       return new BaseAsyncTask(consumer, delay, delayUnit, interval, intervalUnit);
     }

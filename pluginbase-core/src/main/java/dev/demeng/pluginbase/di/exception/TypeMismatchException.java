@@ -24,8 +24,6 @@
 
 package dev.demeng.pluginbase.di.exception;
 
-import org.jetbrains.annotations.NotNull;
-
 /**
  * Exception thrown when attempting to register an instance with a type that is not assignable from
  * the instance's actual class.
@@ -40,7 +38,7 @@ public class TypeMismatchException extends DependencyException {
    * @param expected The expected type (what was specified in register)
    * @param actual The actual type of the instance
    */
-  public TypeMismatchException(@NotNull final Class<?> expected, @NotNull final Class<?> actual) {
+  public TypeMismatchException(final Class<?> expected, final Class<?> actual) {
     super(
         "Instance type "
             + actual.getName()

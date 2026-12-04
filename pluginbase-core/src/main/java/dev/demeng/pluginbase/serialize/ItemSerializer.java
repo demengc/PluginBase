@@ -35,8 +35,7 @@ import lombok.NoArgsConstructor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The YAML serializer for Bukkit {@link ItemStack}s.
@@ -52,8 +51,7 @@ public class ItemSerializer {
    *
    * @param section The section the item stack will be serialized into
    */
-  public static void serialize(
-      @NotNull final ItemStack stack, @NotNull final ConfigurationSection section) {
+  public static void serialize(final ItemStack stack, final ConfigurationSection section) {
     XItemStack.serialize(stack, section);
   }
 
@@ -64,10 +62,8 @@ public class ItemSerializer {
    * @param transformer The transformer for strings in the item
    * @return The deserialized item stack
    */
-  @NotNull
   public static ItemStack deserialize(
-      @NotNull final ConfigurationSection section,
-      @Nullable final UnaryOperator<String> transformer) {
+      final ConfigurationSection section, @Nullable final UnaryOperator<String> transformer) {
     return XItemStack.deserialize(
         section, str -> Text.colorize(Common.applyOperator(str, transformer)));
   }
@@ -78,8 +74,7 @@ public class ItemSerializer {
    * @param section The configuration section to deserialize
    * @return The deserialized item stack
    */
-  @NotNull
-  public static ItemStack deserialize(@NotNull final ConfigurationSection section) {
+  public static ItemStack deserialize(final ConfigurationSection section) {
     return XItemStack.deserialize(section, Text::colorize);
   }
 
@@ -91,9 +86,8 @@ public class ItemSerializer {
    * @param transformer The transformer for strings in the item
    * @return The deserialized item stack
    */
-  @NotNull
   public static ItemStack deserializeLocalized(
-      @NotNull final ConfigurationSection section,
+      final ConfigurationSection section,
       @Nullable final Locale locale,
       @Nullable final UnaryOperator<String> transformer) {
 
@@ -108,35 +102,29 @@ public class ItemSerializer {
                 Common.applyOperator(Text.localizePlaceholders(str, locale), transformer)));
   }
 
-  @NotNull
   public static ItemStack deserializeLocalized(
-      @NotNull final ConfigurationSection section, @Nullable final Locale locale) {
+      final ConfigurationSection section, @Nullable final Locale locale) {
     return deserializeLocalized(section, locale, Text::colorize);
   }
 
-  @NotNull
   public static ItemStack deserializeLocalized(
-      @NotNull final ConfigurationSection section,
-      @NotNull final CommandSender sender,
+      final ConfigurationSection section,
+      final CommandSender sender,
       @Nullable final UnaryOperator<String> transformer) {
     return deserializeLocalized(section, Text.getLocale(sender), transformer);
   }
 
-  @NotNull
   public static ItemStack deserializeLocalized(
-      @NotNull final ConfigurationSection section, @NotNull final CommandSender sender) {
+      final ConfigurationSection section, final CommandSender sender) {
     return deserializeLocalized(section, Text.getLocale(sender), Text::colorize);
   }
 
-  @NotNull
   public static ItemStack deserializeLocalizedDef(
-      @NotNull final ConfigurationSection section,
-      @Nullable final UnaryOperator<String> transformer) {
+      final ConfigurationSection section, @Nullable final UnaryOperator<String> transformer) {
     return deserializeLocalized(section, (Locale) null, transformer);
   }
 
-  @NotNull
-  public static ItemStack deserializeLocalizedDef(@NotNull final ConfigurationSection section) {
+  public static ItemStack deserializeLocalizedDef(final ConfigurationSection section) {
     return deserializeLocalized(section, (Locale) null, Text::colorize);
   }
 }

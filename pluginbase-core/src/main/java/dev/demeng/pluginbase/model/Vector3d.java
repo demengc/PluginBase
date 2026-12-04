@@ -30,8 +30,7 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.util.Vector;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** An immutable and serializable 3D vector. */
 @Data(staticConstructor = "of")
@@ -41,25 +40,22 @@ public class Vector3d implements YamlSerializable {
   private final double y;
   private final double z;
 
-  @NotNull
-  public static Vector3d of(@NotNull final Location loc) {
+  public static Vector3d of(final Location loc) {
     return of(loc.getX(), loc.getY(), loc.getZ());
   }
 
-  @NotNull
-  public static Vector3d of(@NotNull final Vector vector) {
+  public static Vector3d of(final Vector vector) {
     return of(vector.getX(), vector.getY(), vector.getZ());
   }
 
   @Override
-  public void serialize(@NotNull final ConfigurationSection section) {
+  public void serialize(final ConfigurationSection section) {
     section.set("x", x);
     section.set("y", y);
     section.set("z", z);
   }
 
-  @NotNull
-  public static Vector3d deserialize(@NotNull final ConfigurationSection section) {
+  public static Vector3d deserialize(final ConfigurationSection section) {
     return of(section.getDouble("x"), section.getDouble("y"), section.getDouble("z"));
   }
 
@@ -69,7 +65,6 @@ public class Vector3d implements YamlSerializable {
    * @param world The world
    * @return The Bukkit Location
    */
-  @NotNull
   public Location toLocation(@Nullable final World world) {
     return new Location(world, x, y, z);
   }
@@ -79,7 +74,6 @@ public class Vector3d implements YamlSerializable {
    *
    * @return The Bukkit Vector
    */
-  @NotNull
   public Vector toBukkitVector() {
     return new Vector(x, y, z);
   }

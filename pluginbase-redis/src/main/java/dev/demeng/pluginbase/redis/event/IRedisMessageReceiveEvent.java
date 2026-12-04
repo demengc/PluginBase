@@ -26,7 +26,6 @@
 package dev.demeng.pluginbase.redis.event;
 
 import java.util.Optional;
-import org.jetbrains.annotations.NotNull;
 
 /** The interface of a Redis message receive event. */
 public interface IRedisMessageReceiveEvent {
@@ -36,7 +35,6 @@ public interface IRedisMessageReceiveEvent {
    *
    * @return The ID of the sending server
    */
-  @NotNull
   String getSenderId();
 
   /**
@@ -44,7 +42,6 @@ public interface IRedisMessageReceiveEvent {
    *
    * @return THe channel name
    */
-  @NotNull
   String getChannel();
 
   /**
@@ -53,7 +50,6 @@ public interface IRedisMessageReceiveEvent {
    *
    * @return The message payload
    */
-  @NotNull
   String getMessage();
 
   /**
@@ -71,6 +67,5 @@ public interface IRedisMessageReceiveEvent {
    * @return Parsed object, or an empty optional if it cannot be parsed
    */
   @SuppressWarnings("Make sure the recieved message can really be converted to provided type!")
-  @NotNull
-  <T> Optional<T> getMessageObject(@NotNull Class<T> objectClass);
+  <T> Optional<T> getMessageObject(Class<T> objectClass);
 }

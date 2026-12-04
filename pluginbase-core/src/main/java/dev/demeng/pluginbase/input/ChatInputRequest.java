@@ -37,8 +37,7 @@ import org.bukkit.conversations.InactivityConversationCanceller;
 import org.bukkit.conversations.Prompt;
 import org.bukkit.conversations.ValidatingPrompt;
 import org.bukkit.entity.Player;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Requests a chat input from players, with the ability to map the string input into the object you
@@ -59,7 +58,7 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
   private static final String RESPONSE_KEY = "pluginbase:chat-input-response";
   private static final String RETRY_KEY = "pluginbase:chat-input-retry";
 
-  @NotNull private final Function<@NotNull String, @Nullable T> parser;
+  private final Function<String, @Nullable T> parser;
 
   @Nullable private String title;
   @Nullable private String subtitle;
@@ -78,9 +77,7 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
    * @param <T> The expected return type for the input request
    * @return A new chat input request builder
    */
-  @NotNull
-  public static <T> ChatInputRequest<T> create(
-      @NotNull final Function<@NotNull String, @Nullable T> parser) {
+  public static <T> ChatInputRequest<T> create(final Function<String, @Nullable T> parser) {
     return new ChatInputRequest<>(parser);
   }
 
@@ -91,7 +88,6 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
    * @param title The title sent on input request
    * @return this
    */
-  @NotNull
   public ChatInputRequest<T> withTitle(@Nullable final String title) {
     this.title = title;
     return this;
@@ -104,7 +100,6 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
    * @param subtitle The subtitle sent on input request
    * @return this
    */
-  @NotNull
   public ChatInputRequest<T> withSubtitle(@Nullable final String subtitle) {
     this.subtitle = subtitle;
     return this;
@@ -117,7 +112,6 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
    * @param initialMessage The message sent on initial request
    * @return this
    */
-  @NotNull
   public ChatInputRequest<T> withInitialMessage(@Nullable final String initialMessage) {
     this.initialMessage = initialMessage;
     return this;
@@ -130,7 +124,6 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
    * @param retryMessage The message sent on invalid input
    * @return this
    */
-  @NotNull
   public ChatInputRequest<T> withRetryMessage(@Nullable final String retryMessage) {
     this.retryMessage = retryMessage;
     return this;
@@ -143,7 +136,6 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
    * @param timeoutMessage The message sent on timeout
    * @return this
    */
-  @NotNull
   public ChatInputRequest<T> withTimeoutMessage(@Nullable final String timeoutMessage) {
     this.timeoutMessage = timeoutMessage;
     return this;
@@ -156,7 +148,6 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
    * @param exitValue The string a player can type to cancel the request
    * @return this
    */
-  @NotNull
   public ChatInputRequest<T> withExitValue(@Nullable final String exitValue) {
     this.exitValue = exitValue;
     return this;
@@ -170,7 +161,6 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
    * @param consumer The consumer to be accepted with the input
    * @return this
    */
-  @NotNull
   public ChatInputRequest<T> onFinish(@Nullable final Consumer<T> consumer) {
     this.consumer = consumer;
     return this;
@@ -184,7 +174,6 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
    * @param exitRunnable The runnable to run on exit
    * @return this
    */
-  @NotNull
   public ChatInputRequest<T> onExit(@Nullable final Runnable exitRunnable) {
     this.exitRunnable = exitRunnable;
     return this;
@@ -200,8 +189,7 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
    * @param p The player to request input from
    * @return The conversation collecting the player's input
    */
-  @NotNull
-  public Conversation start(@NotNull final Player p) {
+  public Conversation start(final Player p) {
 
     final String resolvedTitle = resolveTitle();
     final String resolvedSubtitle = resolveSubtitle();
@@ -233,8 +221,7 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
   }
 
   @Override
-  protected boolean isInputValid(
-      @NotNull final ConversationContext context, @NotNull final String str) {
+  protected boolean isInputValid(final ConversationContext context, final String str) {
 
     final T response = parser.apply(str);
 
@@ -249,8 +236,7 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
 
   @Nullable
   @Override
-  protected Prompt acceptValidatedInput(
-      @NotNull final ConversationContext context, @NotNull final String str) {
+  protected Prompt acceptValidatedInput(final ConversationContext context, final String str) {
 
     final Player p = (Player) context.getForWhom();
 
@@ -265,9 +251,8 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
     return Prompt.END_OF_CONVERSATION;
   }
 
-  @NotNull
   @Override
-  public String getPromptText(@NotNull final ConversationContext context) {
+  public String getPromptText(final ConversationContext context) {
 
     if (context.getSessionData(RETRY_KEY) != null) {
       return Text.colorize(Text.getPrefix() + "&c" + resolveRetryMessage());
@@ -280,27 +265,22 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
     return "";
   }
 
-  @NotNull
   private String resolveTitle() {
     return title == null ? DEFAULT_TITLE : title;
   }
 
-  @NotNull
   private String resolveSubtitle() {
     return subtitle == null ? DEFAULT_SUBTITLE : subtitle;
   }
 
-  @NotNull
   private String resolveRetryMessage() {
     return retryMessage == null ? DEFAULT_RETRY_MESSAGE : retryMessage;
   }
 
-  @NotNull
   private String resolveTimeoutMessage() {
     return timeoutMessage == null ? DEFAULT_TIMEOUT_MESSAGE : timeoutMessage;
   }
 
-  @NotNull
   private String resolveExitValue() {
     return exitValue == null ? DEFAULT_EXIT_VALUE : exitValue;
   }

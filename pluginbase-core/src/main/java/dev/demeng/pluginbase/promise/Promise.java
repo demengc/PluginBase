@@ -36,8 +36,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An object that acts as a proxy for a result that is initially unknown, usually because the
@@ -64,7 +63,6 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return a new empty promise
    */
-  @NotNull
   static <U> Promise<U> empty() {
     return BasePromise.empty();
   }
@@ -74,7 +72,6 @@ public interface Promise<V> extends Future<V>, Terminable {
    *
    * @return a new promise
    */
-  @NotNull
   static Promise<Void> start() {
     return BasePromise.completed(null);
   }
@@ -86,7 +83,6 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return a new completed promise
    */
-  @NotNull
   static <U> Promise<U> completed(@Nullable final U value) {
     return BasePromise.completed(value);
   }
@@ -98,8 +94,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new completed promise
    */
-  @NotNull
-  static <U> Promise<U> exceptionally(@NotNull final Throwable exception) {
+  static <U> Promise<U> exceptionally(final Throwable exception) {
     return BasePromise.exceptionally(exception);
   }
 
@@ -111,9 +106,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
-  static <U> Promise<U> supplying(
-      @NotNull final ThreadContext context, @NotNull final Supplier<U> supplier) {
+  static <U> Promise<U> supplying(final ThreadContext context, final Supplier<U> supplier) {
     final Promise<U> p = empty();
     return p.supply(context, supplier);
   }
@@ -125,8 +118,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
-  static <U> Promise<U> supplyingSync(@NotNull final Supplier<U> supplier) {
+  static <U> Promise<U> supplyingSync(final Supplier<U> supplier) {
     final Promise<U> p = empty();
     return p.supplySync(supplier);
   }
@@ -138,8 +130,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
-  static <U> Promise<U> supplyingAsync(@NotNull final Supplier<U> supplier) {
+  static <U> Promise<U> supplyingAsync(final Supplier<U> supplier) {
     final Promise<U> p = empty();
     return p.supplyAsync(supplier);
   }
@@ -154,11 +145,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
   static <U> Promise<U> supplyingDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Supplier<U> supplier,
-      final long delayTicks) {
+      final ThreadContext context, final Supplier<U> supplier, final long delayTicks) {
     final Promise<U> p = empty();
     return p.supplyDelayed(context, supplier, delayTicks);
   }
@@ -174,12 +162,11 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
   static <U> Promise<U> supplyingDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Supplier<U> supplier,
+      final ThreadContext context,
+      final Supplier<U> supplier,
       final long delay,
-      @NotNull final TimeUnit unit) {
+      final TimeUnit unit) {
     final Promise<U> p = empty();
     return p.supplyDelayed(context, supplier, delay, unit);
   }
@@ -193,9 +180,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
-  static <U> Promise<U> supplyingDelayedSync(
-      @NotNull final Supplier<U> supplier, final long delayTicks) {
+  static <U> Promise<U> supplyingDelayedSync(final Supplier<U> supplier, final long delayTicks) {
     final Promise<U> p = empty();
     return p.supplyDelayedSync(supplier, delayTicks);
   }
@@ -210,9 +195,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
   static <U> Promise<U> supplyingDelayedSync(
-      @NotNull final Supplier<U> supplier, final long delay, @NotNull final TimeUnit unit) {
+      final Supplier<U> supplier, final long delay, final TimeUnit unit) {
     final Promise<U> p = empty();
     return p.supplyDelayedSync(supplier, delay, unit);
   }
@@ -226,9 +210,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
-  static <U> Promise<U> supplyingDelayedAsync(
-      @NotNull final Supplier<U> supplier, final long delayTicks) {
+  static <U> Promise<U> supplyingDelayedAsync(final Supplier<U> supplier, final long delayTicks) {
     final Promise<U> p = empty();
     return p.supplyDelayedAsync(supplier, delayTicks);
   }
@@ -243,9 +225,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
   static <U> Promise<U> supplyingDelayedAsync(
-      @NotNull final Supplier<U> supplier, final long delay, @NotNull final TimeUnit unit) {
+      final Supplier<U> supplier, final long delay, final TimeUnit unit) {
     final Promise<U> p = empty();
     return p.supplyDelayedAsync(supplier, delay, unit);
   }
@@ -258,9 +239,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
   static <U> Promise<U> supplyingExceptionally(
-      @NotNull final ThreadContext context, @NotNull final Callable<U> callable) {
+      final ThreadContext context, final Callable<U> callable) {
     final Promise<U> p = empty();
     return p.supplyExceptionally(context, callable);
   }
@@ -272,8 +252,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
-  static <U> Promise<U> supplyingExceptionallySync(@NotNull final Callable<U> callable) {
+  static <U> Promise<U> supplyingExceptionallySync(final Callable<U> callable) {
     final Promise<U> p = empty();
     return p.supplyExceptionallySync(callable);
   }
@@ -285,8 +264,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
-  static <U> Promise<U> supplyingExceptionallyAsync(@NotNull final Callable<U> callable) {
+  static <U> Promise<U> supplyingExceptionallyAsync(final Callable<U> callable) {
     final Promise<U> p = empty();
     return p.supplyExceptionallyAsync(callable);
   }
@@ -301,11 +279,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
   static <U> Promise<U> supplyingExceptionallyDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Callable<U> callable,
-      final long delayTicks) {
+      final ThreadContext context, final Callable<U> callable, final long delayTicks) {
     final Promise<U> p = empty();
     return p.supplyExceptionallyDelayed(context, callable, delayTicks);
   }
@@ -321,12 +296,11 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
   static <U> Promise<U> supplyingExceptionallyDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Callable<U> callable,
+      final ThreadContext context,
+      final Callable<U> callable,
       final long delay,
-      @NotNull final TimeUnit unit) {
+      final TimeUnit unit) {
     final Promise<U> p = empty();
     return p.supplyExceptionallyDelayed(context, callable, delay, unit);
   }
@@ -340,9 +314,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
   static <U> Promise<U> supplyingExceptionallyDelayedSync(
-      @NotNull final Callable<U> callable, final long delayTicks) {
+      final Callable<U> callable, final long delayTicks) {
     final Promise<U> p = empty();
     return p.supplyExceptionallyDelayedSync(callable, delayTicks);
   }
@@ -357,9 +330,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
   static <U> Promise<U> supplyingExceptionallyDelayedSync(
-      @NotNull final Callable<U> callable, final long delay, @NotNull final TimeUnit unit) {
+      final Callable<U> callable, final long delay, final TimeUnit unit) {
     final Promise<U> p = empty();
     return p.supplyExceptionallyDelayedSync(callable, delay, unit);
   }
@@ -373,9 +345,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
   static <U> Promise<U> supplyingExceptionallyDelayedAsync(
-      @NotNull final Callable<U> callable, final long delayTicks) {
+      final Callable<U> callable, final long delayTicks) {
     final Promise<U> p = empty();
     return p.supplyExceptionallyDelayedAsync(callable, delayTicks);
   }
@@ -390,9 +361,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the promise
    */
-  @NotNull
   static <U> Promise<U> supplyingExceptionallyDelayedAsync(
-      @NotNull final Callable<U> callable, final long delay, @NotNull final TimeUnit unit) {
+      final Callable<U> callable, final long delay, final TimeUnit unit) {
     final Promise<U> p = empty();
     return p.supplyExceptionallyDelayedAsync(callable, delay, unit);
   }
@@ -442,7 +412,6 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
   Promise<V> supply(@Nullable V value);
 
   /**
@@ -453,8 +422,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplyException(@NotNull Throwable exception);
+  Promise<V> supplyException(Throwable exception);
 
   /**
    * Schedules the supply of the Promise's result, via the given supplier.
@@ -465,9 +433,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  default Promise<V> supply(
-      @NotNull final ThreadContext context, @NotNull final Supplier<V> supplier) {
+  default Promise<V> supply(final ThreadContext context, final Supplier<V> supplier) {
     return switch (context) {
       case SYNC -> supplySync(supplier);
       case ASYNC -> supplyAsync(supplier);
@@ -482,8 +448,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplySync(@NotNull Supplier<V> supplier);
+  Promise<V> supplySync(Supplier<V> supplier);
 
   /**
    * Schedules the supply of the Promise's result, via the given supplier.
@@ -493,8 +458,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplyAsync(@NotNull Supplier<V> supplier);
+  Promise<V> supplyAsync(Supplier<V> supplier);
 
   /**
    * Schedules the supply of the Promise's result, via the given supplier, after the delay has
@@ -507,11 +471,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
   default Promise<V> supplyDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Supplier<V> supplier,
-      final long delayTicks) {
+      final ThreadContext context, final Supplier<V> supplier, final long delayTicks) {
     return switch (context) {
       case SYNC -> supplyDelayedSync(supplier, delayTicks);
       case ASYNC -> supplyDelayedAsync(supplier, delayTicks);
@@ -530,12 +491,11 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
   default Promise<V> supplyDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Supplier<V> supplier,
+      final ThreadContext context,
+      final Supplier<V> supplier,
       final long delay,
-      @NotNull final TimeUnit unit) {
+      final TimeUnit unit) {
     return switch (context) {
       case SYNC -> supplyDelayedSync(supplier, delay, unit);
       case ASYNC -> supplyDelayedAsync(supplier, delay, unit);
@@ -552,8 +512,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplyDelayedSync(@NotNull Supplier<V> supplier, long delayTicks);
+  Promise<V> supplyDelayedSync(Supplier<V> supplier, long delayTicks);
 
   /**
    * Schedules the supply of the Promise's result, via the given supplier, after the delay has
@@ -566,8 +525,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplyDelayedSync(@NotNull Supplier<V> supplier, long delay, @NotNull TimeUnit unit);
+  Promise<V> supplyDelayedSync(Supplier<V> supplier, long delay, TimeUnit unit);
 
   /**
    * Schedules the supply of the Promise's result, via the given supplier, after the delay has
@@ -579,8 +537,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplyDelayedAsync(@NotNull Supplier<V> supplier, long delayTicks);
+  Promise<V> supplyDelayedAsync(Supplier<V> supplier, long delayTicks);
 
   /**
    * Schedules the supply of the Promise's result, via the given supplier, after the delay has
@@ -593,8 +550,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplyDelayedAsync(@NotNull Supplier<V> supplier, long delay, @NotNull TimeUnit unit);
+  Promise<V> supplyDelayedAsync(Supplier<V> supplier, long delay, TimeUnit unit);
 
   /**
    * Schedules the supply of the Promise's result, via the given callable.
@@ -605,9 +561,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  default Promise<V> supplyExceptionally(
-      @NotNull final ThreadContext context, @NotNull final Callable<V> callable) {
+  default Promise<V> supplyExceptionally(final ThreadContext context, final Callable<V> callable) {
     return switch (context) {
       case SYNC -> supplyExceptionallySync(callable);
       case ASYNC -> supplyExceptionallyAsync(callable);
@@ -622,8 +576,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplyExceptionallySync(@NotNull Callable<V> callable);
+  Promise<V> supplyExceptionallySync(Callable<V> callable);
 
   /**
    * Schedules the supply of the Promise's result, via the given callable.
@@ -633,8 +586,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplyExceptionallyAsync(@NotNull Callable<V> callable);
+  Promise<V> supplyExceptionallyAsync(Callable<V> callable);
 
   /**
    * Schedules the supply of the Promise's result, via the given callable, after the delay has
@@ -647,11 +599,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
   default Promise<V> supplyExceptionallyDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Callable<V> callable,
-      final long delayTicks) {
+      final ThreadContext context, final Callable<V> callable, final long delayTicks) {
     return switch (context) {
       case SYNC -> supplyExceptionallyDelayedSync(callable, delayTicks);
       case ASYNC -> supplyExceptionallyDelayedAsync(callable, delayTicks);
@@ -670,12 +619,11 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
   default Promise<V> supplyExceptionallyDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Callable<V> callable,
+      final ThreadContext context,
+      final Callable<V> callable,
       final long delay,
-      @NotNull final TimeUnit unit) {
+      final TimeUnit unit) {
     return switch (context) {
       case SYNC -> supplyExceptionallyDelayedSync(callable, delay, unit);
       case ASYNC -> supplyExceptionallyDelayedAsync(callable, delay, unit);
@@ -692,8 +640,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplyExceptionallyDelayedSync(@NotNull Callable<V> callable, long delayTicks);
+  Promise<V> supplyExceptionallyDelayedSync(Callable<V> callable, long delayTicks);
 
   /**
    * Schedules the supply of the Promise's result, via the given callable, after the delay has
@@ -706,9 +653,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplyExceptionallyDelayedSync(
-      @NotNull Callable<V> callable, long delay, @NotNull TimeUnit unit);
+  Promise<V> supplyExceptionallyDelayedSync(Callable<V> callable, long delay, TimeUnit unit);
 
   /**
    * Schedules the supply of the Promise's result, via the given callable, after the delay has
@@ -720,8 +665,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplyExceptionallyDelayedAsync(@NotNull Callable<V> callable, long delayTicks);
+  Promise<V> supplyExceptionallyDelayedAsync(Callable<V> callable, long delayTicks);
 
   /**
    * Schedules the supply of the Promise's result, via the given callable, after the delay has
@@ -734,9 +678,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @throws IllegalStateException if the promise is already being supplied, or has already been
    *     completed.
    */
-  @NotNull
-  Promise<V> supplyExceptionallyDelayedAsync(
-      @NotNull Callable<V> callable, long delay, @NotNull TimeUnit unit);
+  Promise<V> supplyExceptionallyDelayedAsync(Callable<V> callable, long delay, TimeUnit unit);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -747,9 +689,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
   default <U> Promise<U> thenApply(
-      @NotNull final ThreadContext context, @NotNull final Function<? super V, ? extends U> fn) {
+      final ThreadContext context, final Function<? super V, ? extends U> fn) {
     return switch (context) {
       case SYNC -> thenApplySync(fn);
       case ASYNC -> thenApplyAsync(fn);
@@ -764,8 +705,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
-  <U> Promise<U> thenApplySync(@NotNull Function<? super V, ? extends U> fn);
+  <U> Promise<U> thenApplySync(Function<? super V, ? extends U> fn);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -775,8 +715,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
-  <U> Promise<U> thenApplyAsync(@NotNull Function<? super V, ? extends U> fn);
+  <U> Promise<U> thenApplyAsync(Function<? super V, ? extends U> fn);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -788,10 +727,9 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
   default <U> Promise<U> thenApplyDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Function<? super V, ? extends U> fn,
+      final ThreadContext context,
+      final Function<? super V, ? extends U> fn,
       final long delayTicks) {
     return switch (context) {
       case SYNC -> thenApplyDelayedSync(fn, delayTicks);
@@ -810,12 +748,11 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
   default <U> Promise<U> thenApplyDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Function<? super V, ? extends U> fn,
+      final ThreadContext context,
+      final Function<? super V, ? extends U> fn,
       final long delay,
-      @NotNull final TimeUnit unit) {
+      final TimeUnit unit) {
     return switch (context) {
       case SYNC -> thenApplyDelayedSync(fn, delay, unit);
       case ASYNC -> thenApplyDelayedAsync(fn, delay, unit);
@@ -831,9 +768,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
-  <U> Promise<U> thenApplyDelayedSync(
-      @NotNull Function<? super V, ? extends U> fn, long delayTicks);
+  <U> Promise<U> thenApplyDelayedSync(Function<? super V, ? extends U> fn, long delayTicks);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -845,9 +780,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
   <U> Promise<U> thenApplyDelayedSync(
-      @NotNull Function<? super V, ? extends U> fn, long delay, @NotNull TimeUnit unit);
+      Function<? super V, ? extends U> fn, long delay, TimeUnit unit);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -858,9 +792,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
-  <U> Promise<U> thenApplyDelayedAsync(
-      @NotNull Function<? super V, ? extends U> fn, long delayTicks);
+  <U> Promise<U> thenApplyDelayedAsync(Function<? super V, ? extends U> fn, long delayTicks);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -872,9 +804,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
   <U> Promise<U> thenApplyDelayedAsync(
-      @NotNull Function<? super V, ? extends U> fn, long delay, @NotNull TimeUnit unit);
+      Function<? super V, ? extends U> fn, long delay, TimeUnit unit);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -884,9 +815,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param action the action to perform before completing the returned future
    * @return the new promise
    */
-  @NotNull
-  default Promise<Void> thenAccept(
-      @NotNull final ThreadContext context, @NotNull final Consumer<? super V> action) {
+  default Promise<Void> thenAccept(final ThreadContext context, final Consumer<? super V> action) {
     return switch (context) {
       case SYNC -> thenAcceptSync(action);
       case ASYNC -> thenAcceptAsync(action);
@@ -900,8 +829,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param action the action to perform before completing the returned future
    * @return the new promise
    */
-  @NotNull
-  default Promise<Void> thenAcceptSync(@NotNull final Consumer<? super V> action) {
+  default Promise<Void> thenAcceptSync(final Consumer<? super V> action) {
     return thenApplySync(Delegates.consumerToFunction(action));
   }
 
@@ -912,8 +840,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param action the action to perform before completing the returned future
    * @return the new promise
    */
-  @NotNull
-  default Promise<Void> thenAcceptAsync(@NotNull final Consumer<? super V> action) {
+  default Promise<Void> thenAcceptAsync(final Consumer<? super V> action) {
     return thenApplyAsync(Delegates.consumerToFunction(action));
   }
 
@@ -926,11 +853,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param delayTicks the delay in ticks
    * @return the new promise
    */
-  @NotNull
   default Promise<Void> thenAcceptDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Consumer<? super V> action,
-      final long delayTicks) {
+      final ThreadContext context, final Consumer<? super V> action, final long delayTicks) {
     return switch (context) {
       case SYNC -> thenAcceptDelayedSync(action, delayTicks);
       case ASYNC -> thenAcceptDelayedAsync(action, delayTicks);
@@ -947,12 +871,11 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param unit the unit of delay
    * @return the new promise
    */
-  @NotNull
   default Promise<Void> thenAcceptDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Consumer<? super V> action,
+      final ThreadContext context,
+      final Consumer<? super V> action,
       final long delay,
-      @NotNull final TimeUnit unit) {
+      final TimeUnit unit) {
     return switch (context) {
       case SYNC -> thenAcceptDelayedSync(action, delay, unit);
       case ASYNC -> thenAcceptDelayedAsync(action, delay, unit);
@@ -967,9 +890,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param delayTicks the delay in ticks
    * @return the new promise
    */
-  @NotNull
   default Promise<Void> thenAcceptDelayedSync(
-      @NotNull final Consumer<? super V> action, final long delayTicks) {
+      final Consumer<? super V> action, final long delayTicks) {
     return thenApplyDelayedSync(Delegates.consumerToFunction(action), delayTicks);
   }
 
@@ -982,9 +904,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param unit the unit of delay
    * @return the new promise
    */
-  @NotNull
   default Promise<Void> thenAcceptDelayedSync(
-      @NotNull final Consumer<? super V> action, final long delay, @NotNull final TimeUnit unit) {
+      final Consumer<? super V> action, final long delay, final TimeUnit unit) {
     return thenApplyDelayedSync(Delegates.consumerToFunction(action), delay, unit);
   }
 
@@ -996,9 +917,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param delayTicks the delay in ticks
    * @return the new promise
    */
-  @NotNull
   default Promise<Void> thenAcceptDelayedAsync(
-      @NotNull final Consumer<? super V> action, final long delayTicks) {
+      final Consumer<? super V> action, final long delayTicks) {
     return thenApplyDelayedAsync(Delegates.consumerToFunction(action), delayTicks);
   }
 
@@ -1011,9 +931,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param unit the unit of delay
    * @return the new promise
    */
-  @NotNull
   default Promise<Void> thenAcceptDelayedAsync(
-      @NotNull final Consumer<? super V> action, final long delay, @NotNull final TimeUnit unit) {
+      final Consumer<? super V> action, final long delay, final TimeUnit unit) {
     return thenApplyDelayedAsync(Delegates.consumerToFunction(action), delay, unit);
   }
 
@@ -1024,9 +943,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param action the action to run before completing the returned future
    * @return the new promise
    */
-  @NotNull
-  default Promise<Void> thenRun(
-      @NotNull final ThreadContext context, @NotNull final Runnable action) {
+  default Promise<Void> thenRun(final ThreadContext context, final Runnable action) {
     return switch (context) {
       case SYNC -> thenRunSync(action);
       case ASYNC -> thenRunAsync(action);
@@ -1039,8 +956,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param action the action to run before completing the returned future
    * @return the new promise
    */
-  @NotNull
-  default Promise<Void> thenRunSync(@NotNull final Runnable action) {
+  default Promise<Void> thenRunSync(final Runnable action) {
     return thenApplySync(Delegates.runnableToFunction(action));
   }
 
@@ -1050,8 +966,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param action the action to run before completing the returned future
    * @return the new promise
    */
-  @NotNull
-  default Promise<Void> thenRunAsync(@NotNull final Runnable action) {
+  default Promise<Void> thenRunAsync(final Runnable action) {
     return thenApplyAsync(Delegates.runnableToFunction(action));
   }
 
@@ -1064,9 +979,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param delayTicks the delay in ticks
    * @return the new promise
    */
-  @NotNull
   default Promise<Void> thenRunDelayed(
-      @NotNull final ThreadContext context, @NotNull final Runnable action, final long delayTicks) {
+      final ThreadContext context, final Runnable action, final long delayTicks) {
     return switch (context) {
       case SYNC -> thenRunDelayedSync(action, delayTicks);
       case ASYNC -> thenRunDelayedAsync(action, delayTicks);
@@ -1083,12 +997,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param unit the unit of delay
    * @return the new promise
    */
-  @NotNull
   default Promise<Void> thenRunDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Runnable action,
-      final long delay,
-      @NotNull final TimeUnit unit) {
+      final ThreadContext context, final Runnable action, final long delay, final TimeUnit unit) {
     return switch (context) {
       case SYNC -> thenRunDelayedSync(action, delay, unit);
       case ASYNC -> thenRunDelayedAsync(action, delay, unit);
@@ -1103,8 +1013,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param delayTicks the delay in ticks
    * @return the new promise
    */
-  @NotNull
-  default Promise<Void> thenRunDelayedSync(@NotNull final Runnable action, final long delayTicks) {
+  default Promise<Void> thenRunDelayedSync(final Runnable action, final long delayTicks) {
     return thenApplyDelayedSync(Delegates.runnableToFunction(action), delayTicks);
   }
 
@@ -1117,9 +1026,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param unit the unit of delay
    * @return the new promise
    */
-  @NotNull
   default Promise<Void> thenRunDelayedSync(
-      @NotNull final Runnable action, final long delay, @NotNull final TimeUnit unit) {
+      final Runnable action, final long delay, final TimeUnit unit) {
     return thenApplyDelayedSync(Delegates.runnableToFunction(action), delay, unit);
   }
 
@@ -1131,8 +1039,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param delayTicks the delay in ticks
    * @return the new promise
    */
-  @NotNull
-  default Promise<Void> thenRunDelayedAsync(@NotNull final Runnable action, final long delayTicks) {
+  default Promise<Void> thenRunDelayedAsync(final Runnable action, final long delayTicks) {
     return thenApplyDelayedAsync(Delegates.runnableToFunction(action), delayTicks);
   }
 
@@ -1145,9 +1052,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param unit the unit of delay
    * @return the new promise
    */
-  @NotNull
   default Promise<Void> thenRunDelayedAsync(
-      @NotNull final Runnable action, final long delay, @NotNull final TimeUnit unit) {
+      final Runnable action, final long delay, final TimeUnit unit) {
     return thenApplyDelayedAsync(Delegates.runnableToFunction(action), delay, unit);
   }
 
@@ -1160,10 +1066,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
   default <U> Promise<U> thenCompose(
-      @NotNull final ThreadContext context,
-      @NotNull final Function<? super V, ? extends Promise<U>> fn) {
+      final ThreadContext context, final Function<? super V, ? extends Promise<U>> fn) {
     return switch (context) {
       case SYNC -> thenComposeSync(fn);
       case ASYNC -> thenComposeAsync(fn);
@@ -1178,8 +1082,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
-  <U> Promise<U> thenComposeSync(@NotNull Function<? super V, ? extends Promise<U>> fn);
+  <U> Promise<U> thenComposeSync(Function<? super V, ? extends Promise<U>> fn);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -1189,8 +1092,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
-  <U> Promise<U> thenComposeAsync(@NotNull Function<? super V, ? extends Promise<U>> fn);
+  <U> Promise<U> thenComposeAsync(Function<? super V, ? extends Promise<U>> fn);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -1202,10 +1104,9 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
   default <U> Promise<U> thenComposeDelayedSync(
-      @NotNull final ThreadContext context,
-      @NotNull final Function<? super V, ? extends Promise<U>> fn,
+      final ThreadContext context,
+      final Function<? super V, ? extends Promise<U>> fn,
       final long delayTicks) {
     return switch (context) {
       case SYNC -> thenComposeDelayedSync(fn, delayTicks);
@@ -1224,12 +1125,11 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
   default <U> Promise<U> thenComposeDelayedSync(
-      @NotNull final ThreadContext context,
-      @NotNull final Function<? super V, ? extends Promise<U>> fn,
+      final ThreadContext context,
+      final Function<? super V, ? extends Promise<U>> fn,
       final long delay,
-      @NotNull final TimeUnit unit) {
+      final TimeUnit unit) {
     return switch (context) {
       case SYNC -> thenComposeDelayedSync(fn, delay, unit);
       case ASYNC -> thenComposeDelayedAsync(fn, delay, unit);
@@ -1245,9 +1145,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
   <U> Promise<U> thenComposeDelayedSync(
-      @NotNull Function<? super V, ? extends Promise<U>> fn, long delayTicks);
+      Function<? super V, ? extends Promise<U>> fn, long delayTicks);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -1259,9 +1158,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
   <U> Promise<U> thenComposeDelayedSync(
-      @NotNull Function<? super V, ? extends Promise<U>> fn, long delay, @NotNull TimeUnit unit);
+      Function<? super V, ? extends Promise<U>> fn, long delay, TimeUnit unit);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -1272,9 +1170,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
   <U> Promise<U> thenComposeDelayedAsync(
-      @NotNull Function<? super V, ? extends Promise<U>> fn, long delayTicks);
+      Function<? super V, ? extends Promise<U>> fn, long delayTicks);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -1286,9 +1183,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param <U> the result type
    * @return the new promise
    */
-  @NotNull
   <U> Promise<U> thenComposeDelayedAsync(
-      @NotNull Function<? super V, ? extends Promise<U>> fn, long delay, @NotNull TimeUnit unit);
+      Function<? super V, ? extends Promise<U>> fn, long delay, TimeUnit unit);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -1300,9 +1196,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    *     completed exceptionally
    * @return the new promise
    */
-  @NotNull
   default Promise<V> exceptionally(
-      @NotNull final ThreadContext context, @NotNull final Function<Throwable, ? extends V> fn) {
+      final ThreadContext context, final Function<Throwable, ? extends V> fn) {
     return switch (context) {
       case SYNC -> exceptionallySync(fn);
       case ASYNC -> exceptionallyAsync(fn);
@@ -1318,8 +1213,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    *     completed exceptionally
    * @return the new promise
    */
-  @NotNull
-  Promise<V> exceptionallySync(@NotNull Function<Throwable, ? extends V> fn);
+  Promise<V> exceptionallySync(Function<Throwable, ? extends V> fn);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -1330,8 +1224,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    *     completed exceptionally
    * @return the new promise
    */
-  @NotNull
-  Promise<V> exceptionallyAsync(@NotNull Function<Throwable, ? extends V> fn);
+  Promise<V> exceptionallyAsync(Function<Throwable, ? extends V> fn);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -1345,10 +1238,9 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param delayTicks the delay in ticks
    * @return the new promise
    */
-  @NotNull
   default Promise<V> exceptionallyDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Function<Throwable, ? extends V> fn,
+      final ThreadContext context,
+      final Function<Throwable, ? extends V> fn,
       final long delayTicks) {
     return switch (context) {
       case SYNC -> exceptionallyDelayedSync(fn, delayTicks);
@@ -1369,12 +1261,11 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param unit the unit of delay
    * @return the new promise
    */
-  @NotNull
   default Promise<V> exceptionallyDelayed(
-      @NotNull final ThreadContext context,
-      @NotNull final Function<Throwable, ? extends V> fn,
+      final ThreadContext context,
+      final Function<Throwable, ? extends V> fn,
       final long delay,
-      @NotNull final TimeUnit unit) {
+      final TimeUnit unit) {
     return switch (context) {
       case SYNC -> exceptionallyDelayedSync(fn, delay, unit);
       case ASYNC -> exceptionallyDelayedAsync(fn, delay, unit);
@@ -1392,9 +1283,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param delayTicks the delay in ticks
    * @return the new promise
    */
-  @NotNull
-  Promise<V> exceptionallyDelayedSync(
-      @NotNull Function<Throwable, ? extends V> fn, long delayTicks);
+  Promise<V> exceptionallyDelayedSync(Function<Throwable, ? extends V> fn, long delayTicks);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -1408,9 +1297,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param unit the unit of delay
    * @return the new promise
    */
-  @NotNull
   Promise<V> exceptionallyDelayedSync(
-      @NotNull Function<Throwable, ? extends V> fn, long delay, @NotNull TimeUnit unit);
+      Function<Throwable, ? extends V> fn, long delay, TimeUnit unit);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -1423,9 +1311,7 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param delayTicks the delay in ticks
    * @return the new promise
    */
-  @NotNull
-  Promise<V> exceptionallyDelayedAsync(
-      @NotNull Function<Throwable, ? extends V> fn, long delayTicks);
+  Promise<V> exceptionallyDelayedAsync(Function<Throwable, ? extends V> fn, long delayTicks);
 
   /**
    * Returns a new Promise that, when this promise completes normally, is executed with this
@@ -1439,9 +1325,8 @@ public interface Promise<V> extends Future<V>, Terminable {
    * @param unit the unit of delay
    * @return the new promise
    */
-  @NotNull
   Promise<V> exceptionallyDelayedAsync(
-      @NotNull Function<Throwable, ? extends V> fn, long delay, @NotNull TimeUnit unit);
+      Function<Throwable, ? extends V> fn, long delay, TimeUnit unit);
 
   /**
    * Returns a {@link CompletableFuture} maintaining the same completion properties as this Promise.

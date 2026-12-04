@@ -30,38 +30,36 @@ import java.util.Optional;
 import lombok.Getter;
 import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
-import org.jetbrains.annotations.NotNull;
 
 /** Asynchronous event called when a Redis message is received by the server. */
 public class AsyncRedisMessageReceiveEvent extends Event implements IRedisMessageReceiveEvent {
 
-  @NotNull private static final HandlerList HANDLERS = new HandlerList();
+  private static final HandlerList HANDLERS = new HandlerList();
 
   /** Name of the channel the message came from. */
-  @Getter @NotNull private final String channel;
+  @Getter private final String channel;
 
   /** MessageTransferObject containing message's data. */
-  @NotNull private final MessageTransferObject messageTransferObject;
+  private final MessageTransferObject messageTransferObject;
 
-  public AsyncRedisMessageReceiveEvent(
-      @NotNull final String channel, @NotNull final MessageTransferObject mto) {
+  public AsyncRedisMessageReceiveEvent(final String channel, final MessageTransferObject mto) {
     super(true);
     this.channel = channel;
     this.messageTransferObject = mto;
   }
 
   @Override
-  public @NotNull String getSenderId() {
+  public String getSenderId() {
     return this.messageTransferObject.getServerId();
   }
 
   @Override
-  public @NotNull String getMessage() {
+  public String getMessage() {
     return this.messageTransferObject.getMessage();
   }
 
   @Override
-  public <T> @NotNull Optional<T> getMessageObject(@NotNull final Class<T> objectClass) {
+  public <T> Optional<T> getMessageObject(final Class<T> objectClass) {
     return this.messageTransferObject.parseMessageObject(objectClass);
   }
 
@@ -71,7 +69,7 @@ public class AsyncRedisMessageReceiveEvent extends Event implements IRedisMessag
   }
 
   @Override
-  public @NotNull HandlerList getHandlers() {
+  public HandlerList getHandlers() {
     return HANDLERS;
   }
 

@@ -38,8 +38,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.ItemStack;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Represents a "button", or rather item stack, that will be put inside a {@link Menu}. Each button
@@ -50,7 +50,8 @@ import org.jetbrains.annotations.Nullable;
 public class MenuButton {
 
   @Getter @Setter private int slot;
-  @NotNull @Getter @Setter private ItemStack stack;
+  // @NonNull is redundant under @NullMarked but makes Lombok generate runtime null checks.
+  @NonNull @Getter @Setter private ItemStack stack;
   @Nullable @Getter @Setter private Consumer<InventoryClickEvent> consumer;
 
   /**
@@ -66,10 +67,9 @@ public class MenuButton {
    *     this button is clicked
    * @return The button
    */
-  @NotNull
   public static MenuButton create(
       final int slot,
-      @NotNull final ItemStack stack,
+      final ItemStack stack,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
     return new MenuButton(slot, stack, consumer);
   }
@@ -84,9 +84,8 @@ public class MenuButton {
    * @param consumer The consumer for the button
    * @return The button from config
    */
-  @NotNull
   public static MenuButton create(
-      @NotNull final ConfigurationSection section,
+      final ConfigurationSection section,
       @Nullable final UnaryOperator<String> translator,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
 
@@ -108,10 +107,8 @@ public class MenuButton {
    * @param consumer The consumer for the button
    * @return The button from config
    */
-  @NotNull
   public static MenuButton create(
-      @NotNull final ConfigurationSection section,
-      @Nullable final Consumer<InventoryClickEvent> consumer) {
+      final ConfigurationSection section, @Nullable final Consumer<InventoryClickEvent> consumer) {
     return create(section, null, consumer);
   }
 
@@ -126,10 +123,9 @@ public class MenuButton {
    * @param consumer The consumer for the button
    * @return The button from config
    */
-  @NotNull
   public static MenuButton create(
       final int slot,
-      @NotNull final ConfigurationSection section,
+      final ConfigurationSection section,
       @Nullable final UnaryOperator<String> translator,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
     return create(slot, ItemSerializer.deserialize(section, translator), consumer);
@@ -145,10 +141,9 @@ public class MenuButton {
    * @param consumer The consumer for the button
    * @return The button from config
    */
-  @NotNull
   public static MenuButton create(
       final int slot,
-      @NotNull final ConfigurationSection section,
+      final ConfigurationSection section,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
     return create(slot, section, null, consumer);
   }
@@ -168,9 +163,8 @@ public class MenuButton {
    * @param consumer The consumer for the button
    * @return The button from config
    */
-  @NotNull
   public static MenuButton createLocalized(
-      @NotNull final ConfigurationSection section,
+      final ConfigurationSection section,
       @Nullable final Locale locale,
       @Nullable final UnaryOperator<String> transformer,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
@@ -193,9 +187,8 @@ public class MenuButton {
    * @param consumer The consumer for the button
    * @return The button from config
    */
-  @NotNull
   public static MenuButton createLocalized(
-      @NotNull final ConfigurationSection section,
+      final ConfigurationSection section,
       @Nullable final Locale locale,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
     return createLocalized(section, locale, null, consumer);
@@ -211,10 +204,9 @@ public class MenuButton {
    * @param consumer The consumer for the button
    * @return The button from config
    */
-  @NotNull
   public static MenuButton createLocalized(
-      @NotNull final ConfigurationSection section,
-      @NotNull final CommandSender sender,
+      final ConfigurationSection section,
+      final CommandSender sender,
       @Nullable final UnaryOperator<String> transformer,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
 
@@ -235,10 +227,9 @@ public class MenuButton {
    * @param consumer The consumer for the button
    * @return The button from config
    */
-  @NotNull
   public static MenuButton createLocalized(
-      @NotNull final ConfigurationSection section,
-      @NotNull final CommandSender sender,
+      final ConfigurationSection section,
+      final CommandSender sender,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
     return createLocalized(section, sender, null, consumer);
   }
@@ -254,10 +245,9 @@ public class MenuButton {
    * @param consumer The consumer for the button
    * @return The button from config
    */
-  @NotNull
   public static MenuButton createLocalized(
       final int slot,
-      @NotNull final ConfigurationSection section,
+      final ConfigurationSection section,
       @Nullable final Locale locale,
       @Nullable final UnaryOperator<String> transformer,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
@@ -275,10 +265,9 @@ public class MenuButton {
    * @param consumer The consumer for the button
    * @return The button from config
    */
-  @NotNull
   public static MenuButton createLocalized(
       final int slot,
-      @NotNull final ConfigurationSection section,
+      final ConfigurationSection section,
       @Nullable final Locale locale,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
     return createLocalized(slot, section, locale, null, consumer);
@@ -296,11 +285,10 @@ public class MenuButton {
    * @param consumer The consumer for the button
    * @return The button from config
    */
-  @NotNull
   public static MenuButton createLocalized(
       final int slot,
-      @NotNull final ConfigurationSection section,
-      @NotNull final CommandSender sender,
+      final ConfigurationSection section,
+      final CommandSender sender,
       @Nullable final UnaryOperator<String> transformer,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
     return create(
@@ -318,11 +306,10 @@ public class MenuButton {
    * @param consumer The consumer for the button
    * @return The button from config
    */
-  @NotNull
   public static MenuButton createLocalized(
       final int slot,
-      @NotNull final ConfigurationSection section,
-      @NotNull final CommandSender sender,
+      final ConfigurationSection section,
+      final CommandSender sender,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
     return createLocalized(slot, section, sender, null, consumer);
   }

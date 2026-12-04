@@ -37,7 +37,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import org.jetbrains.annotations.NotNull;
 
 /** Simple implementation of {@link DependencyContainer}. */
 final class SimpleDependencyContainer implements DependencyContainer {
@@ -60,19 +59,17 @@ final class SimpleDependencyContainer implements DependencyContainer {
 
   private SimpleDependencyContainer() {}
 
-  @NotNull
   @Override
   @SuppressWarnings("unchecked")
-  public <T> DependencyContainer register(@NotNull final T instance) {
+  public <T> DependencyContainer register(final T instance) {
     Objects.requireNonNull(instance, "instance");
 
     // Delegate to explicit type registration using runtime class
     return register((Class<T>) instance.getClass(), instance);
   }
 
-  @NotNull
   @Override
-  public <T> DependencyContainer register(@NotNull final Class<T> type, @NotNull final T instance) {
+  public <T> DependencyContainer register(final Class<T> type, final T instance) {
     Objects.requireNonNull(type, "type");
     Objects.requireNonNull(instance, "instance");
     checkNotClosed();
@@ -98,10 +95,9 @@ final class SimpleDependencyContainer implements DependencyContainer {
     return this;
   }
 
-  @NotNull
   @Override
   @SuppressWarnings("unchecked")
-  public <T> T getInstance(@NotNull final Class<T> type) {
+  public <T> T getInstance(final Class<T> type) {
     Objects.requireNonNull(type, "type");
     checkNotClosed();
 
@@ -146,7 +142,7 @@ final class SimpleDependencyContainer implements DependencyContainer {
   }
 
   @Override
-  public boolean hasInstance(@NotNull final Class<?> type) {
+  public boolean hasInstance(final Class<?> type) {
     Objects.requireNonNull(type, "type");
     return this.instances.containsKey(type) || type.isAnnotationPresent(Component.class);
   }
@@ -270,7 +266,6 @@ final class SimpleDependencyContainer implements DependencyContainer {
    *
    * @return A new builder instance
    */
-  @NotNull
   static Builder builder() {
     return new BuilderImpl();
   }
@@ -281,21 +276,18 @@ final class SimpleDependencyContainer implements DependencyContainer {
 
     private final SimpleDependencyContainer container = new SimpleDependencyContainer();
 
-    @NotNull
     @Override
-    public Builder register(@NotNull final Object instance) {
+    public Builder register(final Object instance) {
       this.container.register(instance);
       return this;
     }
 
-    @NotNull
     @Override
-    public <T> Builder register(@NotNull final Class<T> type, @NotNull final T instance) {
+    public <T> Builder register(final Class<T> type, final T instance) {
       this.container.register(type, instance);
       return this;
     }
 
-    @NotNull
     @Override
     public DependencyContainer build() {
       return this.container;

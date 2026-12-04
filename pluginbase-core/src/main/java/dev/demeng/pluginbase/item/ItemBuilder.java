@@ -53,8 +53,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.inventory.meta.SkullMeta;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** A utility for quickly creating {@link ItemStack}s. */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
@@ -63,7 +62,7 @@ public class ItemBuilder {
   private static final Material DEFAULT_MATERIAL = Material.STONE;
 
   /** The current item stack. */
-  @NotNull private final ItemStack stack;
+  private final ItemStack stack;
 
   // ---------------------------------------------------------------------------------
   // STATIC FACTORY
@@ -75,7 +74,6 @@ public class ItemBuilder {
    * @param stack The item stack to clone, replaced with STONE item stack if null
    * @return The builder
    */
-  @NotNull
   public static ItemBuilder create(@Nullable final ItemStack stack) {
     return new ItemBuilder(stack == null ? new ItemStack(DEFAULT_MATERIAL) : stack.clone());
   }
@@ -88,7 +86,6 @@ public class ItemBuilder {
    * @param damage The damage (a.k.a. the durability) of the stack
    * @return The builder
    */
-  @NotNull
   public static ItemBuilder create(
       @Nullable final Material material, final int amount, final short damage) {
     //noinspection deprecation
@@ -102,7 +99,6 @@ public class ItemBuilder {
    * @param amount The amount of the stack
    * @return The builder
    */
-  @NotNull
   public static ItemBuilder create(@Nullable final Material material, final int amount) {
     return create(material, amount, (short) 0);
   }
@@ -113,7 +109,6 @@ public class ItemBuilder {
    * @param material The material of the stack, replaced with STONE if null
    * @return The builder
    */
-  @NotNull
   public static ItemBuilder create(@Nullable final Material material) {
     return create(material, 1);
   }
@@ -151,7 +146,7 @@ public class ItemBuilder {
    * @param name The new display name, colorized internally
    * @return this
    */
-  public ItemBuilder name(@NotNull final String name) {
+  public ItemBuilder name(final String name) {
     updateMeta(meta -> meta.setDisplayName(Text.colorize(name)));
     return this;
   }
@@ -164,8 +159,7 @@ public class ItemBuilder {
    * @param safe If the enchantment should be safe
    * @return this
    */
-  public ItemBuilder enchant(
-      @NotNull final Enchantment enchant, final int level, final boolean safe) {
+  public ItemBuilder enchant(final Enchantment enchant, final int level, final boolean safe) {
     updateMeta(meta -> meta.addEnchant(enchant, level, !safe));
     return this;
   }
@@ -177,7 +171,7 @@ public class ItemBuilder {
    * @param level The level of the enchantment
    * @return this
    */
-  public ItemBuilder enchant(@NotNull final Enchantment enchant, final int level) {
+  public ItemBuilder enchant(final Enchantment enchant, final int level) {
     return enchant(enchant, level, true);
   }
 
@@ -188,7 +182,7 @@ public class ItemBuilder {
    * @param enchants The enchants to add
    * @return this
    */
-  public ItemBuilder enchant(@NotNull final Map<Enchantment, Integer> enchants) {
+  public ItemBuilder enchant(final Map<Enchantment, Integer> enchants) {
     stack.addEnchantments(enchants);
     return this;
   }
@@ -199,7 +193,7 @@ public class ItemBuilder {
    * @param enchant The enchantment to remove
    * @return this
    */
-  public ItemBuilder unenchant(@NotNull final Enchantment enchant) {
+  public ItemBuilder unenchant(final Enchantment enchant) {
     updateMeta(meta -> meta.removeEnchant(enchant));
     return this;
   }
@@ -237,7 +231,7 @@ public class ItemBuilder {
    * @param lore The lore line(s), colorized internally
    * @return this
    */
-  public ItemBuilder lore(@NotNull final String... lore) {
+  public ItemBuilder lore(final String... lore) {
     return lore(Arrays.asList(lore));
   }
 
@@ -247,7 +241,7 @@ public class ItemBuilder {
    * @param line The lore line to add, colorized internally
    * @return this
    */
-  public ItemBuilder addLore(@NotNull final String line) {
+  public ItemBuilder addLore(final String line) {
 
     updateMeta(meta -> {
       final List<String> lore =
@@ -291,7 +285,7 @@ public class ItemBuilder {
    * @param flags The flags to set
    * @return this
    */
-  public ItemBuilder flags(@NotNull final ItemFlag... flags) {
+  public ItemBuilder flags(final ItemFlag... flags) {
     updateMeta(meta -> meta.addItemFlags(flags));
     return this;
   }
@@ -330,11 +324,11 @@ public class ItemBuilder {
 
     if (enchant != null) {
       if (glow) {
-        enchant(XEnchantment.UNBREAKING.getEnchant(), 1);
+        enchant(enchant, 1);
         flags(ItemFlag.HIDE_ENCHANTS);
 
       } else {
-        stack.removeEnchantment(XEnchantment.UNBREAKING.getEnchant());
+        stack.removeEnchantment(enchant);
         updateMeta(meta -> meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS));
       }
     }
@@ -368,7 +362,7 @@ public class ItemBuilder {
    * @param owner The username of the skull owner
    * @return this
    */
-  public ItemBuilder skullOwner(@NotNull final String owner) {
+  public ItemBuilder skullOwner(final String owner) {
 
     try {
       final SkullMeta meta = Objects.requireNonNull((SkullMeta) stack.getItemMeta());
@@ -389,7 +383,7 @@ public class ItemBuilder {
    * @param owner The UUId of the skull owner
    * @return this
    */
-  public ItemBuilder skullOwner(@NotNull final UUID owner) {
+  public ItemBuilder skullOwner(final UUID owner) {
 
     try {
       final SkullMeta meta = Objects.requireNonNull((SkullMeta) stack.getItemMeta());
@@ -421,7 +415,7 @@ public class ItemBuilder {
    * @param texture The base64 encoded texture
    * @return this
    */
-  public ItemBuilder skullTexture(@NotNull final String texture) {
+  public ItemBuilder skullTexture(final String texture) {
 
     final ItemMeta meta = stack.getItemMeta();
 
@@ -468,7 +462,6 @@ public class ItemBuilder {
    *
    * @return The current item stack
    */
-  @NotNull
   public ItemStack get() {
     return stack;
   }
@@ -478,7 +471,6 @@ public class ItemBuilder {
    *
    * @return The cloned instance
    */
-  @NotNull
   public ItemBuilder copy() {
     return new ItemBuilder(stack.clone());
   }
@@ -503,7 +495,6 @@ public class ItemBuilder {
    * @param strMaterial The string material to parse
    * @return A standard item stack with no meta, or null if the material is invalid or unsupported
    */
-  @NotNull
   public static Optional<ItemStack> getMaterialSafe(@Nullable final String strMaterial) {
 
     if (strMaterial == null) {
@@ -532,7 +523,6 @@ public class ItemBuilder {
    * @return A standard item stack with no meta, or stone if invalid/unsupported
    * @see #getMaterialSafe(String)
    */
-  @NotNull
   public static ItemStack getMaterial(@Nullable final String strMaterial) {
 
     if (strMaterial == null) {
@@ -560,9 +550,8 @@ public class ItemBuilder {
    * @return A standard item stack with no meta, or the default stack if invalid/unsupported
    * @see #getMaterial(String)
    */
-  @NotNull
   public static ItemStack getMaterialOrDef(
-      @Nullable final String strMaterial, @NotNull final ItemStack def) {
+      @Nullable final String strMaterial, final ItemStack def) {
 
     if (strMaterial == null) {
       return def;

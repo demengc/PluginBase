@@ -23,7 +23,6 @@ import java.util.stream.Stream;
 import org.bukkit.Bukkit;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -152,27 +151,27 @@ class PagedMenuTest {
     final PagedMenu.Settings settings =
         new PagedMenu.Settings() {
           @Override
-          public @NotNull MenuButton getPreviousButton() {
+          public MenuButton getPreviousButton() {
             return MenuButton.create(7, previous, null);
           }
 
           @Override
-          public @NotNull MenuButton getDummyPreviousButton() {
+          public MenuButton getDummyPreviousButton() {
             return MenuButton.create(7, noPrevious, null);
           }
 
           @Override
-          public @NotNull MenuButton getNextButton() {
+          public MenuButton getNextButton() {
             return MenuButton.create(8, next, null);
           }
 
           @Override
-          public @NotNull MenuButton getDummyNextButton() {
+          public MenuButton getDummyNextButton() {
             return MenuButton.create(8, noNext, null);
           }
 
           @Override
-          public @NotNull List<Integer> getAvailableSlots() {
+          public List<Integer> getAvailableSlots() {
             return availableSlots;
           }
         };

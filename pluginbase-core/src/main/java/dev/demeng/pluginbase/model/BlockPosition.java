@@ -31,19 +31,19 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 
 /** An immutable and serializable Location object with integer values and no yaw nor pitch. */
 @Data(staticConstructor = "of")
 public class BlockPosition implements YamlSerializable {
 
-  @NotNull private final String world;
+  // @NonNull is redundant under @NullMarked but makes Lombok generate runtime null checks.
+  @NonNull private final String world;
   private final int x;
   private final int y;
   private final int z;
 
-  @NotNull
-  public static BlockPosition of(@NotNull final Location loc) {
+  public static BlockPosition of(final Location loc) {
     return of(
         Objects.requireNonNull(loc.getWorld()).getName(),
         loc.getBlockX(),
@@ -52,15 +52,14 @@ public class BlockPosition implements YamlSerializable {
   }
 
   @Override
-  public void serialize(@NotNull final ConfigurationSection section) {
+  public void serialize(final ConfigurationSection section) {
     section.set("world", world);
     section.set("x", x);
     section.set("y", y);
     section.set("z", z);
   }
 
-  @NotNull
-  public static BlockPosition deserialize(@NotNull final ConfigurationSection section) {
+  public static BlockPosition deserialize(final ConfigurationSection section) {
     return of(
         Objects.requireNonNull(section.getString("world")),
         section.getInt("x"),
@@ -73,7 +72,6 @@ public class BlockPosition implements YamlSerializable {
    *
    * @return The Bukkit Location
    */
-  @NotNull
   public Location toLocation() {
     return new Location(Bukkit.getWorld(world), x, y, z);
   }
@@ -83,7 +81,6 @@ public class BlockPosition implements YamlSerializable {
    *
    * @return The block at the location
    */
-  @NotNull
   public Block toBlock() {
     return toLocation().getBlock();
   }

@@ -33,7 +33,6 @@ import lombok.NoArgsConstructor;
 import org.bukkit.Bukkit;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
-import org.jetbrains.annotations.NotNull;
 
 /** A functional event listening utility. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -47,9 +46,8 @@ public final class Events {
    * @return a {@link SingleSubscriptionBuilder} to construct the event handler
    * @throws NullPointerException if eventClass is null
    */
-  @NotNull
   public static <T extends Event> SingleSubscriptionBuilder<T> subscribe(
-      @NotNull final Class<T> eventClass) {
+      final Class<T> eventClass) {
     return SingleSubscriptionBuilder.newBuilder(eventClass);
   }
 
@@ -62,9 +60,8 @@ public final class Events {
    * @return a {@link SingleSubscriptionBuilder} to construct the event handler
    * @throws NullPointerException if eventClass or priority is null
    */
-  @NotNull
   public static <T extends Event> SingleSubscriptionBuilder<T> subscribe(
-      @NotNull final Class<T> eventClass, @NotNull final EventPriority priority) {
+      final Class<T> eventClass, final EventPriority priority) {
     return SingleSubscriptionBuilder.newBuilder(eventClass, priority);
   }
 
@@ -75,8 +72,7 @@ public final class Events {
    * @param <T> the super type class
    * @return a {@link MergedSubscriptionBuilder} to construct the event handler
    */
-  @NotNull
-  public static <T> MergedSubscriptionBuilder<T> merge(@NotNull final Class<T> handledClass) {
+  public static <T> MergedSubscriptionBuilder<T> merge(final Class<T> handledClass) {
     return MergedSubscriptionBuilder.newBuilder(handledClass);
   }
 
@@ -87,8 +83,7 @@ public final class Events {
    * @param <T> the super type class
    * @return a {@link MergedSubscriptionBuilder} to construct the event handler
    */
-  @NotNull
-  public static <T> MergedSubscriptionBuilder<T> merge(@NotNull final TypeToken<T> type) {
+  public static <T> MergedSubscriptionBuilder<T> merge(final TypeToken<T> type) {
     return MergedSubscriptionBuilder.newBuilder(type);
   }
 
@@ -100,10 +95,9 @@ public final class Events {
    * @param <S> the super class type
    * @return a {@link MergedSubscriptionBuilder} to construct the event handler
    */
-  @NotNull
   @SafeVarargs
   public static <S extends Event> MergedSubscriptionBuilder<S> merge(
-      @NotNull final Class<S> superClass, @NotNull final Class<? extends S>... eventClasses) {
+      final Class<S> superClass, final Class<? extends S>... eventClasses) {
     return MergedSubscriptionBuilder.newBuilder(superClass, eventClasses);
   }
 
@@ -116,12 +110,11 @@ public final class Events {
    * @param <S> the super class type
    * @return a {@link MergedSubscriptionBuilder} to construct the event handler
    */
-  @NotNull
   @SafeVarargs
   public static <S extends Event> MergedSubscriptionBuilder<S> merge(
-      @NotNull final Class<S> superClass,
-      @NotNull final EventPriority priority,
-      @NotNull final Class<? extends S>... eventClasses) {
+      final Class<S> superClass,
+      final EventPriority priority,
+      final Class<? extends S>... eventClasses) {
     return MergedSubscriptionBuilder.newBuilder(superClass, priority, eventClasses);
   }
 
@@ -130,7 +123,7 @@ public final class Events {
    *
    * @param event the event to call
    */
-  public static void call(@NotNull final Event event) {
+  public static void call(final Event event) {
     Bukkit.getPluginManager().callEvent(event);
   }
 
@@ -139,7 +132,7 @@ public final class Events {
    *
    * @param event the event to call
    */
-  public static void callAsync(@NotNull final Event event) {
+  public static void callAsync(final Event event) {
     var _ = Schedulers.async().run(() -> call(event));
   }
 
@@ -148,7 +141,7 @@ public final class Events {
    *
    * @param event the event to call
    */
-  public static void callSync(@NotNull final Event event) {
+  public static void callSync(final Event event) {
     var _ = Schedulers.sync().run(() -> call(event));
   }
 
@@ -157,8 +150,7 @@ public final class Events {
    *
    * @param event the event to call
    */
-  @NotNull
-  public static <T extends Event> T callAndReturn(@NotNull final T event) {
+  public static <T extends Event> T callAndReturn(final T event) {
     Bukkit.getPluginManager().callEvent(event);
     return event;
   }
@@ -168,8 +160,7 @@ public final class Events {
    *
    * @param event the event to call
    */
-  @NotNull
-  public static <T extends Event> T callAsyncAndJoin(@NotNull final T event) {
+  public static <T extends Event> T callAsyncAndJoin(final T event) {
     return Schedulers.async().supply(() -> callAndReturn(event)).join();
   }
 
@@ -178,8 +169,7 @@ public final class Events {
    *
    * @param event the event to call
    */
-  @NotNull
-  public static <T extends Event> T callSyncAndJoin(@NotNull final T event) {
+  public static <T extends Event> T callSyncAndJoin(final T event) {
     return Schedulers.sync().supply(() -> callAndReturn(event)).join();
   }
 }

@@ -27,7 +27,6 @@
 package dev.demeng.pluginbase.redis;
 
 import dev.demeng.pluginbase.terminable.Terminable;
-import org.jetbrains.annotations.NotNull;
 import redis.clients.jedis.JedisPool;
 
 /** Represents an individual redis instance, created by the library. */
@@ -38,6 +37,5 @@ public interface IRedis extends Terminable {
    *
    * @return The JedisPool instance
    */
-  @NotNull
   JedisPool getJedisPool();
 }

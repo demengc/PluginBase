@@ -48,8 +48,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** Commonly used methods and utilities. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -70,7 +69,6 @@ public final class Common {
    *
    * @return The name of the plugin
    */
-  @NotNull
   public static String getName() {
     return BaseManager.getPlugin().getDescription().getName();
   }
@@ -80,7 +78,6 @@ public final class Common {
    *
    * @return The version of the plugin
    */
-  @NotNull
   public static String getVersion() {
     return BaseManager.getPlugin().getDescription().getVersion();
   }
@@ -90,7 +87,6 @@ public final class Common {
    *
    * @return The error message, naming the plugin
    */
-  @NotNull
   public static String getPlayersErrorMessage() {
     return "&6An internal error has occurred in "
         + getName()
@@ -123,7 +119,7 @@ public final class Common {
    * @return The parsed integer, or null if the string is not a valid integer
    */
   @Nullable
-  public static Integer checkInt(@NotNull final String str) {
+  public static Integer checkInt(final String str) {
     return Ints.tryParse(str);
   }
 
@@ -134,7 +130,7 @@ public final class Common {
    * @return The parsed float, or null if the string is not a valid float
    */
   @Nullable
-  public static Float checkFloat(@NotNull final String str) {
+  public static Float checkFloat(final String str) {
     return Floats.tryParse(str);
   }
 
@@ -145,7 +141,7 @@ public final class Common {
    * @return The parsed long, or null if the string is not a valid long
    */
   @Nullable
-  public static Long checkLong(@NotNull final String str) {
+  public static Long checkLong(final String str) {
     return Longs.tryParse(str);
   }
 
@@ -156,7 +152,7 @@ public final class Common {
    * @return The parsed double, or null if the string is not a valid double
    */
   @Nullable
-  public static Double checkDouble(@NotNull final String str) {
+  public static Double checkDouble(final String str) {
     return Doubles.tryParse(str);
   }
 
@@ -164,7 +160,6 @@ public final class Common {
   // MISC
   // ---------------------------------------------------------------------------------
 
-  @NotNull
   public static String applyOperator(
       @Nullable final String str, @Nullable final UnaryOperator<String> operator) {
 
@@ -175,7 +170,6 @@ public final class Common {
     return operator.apply(str);
   }
 
-  @NotNull
   public static List<String> applyOperator(
       @Nullable final List<String> list, @Nullable final UnaryOperator<String> operator) {
 
@@ -192,7 +186,6 @@ public final class Common {
     return applied;
   }
 
-  @NotNull
   public static ItemStack applyOperator(
       @Nullable final ItemStack stack, @Nullable final UnaryOperator<String> operator) {
 
@@ -226,7 +219,7 @@ public final class Common {
    * @return The actual class if the class exists, null otherwise
    */
   @Nullable
-  public static Class<?> checkClass(@NotNull final String className) {
+  public static Class<?> checkClass(final String className) {
     try {
       return Class.forName(className, false, Common.class.getClassLoader());
     } catch (final ClassNotFoundException ex) {
@@ -240,7 +233,6 @@ public final class Common {
    * @param d THe double to format
    * @return The formatted double
    */
-  @NotNull
   public static String formatDecimal(final double d) {
     return String.format("%.2f", d);
   }
@@ -253,8 +245,7 @@ public final class Common {
    * @param def The default value
    * @return The nullable if not null, default otherwise
    */
-  @NotNull
-  public static <T> T getOrDefault(@Nullable final T nullable, @NotNull final T def) {
+  public static <T> T getOrDefault(@Nullable final T nullable, final T def) {
     return nullable != null ? nullable : def;
   }
 
@@ -267,9 +258,8 @@ public final class Common {
    * @param disable If the plugin should disable if the value is null
    * @return The nullable if not null
    */
-  @NotNull
   public static <T> T getOrError(
-      @Nullable final T nullable, @NotNull final String description, final boolean disable) {
+      @Nullable final T nullable, final String description, final boolean disable) {
 
     if (nullable == null) {
       throw new PluginErrorException(description, disable);
@@ -288,7 +278,7 @@ public final class Common {
    */
   @SuppressWarnings("BooleanMethodIsAlwaysInverted")
   public static boolean hasPermission(
-      @NotNull final CommandSender sender, @Nullable final String permission) {
+      final CommandSender sender, @Nullable final String permission) {
     return permission == null
         || permission.isEmpty()
         || permission.equalsIgnoreCase("none")
@@ -305,9 +295,9 @@ public final class Common {
    */
   public static void error(
       @Nullable final Throwable throwable,
-      @NotNull final String description,
+      final String description,
       final boolean disable,
-      @NotNull final CommandSender... players) {
+      final CommandSender... players) {
 
     if (throwable != null) {
       throwable.printStackTrace();

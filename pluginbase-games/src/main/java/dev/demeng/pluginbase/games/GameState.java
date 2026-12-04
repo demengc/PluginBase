@@ -33,7 +33,6 @@ import dev.demeng.pluginbase.terminable.module.TerminableModule;
 import java.util.concurrent.TimeUnit;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Represents a phase of a minigame (ex. pre-game, the main phase, post-game). All {@link
@@ -168,13 +167,11 @@ public abstract class GameState implements Terminable {
     return ended;
   }
 
-  @NotNull
-  public <T extends AutoCloseable> T bind(@NotNull final T terminable) {
+  public <T extends AutoCloseable> T bind(final T terminable) {
     return registry.bind(terminable);
   }
 
-  @NotNull
-  public <T extends TerminableModule> T bindModule(@NotNull final T module) {
+  public <T extends TerminableModule> T bindModule(final T module) {
     return registry.bindModule(module);
   }
 

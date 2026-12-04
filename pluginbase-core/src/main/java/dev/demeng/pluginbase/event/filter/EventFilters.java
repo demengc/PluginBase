@@ -25,15 +25,16 @@
 
 package dev.demeng.pluginbase.event.filter;
 
+import java.util.Objects;
 import java.util.function.Predicate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.bukkit.Location;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerEvent;
 import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
-import org.jetbrains.annotations.NotNull;
 
 /** Defines standard event predicates for use in functional event handlers. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -45,7 +46,6 @@ public final class EventFilters {
    * @param <T> the event type
    * @return a predicate which only returns true if the event isn't cancelled
    */
-  @NotNull
   public static <T extends Cancellable> Predicate<T> ignoreCancelled() {
     return e -> !e.isCancelled();
   }
@@ -56,7 +56,6 @@ public final class EventFilters {
    * @param <T> the event type
    * @return a predicate which only returns true if the event is cancelled
    */
-  @NotNull
   public static <T extends Cancellable> Predicate<T> ignoreNotCancelled() {
     return Cancellable::isCancelled;
   }
@@ -67,7 +66,6 @@ public final class EventFilters {
    * @param <T> the event type
    * @return a predicate which only returns true if the login is allowed
    */
-  @NotNull
   public static <T extends PlayerLoginEvent> Predicate<T> ignoreDisallowedLogin() {
     return e -> e.getResult() == PlayerLoginEvent.Result.ALLOWED;
   }
@@ -78,7 +76,6 @@ public final class EventFilters {
    * @param <T> the event type
    * @return a predicate which only returns true if the login is allowed
    */
-  @NotNull
   public static <T extends AsyncPlayerPreLoginEvent> Predicate<T> ignoreDisallowedPreLogin() {
     return e -> e.getLoginResult() == AsyncPlayerPreLoginEvent.Result.ALLOWED;
   }
@@ -89,13 +86,16 @@ public final class EventFilters {
    * @param <T> the event type
    * @return a predicate which only returns true if the player has moved over a block
    */
-  @NotNull
   public static <T extends PlayerMoveEvent> Predicate<T> ignoreSameBlock() {
-    return e ->
-        e.getFrom().getBlockX() != e.getTo().getBlockX()
-            || e.getFrom().getBlockZ() != e.getTo().getBlockZ()
-            || e.getFrom().getBlockY() != e.getTo().getBlockY()
-            || !e.getFrom().getWorld().equals(e.getTo().getWorld());
+    return e -> {
+      final Location from = e.getFrom();
+      final Location to = e.getTo();
+      return to != null
+          && (from.getBlockX() != to.getBlockX()
+              || from.getBlockZ() != to.getBlockZ()
+              || from.getBlockY() != to.getBlockY()
+              || !Objects.equals(from.getWorld(), to.getWorld()));
+    };
   }
 
   /**
@@ -105,12 +105,15 @@ public final class EventFilters {
    * @param <T> the event type
    * @return a predicate which only returns true if the player has moved across a block border
    */
-  @NotNull
   public static <T extends PlayerMoveEvent> Predicate<T> ignoreSameBlockAndY() {
-    return e ->
-        e.getFrom().getBlockX() != e.getTo().getBlockX()
-            || e.getFrom().getBlockZ() != e.getTo().getBlockZ()
-            || !e.getFrom().getWorld().equals(e.getTo().getWorld());
+    return e -> {
+      final Location from = e.getFrom();
+      final Location to = e.getTo();
+      return to != null
+          && (from.getBlockX() != to.getBlockX()
+              || from.getBlockZ() != to.getBlockZ()
+              || !Objects.equals(from.getWorld(), to.getWorld()));
+    };
   }
 
   /**
@@ -119,12 +122,15 @@ public final class EventFilters {
    * @param <T> the event type
    * @return a predicate which only returns true if the player has moved over a chunk border
    */
-  @NotNull
   public static <T extends PlayerMoveEvent> Predicate<T> ignoreSameChunk() {
-    return e ->
-        (e.getFrom().getBlockX() >> 4) != (e.getTo().getBlockX() >> 4)
-            || (e.getFrom().getBlockZ() >> 4) != (e.getTo().getBlockZ() >> 4)
-            || !e.getFrom().getWorld().equals(e.getTo().getWorld());
+    return e -> {
+      final Location from = e.getFrom();
+      final Location to = e.getTo();
+      return to != null
+          && ((from.getBlockX() >> 4) != (to.getBlockX() >> 4)
+              || (from.getBlockZ() >> 4) != (to.getBlockZ() >> 4)
+              || !Objects.equals(from.getWorld(), to.getWorld()));
+    };
   }
 
   /**
@@ -134,7 +140,6 @@ public final class EventFilters {
    * @param <T> the event type
    * @return a predicate which only returns true if the player has the given permission
    */
-  @NotNull
   public static <T extends PlayerEvent> Predicate<T> playerHasPermission(final String permission) {
     return e -> e.getPlayer().hasPermission(permission);
   }

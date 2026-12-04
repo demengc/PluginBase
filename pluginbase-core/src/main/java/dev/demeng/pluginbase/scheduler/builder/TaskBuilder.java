@@ -27,7 +27,6 @@ package dev.demeng.pluginbase.scheduler.builder;
 
 import dev.demeng.pluginbase.promise.ThreadContext;
 import java.util.concurrent.TimeUnit;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Functional builder providing chained access to the functionality in {@link
@@ -40,7 +39,6 @@ public interface TaskBuilder {
    *
    * @return a task builder instance
    */
-  @NotNull
   static TaskBuilder newBuilder() {
     return TaskBuilderImpl.INSTANCE;
   }
@@ -51,8 +49,7 @@ public interface TaskBuilder {
    * @param context the context to run the task in
    * @return a contextual builder
    */
-  @NotNull
-  default TaskBuilder.ThreadContextual on(@NotNull final ThreadContext context) {
+  default TaskBuilder.ThreadContextual on(final ThreadContext context) {
     return switch (context) {
       case SYNC -> sync();
       case ASYNC -> async();
@@ -64,7 +61,6 @@ public interface TaskBuilder {
    *
    * @return a "sync" contextual builder
    */
-  @NotNull
   TaskBuilder.ThreadContextual sync();
 
   /**
@@ -72,7 +68,6 @@ public interface TaskBuilder {
    *
    * @return an "async" contextual builder
    */
-  @NotNull
   TaskBuilder.ThreadContextual async();
 
   /** The next builder in the task chain, which already has a defined task context. */
@@ -84,7 +79,6 @@ public interface TaskBuilder {
      *
      * @return an "instant" promise builder
      */
-    @NotNull
     ContextualPromiseBuilder now();
 
     /**
@@ -94,7 +88,6 @@ public interface TaskBuilder {
      * @param ticks the number of ticks to delay execution by
      * @return a delayed builder
      */
-    @NotNull
     TaskBuilder.DelayedTick after(long ticks);
 
     /**
@@ -105,8 +98,7 @@ public interface TaskBuilder {
      * @param unit the units of the duration
      * @return a delayed builder
      */
-    @NotNull
-    TaskBuilder.DelayedTime after(long duration, @NotNull TimeUnit unit);
+    TaskBuilder.DelayedTime after(long duration, TimeUnit unit);
 
     /**
      * Marks that the new task should run after the specified delay, then repeat on the specified
@@ -115,7 +107,6 @@ public interface TaskBuilder {
      * @param ticks the number of ticks to delay execution by
      * @return a delayed builder
      */
-    @NotNull
     ContextualTaskBuilder afterAndEvery(long ticks);
 
     /**
@@ -126,8 +117,7 @@ public interface TaskBuilder {
      * @param unit the units of the duration
      * @return a delayed builder
      */
-    @NotNull
-    ContextualTaskBuilder afterAndEvery(long duration, @NotNull TimeUnit unit);
+    ContextualTaskBuilder afterAndEvery(long duration, TimeUnit unit);
 
     /**
      * Marks that the new task should start running instantly, but repeat on the specified interval,
@@ -136,7 +126,6 @@ public interface TaskBuilder {
      * @param ticks the number of ticks to wait between executions
      * @return a delayed builder
      */
-    @NotNull
     ContextualTaskBuilder every(long ticks);
 
     /**
@@ -147,8 +136,7 @@ public interface TaskBuilder {
      * @param unit the units of the duration
      * @return a delayed builder
      */
-    @NotNull
-    ContextualTaskBuilder every(long duration, @NotNull TimeUnit unit);
+    ContextualTaskBuilder every(long duration, TimeUnit unit);
   }
 
   /**
@@ -168,7 +156,6 @@ public interface TaskBuilder {
      * @param ticks the number of ticks to wait between executions
      * @return a delayed builder
      */
-    @NotNull
     ContextualTaskBuilder every(long ticks);
   }
 
@@ -182,7 +169,6 @@ public interface TaskBuilder {
      * @param unit the units of the duration
      * @return a delayed builder
      */
-    @NotNull
     ContextualTaskBuilder every(long duration, TimeUnit unit);
   }
 }

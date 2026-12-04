@@ -39,8 +39,7 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Implementation of {@link Promise} using the server scheduler.
@@ -60,18 +59,15 @@ final class BasePromise<V> implements Promise<V> {
    */
   static volatile PromiseRuntime runtime = PromiseRuntime.SERVER;
 
-  @NotNull
   static <U> BasePromise<U> empty() {
     return new BasePromise<>();
   }
 
-  @NotNull
   static <U> BasePromise<U> completed(@Nullable final U value) {
     return new BasePromise<>(value);
   }
 
-  @NotNull
-  static <U> BasePromise<U> exceptionally(@NotNull final Throwable t) {
+  static <U> BasePromise<U> exceptionally(final Throwable t) {
     return new BasePromise<>(t);
   }
 
@@ -79,7 +75,7 @@ final class BasePromise<V> implements Promise<V> {
   private final AtomicBoolean supplied = new AtomicBoolean(false);
 
   /** The completable future backing this promise */
-  @NotNull private final CompletableFuture<V> fut;
+  private final CompletableFuture<V> fut;
 
   private BasePromise() {
     this.fut = new CompletableFuture<>();
@@ -90,7 +86,7 @@ final class BasePromise<V> implements Promise<V> {
     this.supplied.set(true);
   }
 
-  private BasePromise(@NotNull final Throwable t) {
+  private BasePromise(final Throwable t) {
     this.fut = new CompletableFuture<>();
     this.fut.completeExceptionally(t);
     this.supplied.set(true);
@@ -98,15 +94,15 @@ final class BasePromise<V> implements Promise<V> {
 
   /* utility methods */
 
-  private void executeSync(@NotNull final Runnable runnable) {
+  private void executeSync(final Runnable runnable) {
     runtime.executeSync(runnable);
   }
 
-  private void executeAsync(@NotNull final Runnable runnable) {
+  private void executeAsync(final Runnable runnable) {
     runtime.executeAsync(runnable);
   }
 
-  private void executeDelayedSync(@NotNull final Runnable runnable, final long delayTicks) {
+  private void executeDelayedSync(final Runnable runnable, final long delayTicks) {
     if (delayTicks <= 0) {
       executeSync(runnable);
     } else {
@@ -114,7 +110,7 @@ final class BasePromise<V> implements Promise<V> {
     }
   }
 
-  private void executeDelayedAsync(@NotNull final Runnable runnable, final long delayTicks) {
+  private void executeDelayedAsync(final Runnable runnable, final long delayTicks) {
     if (delayTicks <= 0) {
       executeAsync(runnable);
     } else {
@@ -122,8 +118,7 @@ final class BasePromise<V> implements Promise<V> {
     }
   }
 
-  private void executeDelayedSync(
-      @NotNull final Runnable runnable, final long delay, final TimeUnit unit) {
+  private void executeDelayedSync(final Runnable runnable, final long delay, final TimeUnit unit) {
     if (delay <= 0) {
       executeSync(runnable);
     } else {
@@ -131,8 +126,7 @@ final class BasePromise<V> implements Promise<V> {
     }
   }
 
-  private void executeDelayedAsync(
-      @NotNull final Runnable runnable, final long delay, final TimeUnit unit) {
+  private void executeDelayedAsync(final Runnable runnable, final long delay, final TimeUnit unit) {
     if (delay <= 0) {
       executeAsync(runnable);
     } else {
@@ -140,11 +134,11 @@ final class BasePromise<V> implements Promise<V> {
     }
   }
 
-  private boolean complete(final V value) {
+  private boolean complete(@Nullable final V value) {
     return this.fut.complete(value);
   }
 
-  boolean completeExceptionally(@NotNull final Throwable t) {
+  boolean completeExceptionally(final Throwable t) {
     return this.fut.completeExceptionally(t);
   }
 
@@ -166,7 +160,7 @@ final class BasePromise<V> implements Promise<V> {
    * Completes this promise exceptionally with an error thrown by a callback, then reports the error
    * on a best-effort basis.
    */
-  private void fail(@NotNull final Throwable t) {
+  private void fail(final Throwable t) {
     completeExceptionally(t);
     try {
       runtime.reportError(new PromiseChainException(t));
@@ -180,7 +174,7 @@ final class BasePromise<V> implements Promise<V> {
    * if the executor rejects it. Until the task starts, this promise is tracked by {@link
    * PendingPromises} so that it can be cancelled if the task is dropped on shutdown.
    */
-  private void dispatch(@NotNull final Consumer<Runnable> executor, @NotNull final Runnable task) {
+  private void dispatch(final Consumer<Runnable> executor, final Runnable task) {
     PendingPromises.add(this);
     try {
       executor.accept(new TrackedTask(task));
@@ -200,10 +194,8 @@ final class BasePromise<V> implements Promise<V> {
    * Creates a promise that fails when this promise fails, and otherwise dispatches the task built
    * from this promise's value.
    */
-  @NotNull
   private <U> Promise<U> chain(
-      @NotNull final Consumer<Runnable> executor,
-      @NotNull final BiFunction<BasePromise<U>, V, Runnable> task) {
+      final Consumer<Runnable> executor, final BiFunction<BasePromise<U>, V, Runnable> task) {
     final BasePromise<U> promise = empty();
     var _ =
         this.fut.whenComplete((value, t) -> {
@@ -220,10 +212,8 @@ final class BasePromise<V> implements Promise<V> {
    * Creates a promise that completes with this promise's value, or with the result of the function
    * applied to this promise's failure.
    */
-  @NotNull
   private Promise<V> recover(
-      @NotNull final Consumer<Runnable> executor,
-      @NotNull final Function<Throwable, ? extends V> fn) {
+      final Consumer<Runnable> executor, final Function<Throwable, ? extends V> fn) {
     final BasePromise<V> promise = empty();
     var _ =
         this.fut.whenComplete((value, t) -> {
@@ -259,7 +249,7 @@ final class BasePromise<V> implements Promise<V> {
   }
 
   @Override
-  public V get(final long timeout, @NotNull final TimeUnit unit)
+  public V get(final long timeout, final TimeUnit unit)
       throws InterruptedException, ExecutionException, TimeoutException {
     return this.fut.get(timeout, unit);
   }
@@ -291,7 +281,6 @@ final class BasePromise<V> implements Promise<V> {
 
   /* implementation */
 
-  @NotNull
   @Override
   public Promise<V> supply(@Nullable final V value) {
     markAsSupplied();
@@ -299,263 +288,218 @@ final class BasePromise<V> implements Promise<V> {
     return this;
   }
 
-  @NotNull
   @Override
-  public Promise<V> supplyException(@NotNull final Throwable exception) {
+  public Promise<V> supplyException(final Throwable exception) {
     markAsSupplied();
     completeExceptionally(exception);
     return this;
   }
 
-  @NotNull
   @Override
-  public Promise<V> supplySync(@NotNull final Supplier<V> supplier) {
+  public Promise<V> supplySync(final Supplier<V> supplier) {
     markAsSupplied();
     dispatch(this::executeSync, new SupplyRunnable(supplier));
     return this;
   }
 
-  @NotNull
   @Override
-  public Promise<V> supplyAsync(@NotNull final Supplier<V> supplier) {
+  public Promise<V> supplyAsync(final Supplier<V> supplier) {
     markAsSupplied();
     dispatch(this::executeAsync, new SupplyRunnable(supplier));
     return this;
   }
 
-  @NotNull
   @Override
-  public Promise<V> supplyDelayedSync(@NotNull final Supplier<V> supplier, final long delayTicks) {
+  public Promise<V> supplyDelayedSync(final Supplier<V> supplier, final long delayTicks) {
     markAsSupplied();
     dispatch(r -> executeDelayedSync(r, delayTicks), new SupplyRunnable(supplier));
     return this;
   }
 
-  @NotNull
   @Override
   public Promise<V> supplyDelayedSync(
-      @NotNull final Supplier<V> supplier, final long delay, @NotNull final TimeUnit unit) {
+      final Supplier<V> supplier, final long delay, final TimeUnit unit) {
     markAsSupplied();
     dispatch(r -> executeDelayedSync(r, delay, unit), new SupplyRunnable(supplier));
     return this;
   }
 
-  @NotNull
   @Override
-  public Promise<V> supplyDelayedAsync(@NotNull final Supplier<V> supplier, final long delayTicks) {
+  public Promise<V> supplyDelayedAsync(final Supplier<V> supplier, final long delayTicks) {
     markAsSupplied();
     dispatch(r -> executeDelayedAsync(r, delayTicks), new SupplyRunnable(supplier));
     return this;
   }
 
-  @NotNull
   @Override
   public Promise<V> supplyDelayedAsync(
-      @NotNull final Supplier<V> supplier, final long delay, @NotNull final TimeUnit unit) {
+      final Supplier<V> supplier, final long delay, final TimeUnit unit) {
     markAsSupplied();
     dispatch(r -> executeDelayedAsync(r, delay, unit), new SupplyRunnable(supplier));
     return this;
   }
 
-  @NotNull
   @Override
-  public Promise<V> supplyExceptionallySync(@NotNull final Callable<V> callable) {
+  public Promise<V> supplyExceptionallySync(final Callable<V> callable) {
     markAsSupplied();
     dispatch(this::executeSync, new ThrowingSupplyRunnable(callable));
     return this;
   }
 
-  @NotNull
   @Override
-  public Promise<V> supplyExceptionallyAsync(@NotNull final Callable<V> callable) {
+  public Promise<V> supplyExceptionallyAsync(final Callable<V> callable) {
     markAsSupplied();
     dispatch(this::executeAsync, new ThrowingSupplyRunnable(callable));
     return this;
   }
 
-  @NotNull
   @Override
   public Promise<V> supplyExceptionallyDelayedSync(
-      @NotNull final Callable<V> callable, final long delayTicks) {
+      final Callable<V> callable, final long delayTicks) {
     markAsSupplied();
     dispatch(r -> executeDelayedSync(r, delayTicks), new ThrowingSupplyRunnable(callable));
     return this;
   }
 
-  @NotNull
   @Override
   public Promise<V> supplyExceptionallyDelayedSync(
-      @NotNull final Callable<V> callable, final long delay, @NotNull final TimeUnit unit) {
+      final Callable<V> callable, final long delay, final TimeUnit unit) {
     markAsSupplied();
     dispatch(r -> executeDelayedSync(r, delay, unit), new ThrowingSupplyRunnable(callable));
     return this;
   }
 
-  @NotNull
   @Override
   public Promise<V> supplyExceptionallyDelayedAsync(
-      @NotNull final Callable<V> callable, final long delayTicks) {
+      final Callable<V> callable, final long delayTicks) {
     markAsSupplied();
     dispatch(r -> executeDelayedAsync(r, delayTicks), new ThrowingSupplyRunnable(callable));
     return this;
   }
 
-  @NotNull
   @Override
   public Promise<V> supplyExceptionallyDelayedAsync(
-      @NotNull final Callable<V> callable, final long delay, @NotNull final TimeUnit unit) {
+      final Callable<V> callable, final long delay, final TimeUnit unit) {
     markAsSupplied();
     dispatch(r -> executeDelayedAsync(r, delay, unit), new ThrowingSupplyRunnable(callable));
     return this;
   }
 
-  @NotNull
   @Override
-  public <U> Promise<U> thenApplySync(@NotNull final Function<? super V, ? extends U> fn) {
+  public <U> Promise<U> thenApplySync(final Function<? super V, ? extends U> fn) {
     return chain(this::executeSync, (promise, value) -> new ApplyRunnable<>(promise, fn, value));
   }
 
-  @NotNull
   @Override
-  public <U> Promise<U> thenApplyAsync(@NotNull final Function<? super V, ? extends U> fn) {
+  public <U> Promise<U> thenApplyAsync(final Function<? super V, ? extends U> fn) {
     return chain(this::executeAsync, (promise, value) -> new ApplyRunnable<>(promise, fn, value));
   }
 
-  @NotNull
   @Override
   public <U> Promise<U> thenApplyDelayedSync(
-      @NotNull final Function<? super V, ? extends U> fn, final long delayTicks) {
+      final Function<? super V, ? extends U> fn, final long delayTicks) {
     return chain(
         r -> executeDelayedSync(r, delayTicks),
         (promise, value) -> new ApplyRunnable<>(promise, fn, value));
   }
 
-  @NotNull
   @Override
   public <U> Promise<U> thenApplyDelayedSync(
-      @NotNull final Function<? super V, ? extends U> fn,
-      final long delay,
-      @NotNull final TimeUnit unit) {
+      final Function<? super V, ? extends U> fn, final long delay, final TimeUnit unit) {
     return chain(
         r -> executeDelayedSync(r, delay, unit),
         (promise, value) -> new ApplyRunnable<>(promise, fn, value));
   }
 
-  @NotNull
   @Override
   public <U> Promise<U> thenApplyDelayedAsync(
-      @NotNull final Function<? super V, ? extends U> fn, final long delayTicks) {
+      final Function<? super V, ? extends U> fn, final long delayTicks) {
     return chain(
         r -> executeDelayedAsync(r, delayTicks),
         (promise, value) -> new ApplyRunnable<>(promise, fn, value));
   }
 
-  @NotNull
   @Override
   public <U> Promise<U> thenApplyDelayedAsync(
-      @NotNull final Function<? super V, ? extends U> fn,
-      final long delay,
-      @NotNull final TimeUnit unit) {
+      final Function<? super V, ? extends U> fn, final long delay, final TimeUnit unit) {
     return chain(
         r -> executeDelayedAsync(r, delay, unit),
         (promise, value) -> new ApplyRunnable<>(promise, fn, value));
   }
 
-  @NotNull
   @Override
-  public <U> Promise<U> thenComposeSync(
-      @NotNull final Function<? super V, ? extends Promise<U>> fn) {
+  public <U> Promise<U> thenComposeSync(final Function<? super V, ? extends Promise<U>> fn) {
     return chain(this::executeSync, (promise, value) -> new ComposeRunnable<>(promise, fn, value));
   }
 
-  @NotNull
   @Override
-  public <U> Promise<U> thenComposeAsync(
-      @NotNull final Function<? super V, ? extends Promise<U>> fn) {
+  public <U> Promise<U> thenComposeAsync(final Function<? super V, ? extends Promise<U>> fn) {
     return chain(this::executeAsync, (promise, value) -> new ComposeRunnable<>(promise, fn, value));
   }
 
-  @NotNull
   @Override
   public <U> Promise<U> thenComposeDelayedSync(
-      @NotNull final Function<? super V, ? extends Promise<U>> fn, final long delayTicks) {
+      final Function<? super V, ? extends Promise<U>> fn, final long delayTicks) {
     return chain(
         r -> executeDelayedSync(r, delayTicks),
         (promise, value) -> new ComposeRunnable<>(promise, fn, value));
   }
 
-  @NotNull
   @Override
   public <U> Promise<U> thenComposeDelayedSync(
-      @NotNull final Function<? super V, ? extends Promise<U>> fn,
-      final long delay,
-      @NotNull final TimeUnit unit) {
+      final Function<? super V, ? extends Promise<U>> fn, final long delay, final TimeUnit unit) {
     return chain(
         r -> executeDelayedSync(r, delay, unit),
         (promise, value) -> new ComposeRunnable<>(promise, fn, value));
   }
 
-  @NotNull
   @Override
   public <U> Promise<U> thenComposeDelayedAsync(
-      @NotNull final Function<? super V, ? extends Promise<U>> fn, final long delayTicks) {
+      final Function<? super V, ? extends Promise<U>> fn, final long delayTicks) {
     return chain(
         r -> executeDelayedAsync(r, delayTicks),
         (promise, value) -> new ComposeRunnable<>(promise, fn, value));
   }
 
-  @NotNull
   @Override
   public <U> Promise<U> thenComposeDelayedAsync(
-      @NotNull final Function<? super V, ? extends Promise<U>> fn,
-      final long delay,
-      @NotNull final TimeUnit unit) {
+      final Function<? super V, ? extends Promise<U>> fn, final long delay, final TimeUnit unit) {
     return chain(
         r -> executeDelayedAsync(r, delay, unit),
         (promise, value) -> new ComposeRunnable<>(promise, fn, value));
   }
 
-  @NotNull
   @Override
-  public Promise<V> exceptionallySync(@NotNull final Function<Throwable, ? extends V> fn) {
+  public Promise<V> exceptionallySync(final Function<Throwable, ? extends V> fn) {
     return recover(this::executeSync, fn);
   }
 
-  @NotNull
   @Override
-  public Promise<V> exceptionallyAsync(@NotNull final Function<Throwable, ? extends V> fn) {
+  public Promise<V> exceptionallyAsync(final Function<Throwable, ? extends V> fn) {
     return recover(this::executeAsync, fn);
   }
 
-  @NotNull
   @Override
   public Promise<V> exceptionallyDelayedSync(
-      @NotNull final Function<Throwable, ? extends V> fn, final long delayTicks) {
+      final Function<Throwable, ? extends V> fn, final long delayTicks) {
     return recover(r -> executeDelayedSync(r, delayTicks), fn);
   }
 
-  @NotNull
   @Override
   public Promise<V> exceptionallyDelayedSync(
-      @NotNull final Function<Throwable, ? extends V> fn,
-      final long delay,
-      @NotNull final TimeUnit unit) {
+      final Function<Throwable, ? extends V> fn, final long delay, final TimeUnit unit) {
     return recover(r -> executeDelayedSync(r, delay, unit), fn);
   }
 
-  @NotNull
   @Override
   public Promise<V> exceptionallyDelayedAsync(
-      @NotNull final Function<Throwable, ? extends V> fn, final long delayTicks) {
+      final Function<Throwable, ? extends V> fn, final long delayTicks) {
     return recover(r -> executeDelayedAsync(r, delayTicks), fn);
   }
 
-  @NotNull
   @Override
   public Promise<V> exceptionallyDelayedAsync(
-      @NotNull final Function<Throwable, ? extends V> fn,
-      final long delay,
-      @NotNull final TimeUnit unit) {
+      final Function<Throwable, ? extends V> fn, final long delay, final TimeUnit unit) {
     return recover(r -> executeDelayedAsync(r, delay, unit), fn);
   }
 

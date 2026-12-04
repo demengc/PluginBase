@@ -32,19 +32,16 @@ import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.bukkit.event.Event;
-import org.jetbrains.annotations.NotNull;
 
 public interface SingleHandlerList<T extends Event>
     extends FunctionalHandlerList<T, SingleSubscription<T>> {
 
-  @NotNull
   @Override
-  default SingleHandlerList<T> consumer(@NotNull final Consumer<? super T> handler) {
+  default SingleHandlerList<T> consumer(final Consumer<? super T> handler) {
     Objects.requireNonNull(handler, "handler");
     return biConsumer(Delegates.consumerToBiConsumerSecond(handler));
   }
 
-  @NotNull
   @Override
-  SingleHandlerList<T> biConsumer(@NotNull BiConsumer<SingleSubscription<T>, ? super T> handler);
+  SingleHandlerList<T> biConsumer(BiConsumer<SingleSubscription<T>, ? super T> handler);
 }

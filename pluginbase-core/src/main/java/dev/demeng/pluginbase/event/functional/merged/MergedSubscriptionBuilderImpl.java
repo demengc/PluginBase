@@ -39,7 +39,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
-import org.jetbrains.annotations.NotNull;
 
 class MergedSubscriptionBuilderImpl<T> implements MergedSubscriptionBuilder<T> {
 
@@ -58,19 +57,15 @@ class MergedSubscriptionBuilderImpl<T> implements MergedSubscriptionBuilder<T> {
     this.handledClass = handledClass;
   }
 
-  @NotNull
   @Override
   public <E extends Event> MergedSubscriptionBuilder<T> bindEvent(
-      @NotNull final Class<E> eventClass, @NotNull final Function<E, T> function) {
+      final Class<E> eventClass, final Function<E, T> function) {
     return bindEvent(eventClass, EventPriority.NORMAL, function);
   }
 
-  @NotNull
   @Override
   public <E extends Event> MergedSubscriptionBuilder<T> bindEvent(
-      @NotNull final Class<E> eventClass,
-      @NotNull final EventPriority priority,
-      @NotNull final Function<E, T> function) {
+      final Class<E> eventClass, final EventPriority priority, final Function<E, T> function) {
     Objects.requireNonNull(eventClass, "eventClass");
     Objects.requireNonNull(priority, "priority");
     Objects.requireNonNull(function, "function");
@@ -79,11 +74,9 @@ class MergedSubscriptionBuilderImpl<T> implements MergedSubscriptionBuilder<T> {
     return this;
   }
 
-  @NotNull
   @Override
   public MergedSubscriptionBuilder<T> expireIf(
-      @NotNull final BiPredicate<MergedSubscription<T>, T> predicate,
-      @NotNull final ExpiryTestStage... testPoints) {
+      final BiPredicate<MergedSubscription<T>, T> predicate, final ExpiryTestStage... testPoints) {
     Objects.requireNonNull(testPoints, "testPoints");
     Objects.requireNonNull(predicate, "predicate");
     for (final ExpiryTestStage testPoint : testPoints) {
@@ -97,24 +90,21 @@ class MergedSubscriptionBuilderImpl<T> implements MergedSubscriptionBuilder<T> {
     return this;
   }
 
-  @NotNull
   @Override
-  public MergedSubscriptionBuilder<T> filter(@NotNull final Predicate<T> predicate) {
+  public MergedSubscriptionBuilder<T> filter(final Predicate<T> predicate) {
     Objects.requireNonNull(predicate, "predicate");
     this.filters.add(predicate);
     return this;
   }
 
-  @NotNull
   @Override
   public MergedSubscriptionBuilder<T> exceptionConsumer(
-      @NotNull final BiConsumer<Event, Throwable> exceptionConsumer) {
+      final BiConsumer<Event, Throwable> exceptionConsumer) {
     Objects.requireNonNull(exceptionConsumer, "exceptionConsumer");
     this.exceptionConsumer = exceptionConsumer;
     return this;
   }
 
-  @NotNull
   @Override
   public MergedHandlerList<T> handlers() {
     if (this.mappings.isEmpty()) {

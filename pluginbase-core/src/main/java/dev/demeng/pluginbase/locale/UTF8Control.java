@@ -33,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.PropertyResourceBundle;
 import java.util.ResourceBundle;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Parses resource files using UTF-8 character encoding.
@@ -44,7 +45,7 @@ final class UTF8Control extends ResourceBundle.Control {
   public static final UTF8Control INSTANCE = new UTF8Control();
 
   @Override
-  public ResourceBundle newBundle(
+  public @Nullable ResourceBundle newBundle(
       final String baseName,
       final Locale locale,
       final String format,

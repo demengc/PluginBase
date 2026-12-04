@@ -29,8 +29,8 @@ import com.google.gson.Gson;
 import dev.demeng.pluginbase.gson.GsonProvider;
 import java.util.Optional;
 import lombok.Data;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The object that wraps an object to be sent across the network, serializable using {@link Gson}.
@@ -38,8 +38,9 @@ import org.jetbrains.annotations.Nullable;
 @Data(staticConstructor = "of")
 public class MessageTransferObject {
 
-  @NotNull private final String serverId;
-  @NotNull private final String message;
+  // @NonNull is redundant under @NullMarked but makes Lombok generate runtime null checks.
+  @NonNull private final String serverId;
+  @NonNull private final String message;
   private final long timestamp;
 
   /**
@@ -52,7 +53,7 @@ public class MessageTransferObject {
    * @return The serialized object wrapped into a {@link MessageTransferObject}
    */
   public static MessageTransferObject of(
-      @NotNull final String serverId, @NotNull final Object obj, final long timestamp) {
+      final String serverId, final Object obj, final long timestamp) {
     return new MessageTransferObject(serverId, GsonProvider.standard().toJson(obj), timestamp);
   }
 
@@ -77,8 +78,7 @@ public class MessageTransferObject {
    * @return Deserialized {@link MessageTransferObject}, or empty if the JSON is invalid or is
    *     missing the server ID or message
    */
-  @NotNull
-  public static Optional<MessageTransferObject> fromJson(@NotNull final String json) {
+  public static Optional<MessageTransferObject> fromJson(final String json) {
     try {
       return Optional.ofNullable(
               GsonProvider.standard().fromJson(json, MessageTransferObject.class))
@@ -95,8 +95,7 @@ public class MessageTransferObject {
    * @param <T> Type of the object
    * @return Parsed object or null if object cannot be parsed
    */
-  @NotNull
-  public <T> Optional<T> parseMessageObject(@NotNull final Class<T> objectType) {
+  public <T> Optional<T> parseMessageObject(final Class<T> objectType) {
     try {
       return Optional.ofNullable(GsonProvider.standard().fromJson(this.message, objectType));
     } catch (final Exception ex) {

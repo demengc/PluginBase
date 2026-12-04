@@ -27,8 +27,7 @@ package dev.demeng.pluginbase.terminable;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** An extension of {@link AutoCloseable}. */
 @FunctionalInterface
@@ -78,7 +77,7 @@ public interface Terminable extends AutoCloseable {
    *
    * @param consumer the terminable consumer
    */
-  default void bindWith(@NotNull final TerminableConsumer consumer) {
+  default void bindWith(final TerminableConsumer consumer) {
     consumer.bind(this);
   }
 }

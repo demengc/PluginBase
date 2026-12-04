@@ -31,18 +31,15 @@ import dev.demeng.pluginbase.event.functional.FunctionalHandlerList;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import org.jetbrains.annotations.NotNull;
 
 public interface MergedHandlerList<T> extends FunctionalHandlerList<T, MergedSubscription<T>> {
 
-  @NotNull
   @Override
-  default MergedHandlerList<T> consumer(@NotNull final Consumer<? super T> handler) {
+  default MergedHandlerList<T> consumer(final Consumer<? super T> handler) {
     Objects.requireNonNull(handler, "handler");
     return biConsumer(Delegates.consumerToBiConsumerSecond(handler));
   }
 
-  @NotNull
   @Override
-  MergedHandlerList<T> biConsumer(@NotNull BiConsumer<MergedSubscription<T>, ? super T> handler);
+  MergedHandlerList<T> biConsumer(BiConsumer<MergedSubscription<T>, ? super T> handler);
 }

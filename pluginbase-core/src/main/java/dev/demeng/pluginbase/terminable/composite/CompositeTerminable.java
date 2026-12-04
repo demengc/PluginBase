@@ -29,8 +29,7 @@ import dev.demeng.pluginbase.terminable.Terminable;
 import dev.demeng.pluginbase.terminable.TerminableConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Represents a {@link Terminable} made up of several other {@link Terminable}s.
@@ -47,7 +46,6 @@ public interface CompositeTerminable extends Terminable, TerminableConsumer {
    *
    * @return a new {@link CompositeTerminable}
    */
-  @NotNull
   static CompositeTerminable create() {
     return new AbstractCompositeTerminable();
   }
@@ -58,7 +56,6 @@ public interface CompositeTerminable extends Terminable, TerminableConsumer {
    *
    * @return a new {@link CompositeTerminable}
    */
-  @NotNull
   static CompositeTerminable createWeak() {
     return new AbstractWeakCompositeTerminable();
   }
@@ -151,9 +148,8 @@ public interface CompositeTerminable extends Terminable, TerminableConsumer {
     return this;
   }
 
-  @NotNull
   @Override
-  default <T extends AutoCloseable> T bind(@NotNull final T terminable) {
+  default <T extends AutoCloseable> T bind(final T terminable) {
     with(terminable);
     return terminable;
   }

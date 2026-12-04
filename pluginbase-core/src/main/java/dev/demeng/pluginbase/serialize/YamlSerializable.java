@@ -31,8 +31,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import org.bukkit.configuration.ConfigurationSection;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An object that can be serialized to a YAML configuration section. Implementing classes should
@@ -49,9 +48,8 @@ public interface YamlSerializable {
    * @return The deserialized object
    * @throws IllegalStateException If the class does not have a deserialization method
    */
-  @NotNull
   static <T extends YamlSerializable> T deserialize(
-      @NotNull final Class<T> clazz, @NotNull final ConfigurationSection section) {
+      final Class<T> clazz, final ConfigurationSection section) {
 
     final Method deserializeMethod = getDeserializeMethod(clazz);
 
@@ -75,9 +73,7 @@ public interface YamlSerializable {
    * @return The deserialized object
    * @throws IllegalStateException If the clazz does not have a deserialization method
    */
-  @NotNull
-  static YamlSerializable deserializeRaw(
-      @NotNull final Class<?> clazz, @NotNull final ConfigurationSection section) {
+  static YamlSerializable deserializeRaw(final Class<?> clazz, final ConfigurationSection section) {
     return deserialize(clazz.asSubclass(YamlSerializable.class), section);
   }
 
@@ -88,7 +84,7 @@ public interface YamlSerializable {
    * @return The deserialization method, if the class has one
    */
   @Nullable
-  static Method getDeserializeMethod(@NotNull final Class<?> clazz) {
+  static Method getDeserializeMethod(final Class<?> clazz) {
 
     if (!YamlSerializable.class.isAssignableFrom(clazz)) {
       return null;
@@ -116,5 +112,5 @@ public interface YamlSerializable {
    *
    * @param section The section the object will be serialized into
    */
-  void serialize(@NotNull ConfigurationSection section);
+  void serialize(ConfigurationSection section);
 }

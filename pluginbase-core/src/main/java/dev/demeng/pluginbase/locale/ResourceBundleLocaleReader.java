@@ -25,34 +25,33 @@ package dev.demeng.pluginbase.locale;
 
 import java.util.Locale;
 import java.util.ResourceBundle;
-import org.jetbrains.annotations.NotNull;
 
 /** Represents a {@link LocaleReader} that fetches its values from a {@link ResourceBundle}. */
 final class ResourceBundleLocaleReader implements LocaleReader {
 
   private final ResourceBundle resourceBundle;
 
-  public ResourceBundleLocaleReader(@NotNull final ResourceBundle resourceBundle) {
+  public ResourceBundleLocaleReader(final ResourceBundle resourceBundle) {
     this.resourceBundle = resourceBundle;
   }
 
   @Override
-  public boolean containsKey(final @NotNull String key) {
+  public boolean containsKey(final String key) {
     return resourceBundle.containsKey(key);
   }
 
   @Override
-  public String get(final @NotNull String key) {
+  public String get(final String key) {
     return resourceBundle.getString(key);
   }
 
   @Override
-  public String[] getArray(final @NotNull String key) {
+  public String[] getArray(final String key) {
     return resourceBundle.getStringArray(key);
   }
 
   @Override
-  public @NotNull Locale getLocale() {
+  public Locale getLocale() {
     return resourceBundle.getLocale();
   }
 }

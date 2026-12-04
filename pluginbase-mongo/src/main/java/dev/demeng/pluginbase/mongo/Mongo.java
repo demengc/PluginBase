@@ -30,15 +30,14 @@ import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoDatabase;
 import lombok.Getter;
-import org.jetbrains.annotations.NotNull;
 
 /** Represents an individual Mongo datasource, created by the library. */
 public class Mongo implements IMongo {
 
-  @Getter @NotNull private final MongoClient client;
-  @Getter @NotNull private final MongoDatabase database;
+  @Getter private final MongoClient client;
+  @Getter private final MongoDatabase database;
 
-  public Mongo(@NotNull final MongoCredentials credentials) {
+  public Mongo(final MongoCredentials credentials) {
     this.client = MongoClients.create(credentials.getUri());
     this.database = this.client.getDatabase(credentials.getDatabase());
   }

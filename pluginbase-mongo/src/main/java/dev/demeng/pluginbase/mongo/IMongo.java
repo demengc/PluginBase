@@ -29,7 +29,6 @@ package dev.demeng.pluginbase.mongo;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoDatabase;
 import dev.demeng.pluginbase.terminable.Terminable;
-import org.jetbrains.annotations.NotNull;
 
 /** Represents an individual Mongo datasource, created by the library. */
 public interface IMongo extends Terminable {
@@ -39,7 +38,6 @@ public interface IMongo extends Terminable {
    *
    * @return the client instance
    */
-  @NotNull
   MongoClient getClient();
 
   /**
@@ -47,7 +45,6 @@ public interface IMongo extends Terminable {
    *
    * @return the main database
    */
-  @NotNull
   MongoDatabase getDatabase();
 
   /**
