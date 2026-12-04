@@ -162,16 +162,15 @@ final class BaseAsyncExecutor extends AbstractExecutorService implements Schedul
         return;
       }
 
-      BaseAsyncExecutor.this.taskService.execute(
-          () -> {
-            this.lock.lock();
-            try {
-              this.delegate.run();
-            } finally {
-              this.lock.unlock();
-              this.running.decrementAndGet();
-            }
-          });
+      BaseAsyncExecutor.this.taskService.execute(() -> {
+        this.lock.lock();
+        try {
+          this.delegate.run();
+        } finally {
+          this.lock.unlock();
+          this.running.decrementAndGet();
+        }
+      });
     }
   }
 }

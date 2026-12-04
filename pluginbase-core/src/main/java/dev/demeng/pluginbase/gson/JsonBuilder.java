@@ -493,13 +493,12 @@ public final class JsonBuilder {
     default <T extends JsonElement> JsonObjectBuilder addAll(
         final Stream<Map.Entry<String, T>> stream, final boolean deepCopy) {
       Objects.requireNonNull(stream, "stream");
-      stream.forEach(
-          e -> {
-            if (e == null || e.getKey() == null) {
-              return;
-            }
-            add(e.getKey(), e.getValue(), deepCopy);
-          });
+      stream.forEach(e -> {
+        if (e == null || e.getKey() == null) {
+          return;
+        }
+        add(e.getKey(), e.getValue(), deepCopy);
+      });
       return this;
     }
 
@@ -679,13 +678,12 @@ public final class JsonBuilder {
     default <T extends JsonElement> JsonObjectBuilder addAllIfAbsent(
         final Stream<Map.Entry<String, T>> stream, final boolean deepCopy) {
       Objects.requireNonNull(stream, "stream");
-      stream.forEach(
-          e -> {
-            if (e == null || e.getKey() == null) {
-              return;
-            }
-            addIfAbsent(e.getKey(), e.getValue(), deepCopy);
-          });
+      stream.forEach(e -> {
+        if (e == null || e.getKey() == null) {
+          return;
+        }
+        addIfAbsent(e.getKey(), e.getValue(), deepCopy);
+      });
       return this;
     }
 

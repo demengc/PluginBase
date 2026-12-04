@@ -210,14 +210,13 @@ public class Redis implements IRedis {
     }
 
     Schedulers.async()
-        .run(
-            () -> {
-              try (final Jedis jedis = this.jedisPool.getResource()) {
-                jedis.publish(channel, messageJson);
-              } catch (final Exception ex) {
-                Common.error(ex, "Failed to publish Redis message.", false);
-              }
-            });
+        .run(() -> {
+          try (final Jedis jedis = this.jedisPool.getResource()) {
+            jedis.publish(channel, messageJson);
+          } catch (final Exception ex) {
+            Common.error(ex, "Failed to publish Redis message.", false);
+          }
+        });
 
     return true;
   }
@@ -424,10 +423,9 @@ public class Redis implements IRedis {
 
       Bukkit.getPluginManager().callEvent(new AsyncRedisMessageReceiveEvent(channel, mto.get()));
       Schedulers.sync()
-          .run(
-              () ->
-                  Bukkit.getPluginManager()
-                      .callEvent(new RedisMessageReceiveEvent(channel, mto.get())));
+          .run(() ->
+              Bukkit.getPluginManager()
+                  .callEvent(new RedisMessageReceiveEvent(channel, mto.get())));
     }
   }
 }

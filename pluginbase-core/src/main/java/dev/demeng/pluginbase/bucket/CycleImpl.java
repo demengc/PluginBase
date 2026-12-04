@@ -77,27 +77,25 @@ final class CycleImpl<E> implements Cycle<E> {
   @Override
   public E next() {
     return this.objects.get(
-        this.cursor.updateAndGet(
-            i -> {
-              final int n = i + 1;
-              if (n >= this.size) {
-                return 0;
-              }
-              return n;
-            }));
+        this.cursor.updateAndGet(i -> {
+          final int n = i + 1;
+          if (n >= this.size) {
+            return 0;
+          }
+          return n;
+        }));
   }
 
   @Nonnull
   @Override
   public E previous() {
     return this.objects.get(
-        this.cursor.updateAndGet(
-            i -> {
-              if (i == 0) {
-                return this.size - 1;
-              }
-              return i - 1;
-            }));
+        this.cursor.updateAndGet(i -> {
+          if (i == 0) {
+            return this.size - 1;
+          }
+          return i - 1;
+        }));
   }
 
   @Override

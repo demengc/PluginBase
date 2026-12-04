@@ -137,24 +137,23 @@ class SimpleTranslatorTest {
     for (int i = 0; i < threadCount; i++) {
       final int index = i;
       futures.add(
-          executor.submit(
-              () -> {
-                try {
-                  barrier.await(5, TimeUnit.SECONDS);
-                } catch (final Exception e) {
-                  throw new RuntimeException(e);
-                }
+          executor.submit(() -> {
+            try {
+              barrier.await(5, TimeUnit.SECONDS);
+            } catch (final Exception e) {
+              throw new RuntimeException(e);
+            }
 
-                if (index % 2 == 0) {
-                  final Locale locale = new Locale("lang" + index);
-                  final LocaleReader reader = mockReader(locale, "key" + index, "value" + index);
-                  translator.add(reader);
-                } else {
-                  translator.get("key" + index);
-                  translator.get("key" + index, Locale.ENGLISH);
-                  translator.containsKey("key" + index);
-                }
-              }));
+            if (index % 2 == 0) {
+              final Locale locale = new Locale("lang" + index);
+              final LocaleReader reader = mockReader(locale, "key" + index, "value" + index);
+              translator.add(reader);
+            } else {
+              translator.get("key" + index);
+              translator.get("key" + index, Locale.ENGLISH);
+              translator.containsKey("key" + index);
+            }
+          }));
     }
 
     for (final Future<?> future : futures) {

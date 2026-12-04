@@ -62,10 +62,9 @@ class BasePromiseTest {
         mode.compose(
             Promise.completed(1),
             v ->
-                Promise.supplyingAsync(
-                    () -> {
-                      throw boom;
-                    }));
+                Promise.supplyingAsync(() -> {
+                  throw boom;
+                }));
     runtime.runNext();
     assertThat(composed.isDone()).isFalse();
     runtime.runPending();
@@ -190,11 +189,10 @@ class BasePromiseTest {
   @Test
   void cancelAll_taskAlreadyRunning_completesNormally() {
     Promise<Integer> result =
-        Promise.supplyingAsync(
-            () -> {
-              PendingPromises.cancelAll();
-              return 5;
-            });
+        Promise.supplyingAsync(() -> {
+          PendingPromises.cancelAll();
+          return 5;
+        });
     runtime.runPending();
 
     assertThat(result.getNow(null)).isEqualTo(5);
