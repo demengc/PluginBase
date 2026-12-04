@@ -186,7 +186,7 @@ public final class Text {
     }
 
     if (locale == null) {
-      return localized(key, BaseManager.getTranslator().getLocale());
+      return localized(key, BaseManager.getTranslator().getLocale(), args);
     }
 
     return MessageFormat.format(BaseManager.getTranslator().get(key, locale), args);
@@ -293,7 +293,7 @@ public final class Text {
     while (matcher.find()) {
       final String key = matcher.group(1);
       final String localizedKey = Text.localized(key, locale, args);
-      matcher.appendReplacement(result, localizedKey);
+      matcher.appendReplacement(result, Matcher.quoteReplacement(localizedKey));
     }
 
     matcher.appendTail(result);
@@ -716,7 +716,7 @@ public final class Text {
       return;
     }
 
-    final String message = MessageFormat.format(localized(key, sender), args);
+    final String message = localized(key, sender, args);
 
     if (message.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
       return;
@@ -765,7 +765,7 @@ public final class Text {
       return;
     }
 
-    final String message = MessageFormat.format(localized(key, sender), args);
+    final String message = localized(key, sender, args);
 
     if (message.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
       return;
