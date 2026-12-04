@@ -31,7 +31,9 @@ import dev.demeng.pluginbase.menu.layout.Menu;
 import dev.demeng.pluginbase.terminable.TerminableConsumer;
 import dev.demeng.pluginbase.terminable.module.TerminableModule;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.Getter;
@@ -39,9 +41,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.Inventory;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -66,50 +70,26 @@ public class MenuManager implements TerminableModule {
    */
   @NotNull @Getter private static final Map<UUID, Integer> openedPages = new HashMap<>();
 
+  /**
+   * Players who are being reopened into the menu they already have open. The close event fired for
+   * their current view during that reopen is not treated as the menu being closed.
+   */
+  private static final Set<UUID> reopening = new HashSet<>();
+
   @Override
   public void setup(@NotNull final TerminableConsumer consumer) {
 
     Events.subscribe(InventoryClickEvent.class, EventPriority.HIGH)
         .filter(event -> event.getClickedInventory() != null)
-        .handler(
-            event -> {
-              final Player p = (Player) event.getWhoClicked();
-              final UUID inventoryUuid = openedMenus.get(p.getUniqueId());
+        .handler(this::handleClick)
+        .bindWith(consumer);
 
-              if (inventoryUuid != null) {
-                event.setCancelled(true);
-
-                if (event.getClickedInventory().getType() == InventoryType.PLAYER) {
-                  return;
-                }
-
-                final Consumer<InventoryClickEvent> actions =
-                    menus.get(inventoryUuid).getActions().get(event.getSlot());
-
-                if (actions != null) {
-                  actions.accept(event);
-                }
-              }
-            })
+    Events.subscribe(InventoryDragEvent.class, EventPriority.HIGH)
+        .handler(this::handleDrag)
         .bindWith(consumer);
 
     Events.subscribe(InventoryCloseEvent.class, EventPriority.MONITOR)
-        .handler(
-            event -> {
-              final Player p = (Player) event.getPlayer();
-              final UUID inventoryUuid = openedMenus.get(p.getUniqueId());
-
-              if (inventoryUuid != null) {
-                final Menu menu = menus.get(inventoryUuid);
-
-                if (menu != null && menu.onClose(event)) {
-                  Schedulers.sync().runLater(() -> menu.open(p), 1L);
-                  return;
-                }
-              }
-
-              cleanup(p, inventoryUuid);
-            })
+        .handler(this::handleClose)
         .bindWith(consumer);
 
     Events.subscribe(PlayerJoinEvent.class, EventPriority.MONITOR)
@@ -121,11 +101,108 @@ public class MenuManager implements TerminableModule {
         .bindWith(consumer);
   }
 
-  private void cleanup(final Player p) {
+  /**
+   * Opens a menu for a player. The player's session is recorded only if the menu's inventory is the
+   * player's open top inventory once {@link Player#openInventory(Inventory)} returns, so an open
+   * cancelled by another listener leaves no session behind. Reopening the menu the player already
+   * has open keeps the session and does not call {@link IMenu#onClose(InventoryCloseEvent)}.
+   *
+   * @param menu The menu to open
+   * @param player The player to open the menu for
+   */
+  public static void open(@NotNull final Menu menu, @NotNull final Player player) {
+    final UUID playerUuid = player.getUniqueId();
+    final UUID menuUuid = menu.getUuid();
+    final boolean reopen = menuUuid.equals(openedMenus.get(playerUuid));
+
+    menus.put(menuUuid, menu);
+
+    if (reopen) {
+      reopening.add(playerUuid);
+    }
+
+    try {
+      player.openInventory(menu.getInventory());
+    } finally {
+      if (reopen) {
+        reopening.remove(playerUuid);
+      }
+    }
+
+    if (menu.getInventory().equals(player.getOpenInventory().getTopInventory())) {
+      openedMenus.put(playerUuid, menuUuid);
+    } else if (reopen) {
+      cleanup(player, menuUuid);
+    } else if (!openedMenus.containsValue(menuUuid)) {
+      menus.remove(menuUuid);
+    }
+  }
+
+  void handleClick(@NotNull final InventoryClickEvent event) {
+    final Player p = (Player) event.getWhoClicked();
+    final UUID inventoryUuid = openedMenus.get(p.getUniqueId());
+
+    if (inventoryUuid == null) {
+      return;
+    }
+
+    event.setCancelled(true);
+
+    if (event.getClickedInventory().getType() == InventoryType.PLAYER) {
+      return;
+    }
+
+    final Menu menu = menus.get(inventoryUuid);
+
+    if (menu == null) {
+      return;
+    }
+
+    final Consumer<InventoryClickEvent> actions = menu.getActions().get(event.getSlot());
+
+    if (actions != null) {
+      actions.accept(event);
+    }
+  }
+
+  void handleDrag(@NotNull final InventoryDragEvent event) {
+    if (!openedMenus.containsKey(event.getWhoClicked().getUniqueId())) {
+      return;
+    }
+
+    final int topSize = event.getView().getTopInventory().getSize();
+
+    if (event.getRawSlots().stream().anyMatch(slot -> slot < topSize)) {
+      event.setCancelled(true);
+    }
+  }
+
+  void handleClose(@NotNull final InventoryCloseEvent event) {
+    final Player p = (Player) event.getPlayer();
+
+    if (reopening.contains(p.getUniqueId())) {
+      return;
+    }
+
+    final UUID inventoryUuid = openedMenus.get(p.getUniqueId());
+
+    if (inventoryUuid != null) {
+      final Menu menu = menus.get(inventoryUuid);
+
+      if (menu != null && menu.onClose(event)) {
+        Schedulers.sync().runLater(() -> menu.open(p), 1L);
+        return;
+      }
+    }
+
+    cleanup(p, inventoryUuid);
+  }
+
+  private static void cleanup(final Player p) {
     cleanup(p, openedMenus.get(p.getUniqueId()));
   }
 
-  private void cleanup(final Player p, @Nullable final UUID menuUuid) {
+  private static void cleanup(final Player p, @Nullable final UUID menuUuid) {
     final UUID playerUuid = p.getUniqueId();
     openedMenus.remove(playerUuid);
     openedPages.remove(playerUuid);
