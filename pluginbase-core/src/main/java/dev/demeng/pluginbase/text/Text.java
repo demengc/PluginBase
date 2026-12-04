@@ -952,6 +952,7 @@ public final class Text {
 
     if (str.isEmpty()) {
       player.sendMessage("");
+      return;
     }
 
     final String colorized = colorize(str);
