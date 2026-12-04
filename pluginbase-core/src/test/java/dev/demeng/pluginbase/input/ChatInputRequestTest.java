@@ -1,5 +1,6 @@
 package dev.demeng.pluginbase.input;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,8 +12,11 @@ import static org.mockito.Mockito.when;
 
 import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.text.Text;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Function;
 import org.bukkit.Server;
+import org.bukkit.conversations.Conversation;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -71,5 +75,57 @@ class ChatInputRequestTest {
     text.verify(() -> Text.tell(player, "&cToo slow"));
     text.verify(() -> Text.clearTitle(player));
     verify(onExit).run();
+  }
+
+  @Test
+  void conversations_keepIndependentRetryStateAndResponses() {
+    text.when(() -> Text.colorize(anyString())).thenAnswer(inv -> inv.getArgument(0));
+    text.when(Text::getPrefix).thenReturn("");
+    final Player other = mock(Player.class);
+    final List<Integer> responses = new ArrayList<>();
+
+    final ChatInputRequest<Integer> request =
+        ChatInputRequest.create(ChatInputRequestTest::parseInt)
+            .withInitialMessage("Enter a number")
+            .withRetryMessage("Not a number")
+            .onFinish(responses::add);
+
+    final Conversation first = request.start(player);
+    final Conversation second = request.start(other);
+
+    first.acceptInput("abc");
+    verify(player).sendRawMessage("&cNot a number");
+
+    second.outputNextPrompt();
+    verify(other).sendRawMessage("Enter a number");
+
+    second.acceptInput("2");
+    first.acceptInput("1");
+
+    assertThat(responses).containsExactly(2, 1);
+    assertThat(first.getState()).isEqualTo(Conversation.ConversationState.ABANDONED);
+    assertThat(second.getState()).isEqualTo(Conversation.ConversationState.ABANDONED);
+  }
+
+  @Test
+  void abandoningReturnedConversation_cancelsRequest() {
+    final Runnable onExit = mock(Runnable.class);
+    final Conversation conversation =
+        ChatInputRequest.create(Function.identity()).onExit(onExit).start(player);
+
+    conversation.abandon();
+
+    text.verify(() -> Text.clearTitle(player));
+    text.verify(() -> Text.tell(eq(player), anyString()), never());
+    verify(onExit).run();
+    assertThat(conversation.getState()).isEqualTo(Conversation.ConversationState.ABANDONED);
+  }
+
+  private static Integer parseInt(final String str) {
+    try {
+      return Integer.parseInt(str);
+    } catch (final NumberFormatException ex) {
+      return null;
+    }
   }
 }

@@ -30,6 +30,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.bukkit.conversations.Conversation;
 import org.bukkit.conversations.ConversationContext;
 import org.bukkit.conversations.ConversationFactory;
 import org.bukkit.conversations.InactivityConversationCanceller;
@@ -55,6 +56,8 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
   private static final String DEFAULT_RETRY_MESSAGE = "Invalid input! Please try again.";
   private static final String DEFAULT_TIMEOUT_MESSAGE = "You did not respond in time!";
   private static final int TIMEOUT_SECONDS = 300;
+  private static final String RESPONSE_KEY = "pluginbase:chat-input-response";
+  private static final String RETRY_KEY = "pluginbase:chat-input-retry";
 
   @NotNull private final Function<@NotNull String, @Nullable T> parser;
 
@@ -66,9 +69,6 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
   @Nullable private String exitValue;
   @Nullable private Consumer<T> consumer;
   @Nullable private Runnable exitRunnable;
-
-  @Nullable private T currentResponse;
-  private boolean firstAttempt = true;
 
   /**
    * Creates a new chat input request builder.
@@ -177,8 +177,9 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
   }
 
   /**
-   * The runnable ran on exit (conversation abandon). This is called both when an input is accepted
-   * and when the input request is cancelled using the configured escape sequence.
+   * The runnable ran on exit (conversation abandon). This is called when an input is accepted, when
+   * the request times out, and when it is cancelled, either with the configured escape sequence or
+   * by abandoning the conversation returned from {@link #start(Player)}.
    *
    * @param exitRunnable The runnable to run on exit
    * @return this
@@ -190,53 +191,59 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
   }
 
   /**
-   * Requests the specified player for input.
+   * Requests the specified player for input. The same request can be started for several players at
+   * once, and each conversation tracks its own retries.
+   *
+   * <p>Abandoning the returned conversation cancels the request: the title is cleared and the
+   * {@link #onExit(Runnable)} runnable runs, as it does when the player types the exit value.
    *
    * @param p The player to request input from
+   * @return The conversation collecting the player's input
    */
-  public void start(@NotNull final Player p) {
+  @NotNull
+  public Conversation start(@NotNull final Player p) {
 
     final String resolvedTitle = resolveTitle();
     final String resolvedSubtitle = resolveSubtitle();
     final String resolvedTimeoutMessage = resolveTimeoutMessage();
     final String resolvedExitValue = resolveExitValue();
 
-    currentResponse = null;
-    firstAttempt = true;
-
     Text.sendTitle(p, resolvedTitle, resolvedSubtitle, 20, TIMEOUT_SECONDS * 20, 20);
 
-    new ConversationFactory(BaseManager.getPlugin())
-        .withModality(false)
-        .withFirstPrompt(this)
-        .withEscapeSequence(resolvedExitValue)
-        .withTimeout(TIMEOUT_SECONDS)
-        .addConversationAbandonedListener(e -> {
-          if (e.getCanceller() instanceof InactivityConversationCanceller) {
-            Text.tell(p, "&c" + resolvedTimeoutMessage);
-          }
+    final Conversation conversation =
+        new ConversationFactory(BaseManager.getPlugin())
+            .withModality(false)
+            .withFirstPrompt(this)
+            .withEscapeSequence(resolvedExitValue)
+            .withTimeout(TIMEOUT_SECONDS)
+            .addConversationAbandonedListener(e -> {
+              if (e.getCanceller() instanceof InactivityConversationCanceller) {
+                Text.tell(p, "&c" + resolvedTimeoutMessage);
+              }
 
-          Text.clearTitle(p);
+              Text.clearTitle(p);
 
-          if (exitRunnable != null) {
-            exitRunnable.run();
-          }
-        })
-        .buildConversation(p)
-        .begin();
+              if (exitRunnable != null) {
+                exitRunnable.run();
+              }
+            })
+            .buildConversation(p);
+    conversation.begin();
+    return conversation;
   }
 
   @Override
   protected boolean isInputValid(
       @NotNull final ConversationContext context, @NotNull final String str) {
 
-    currentResponse = parser.apply(str);
+    final T response = parser.apply(str);
 
-    if (currentResponse == null) {
-      firstAttempt = false;
+    if (response == null) {
+      context.setSessionData(RETRY_KEY, true);
       return false;
     }
 
+    context.setSessionData(RESPONSE_KEY, response);
     return true;
   }
 
@@ -250,7 +257,9 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
     Text.clearTitle(p);
 
     if (consumer != null) {
-      consumer.accept(currentResponse);
+      @SuppressWarnings("unchecked")
+      final T response = (T) context.getSessionData(RESPONSE_KEY);
+      consumer.accept(response);
     }
 
     return Prompt.END_OF_CONVERSATION;
@@ -260,13 +269,12 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
   @Override
   public String getPromptText(@NotNull final ConversationContext context) {
 
-    if (firstAttempt) {
-      if (initialMessage != null) {
-        return Text.colorize(Text.getPrefix() + initialMessage);
-      }
-
-    } else {
+    if (context.getSessionData(RETRY_KEY) != null) {
       return Text.colorize(Text.getPrefix() + "&c" + resolveRetryMessage());
+    }
+
+    if (initialMessage != null) {
+      return Text.colorize(Text.getPrefix() + initialMessage);
     }
 
     return "";
