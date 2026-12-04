@@ -41,7 +41,7 @@ SqlCredentials credentials = SqlCredentials.of(
 );
 ```
 
-With `ssl` enabled, the driver is given `sslMode=VERIFY_IDENTITY`: the connection fails unless the server presents a certificate trusted by the JVM whose host name matches `host`. This applies to custom JDBC URLs as well, and requires MySQL Connector/J 8.0.13 or newer (the default `Sql.MYSQL_DRIVER`).
+With `ssl` enabled, the driver is given `sslMode=VERIFY_IDENTITY`: the connection fails unless the server presents a certificate trusted by the JVM whose host name matches `host`. This applies to custom JDBC URLs as well, and requires MySQL Connector/J 8.0.13 or newer (the default `Sql.MYSQL_DRIVER`). Other drivers, such as PostgreSQL or MariaDB, don't understand this property, so configure TLS in their JDBC URL instead.
 
 ### Creating a connection
 

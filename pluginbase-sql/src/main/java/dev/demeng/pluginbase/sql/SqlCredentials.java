@@ -52,7 +52,8 @@ public final class SqlCredentials {
   /**
    * If the connection should use TLS and verify the server's certificate and host name. The
    * certificate must be trusted by the JVM. Requires MySQL Connector/J 8.0.13 or newer (the default
-   * {@link Sql#MYSQL_DRIVER}). When false, the default JDBC URL connects without encryption.
+   * {@link Sql#MYSQL_DRIVER}). Other drivers ignore this option and need TLS configured in their
+   * JDBC URL. When false, the default JDBC URL connects without encryption.
    */
   private final boolean ssl;
 
