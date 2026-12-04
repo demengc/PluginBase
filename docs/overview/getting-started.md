@@ -113,7 +113,7 @@ PluginBase must be shaded into your plugin JAR and relocated to avoid conflicts 
 {% tab title="Gradle (build.gradle)" %}
 ```groovy
 plugins {
-    id 'com.github.johnrengelman.shadow' version '8.1.1'
+    id 'com.gradleup.shadow' version '9.4.1'
     id 'java'
 }
 
@@ -126,7 +126,7 @@ shadowJar {
 {% tab title="Gradle (build.gradle.kts)" %}
 ```kotlin
 plugins {
-    id("com.github.johnrengelman.shadow") version "8.1.1"
+    id("com.gradleup.shadow") version "9.4.1"
     java
 }
 

@@ -30,7 +30,10 @@ PluginBase streamlines Spigot plugin development by providing ready-to-use compo
 
 ## Version Compatibility
 
-Minecraft 1.8.8+. Java 17+.
+Minecraft 1.8.8+. Java 25+, for both building your plugin and running the server.
+
+Stock Spigot runs on Java 25 from 1.21.9 onward. Older versions need a server build or fork that
+runs on Java 25.
 
 Adventure-based APIs (`Text.parseMini`, `Text.tellComponent`, `mini:` message prefix) require
 Paper at runtime and throw `UnsupportedOperationException` on vanilla Spigot. All other features
