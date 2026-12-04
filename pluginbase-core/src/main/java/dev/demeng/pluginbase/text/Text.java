@@ -689,11 +689,11 @@ public final class Text {
    * Sends a colored and prefixed message to the command sender. Any message equaling null or {@link
    * #IGNORE_MESSAGE_VALUE} (ignore case) will be ignored.
    *
-   * <p>Messages starting with {@code "mini:"} are parsed with MiniMessage when sent to a player.
-   * The prefix is still applied, parsed from its legacy color codes. Text concatenated into a
-   * {@code "mini:"} message is parsed as MiniMessage too, so values from untrusted sources (such as
-   * player names or chat) can inject tags. Pass those values through {@link #tell(CommandSender,
-   * String, TagResolver...)} instead.
+   * <p>Messages starting with {@code "mini:"} are parsed with MiniMessage, for players and the
+   * console alike. The prefix is still applied, parsed from its legacy color codes. Text
+   * concatenated into a {@code "mini:"} message is parsed as MiniMessage too, so values from
+   * untrusted sources (such as player names or chat) can inject tags. Pass those values through
+   * {@link #tell(CommandSender, String, TagResolver...)} instead.
    *
    * @param sender The command sender that will receive the message
    * @param str The message to send
@@ -716,8 +716,7 @@ public final class Text {
    *
    * <p>Use {@code Placeholder.unparsed(name, value)} for values from untrusted sources so that they
    * are inserted as plain text rather than parsed as tags. Messages without the {@code "mini:"}
-   * prefix, and messages sent to non-player senders, are sent as in {@link #tell(CommandSender,
-   * String)} and the resolvers are not applied.
+   * prefix are sent as in {@link #tell(CommandSender, String)} and the resolvers are not applied.
    *
    * @param sender The command sender that will receive the message
    * @param str The message to send
@@ -779,7 +778,7 @@ public final class Text {
    * <p>Combine several resolvers with {@code TagResolver.resolver(...)}. Use {@code
    * Placeholder.unparsed(name, value)} for values from untrusted sources so that they are inserted
    * as plain text rather than parsed as tags. The resolver is not applied to translations without
-   * the {@code "mini:"} prefix or to non-player senders.
+   * the {@code "mini:"} prefix.
    *
    * @param sender The command sender that will receive the message
    * @param key The key of the localized string
@@ -1091,12 +1090,12 @@ public final class Text {
   private static boolean attemptTellMini(
       final CommandSender sender, final String str, final boolean prefixed) {
 
-    if (!(sender instanceof Player player) || !str.startsWith(MINI_PREFIX)) {
+    if (!str.startsWith(MINI_PREFIX)) {
       return false;
     }
 
     try {
-      AdventureBridge.sendMini(player, str.substring(MINI_PREFIX.length()), prefixed);
+      AdventureBridge.sendMini(sender, str.substring(MINI_PREFIX.length()), prefixed);
     } catch (final LinkageError e) {
       throw miniUnsupported(e);
     }
@@ -1110,12 +1109,12 @@ public final class Text {
       final boolean prefixed,
       final TagResolver... resolvers) {
 
-    if (!(sender instanceof Player player) || !str.startsWith(MINI_PREFIX)) {
+    if (!str.startsWith(MINI_PREFIX)) {
       return false;
     }
 
     try {
-      AdventureBridge.sendMini(player, str.substring(MINI_PREFIX.length()), prefixed, resolvers);
+      AdventureBridge.sendMini(sender, str.substring(MINI_PREFIX.length()), prefixed, resolvers);
     } catch (final LinkageError e) {
       throw miniUnsupported(e);
     }
@@ -1147,19 +1146,22 @@ public final class Text {
       return LegacyComponentSerializer.legacySection().serialize(component);
     }
 
-    static void tell(@NotNull final Player player, @NotNull final Component component) {
-      // Paper's Player implements net.kyori.adventure.audience.Audience.
-      // On Spigot, this whole class fails to load (Audience missing) and the
-      // calling boundary catches the resulting LinkageError.
-      ((Audience) player).sendMessage(component);
+    static void tell(@NotNull final CommandSender sender, @NotNull final Component component) {
+      // On Paper every CommandSender, the console included, is an Audience. On Spigot this whole
+      // class fails to load (Audience missing) and the calling boundary catches the LinkageError.
+      if (sender instanceof Audience audience) {
+        audience.sendMessage(component);
+      } else {
+        sender.sendMessage(legacySerialize(component));
+      }
     }
 
     static void sendMini(
-        @NotNull final Player player,
+        @NotNull final CommandSender sender,
         @NotNull final String mini,
         final boolean prefixed,
         @NotNull final TagResolver... resolvers) {
-      tell(player, prefixed ? prefixMini(mini, resolvers) : MINI.deserialize(mini, resolvers));
+      tell(sender, prefixed ? prefixMini(mini, resolvers) : MINI.deserialize(mini, resolvers));
     }
 
     /**
