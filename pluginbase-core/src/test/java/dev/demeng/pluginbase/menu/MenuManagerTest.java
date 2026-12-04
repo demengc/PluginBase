@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import dev.demeng.pluginbase.TestServer;
 import dev.demeng.pluginbase.menu.layout.Menu;
 import dev.demeng.pluginbase.menu.layout.PagedMenu;
 import dev.demeng.pluginbase.menu.model.MenuButton;
@@ -24,7 +24,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.bukkit.Bukkit;
-import org.bukkit.Registry;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
@@ -35,9 +34,9 @@ import org.bukkit.event.inventory.InventoryType.SlotType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.MenuType;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -53,6 +52,11 @@ class MenuManagerTest {
   private MockedStatic<Bukkit> bukkit;
   private MockedStatic<Text> text;
 
+  @BeforeAll
+  static void setUpServer() {
+    TestServer.install();
+  }
+
   @BeforeEach
   void setUp() {
     bukkit = mockStatic(Bukkit.class);
@@ -61,18 +65,6 @@ class MenuManagerTest {
     bukkit
         .when(() -> Bukkit.createInventory(isNull(), anyInt(), any()))
         .thenAnswer(invocation -> inventory(invocation.getArgument(1)));
-
-    // InventoryType's static initializer resolves its menu types through Bukkit's registries.
-    bukkit
-        .when(() -> Bukkit.getRegistry(any()))
-        .thenAnswer(
-            invocation ->
-                mock(
-                    Registry.class,
-                    call ->
-                        call.getMethod().getName().equals("getOrThrow")
-                            ? mock(MenuType.Typed.class)
-                            : RETURNS_DEFAULTS.answer(call)));
   }
 
   @AfterEach
