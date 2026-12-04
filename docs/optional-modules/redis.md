@@ -80,11 +80,11 @@ redis.subscribe("chat", "alerts");
 | `subscribe(String... channels)`                 | `boolean`   | Subscribes to channels not already subscribed. Returns true if at least one new channel was added. |
 | `unsubscribe(String... channels)`               | `void`      | Unsubscribes from the given channels                               |
 | `isSubscribed(String channel)`                  | `boolean`   | Whether the given channel is currently subscribed                  |
-| `publishObject(String channel, Object obj)`     | `boolean`   | Publishes an object (serialized to JSON). Returns true once queued, false if closing or serialization fails. |
-| `publishString(String channel, String str)`     | `boolean`   | Publishes a plain string as is. Returns true once queued, false if closing. |
+| `publishObject(String channel, Object obj)`     | `boolean`   | Publishes an object (serialized to JSON). Returns true once queued, false if closing, serialization fails, or the plugin is shutting down. |
+| `publishString(String channel, String str)`     | `boolean`   | Publishes a plain string as is. Returns true once queued, false if closing or the plugin is shutting down. |
 | `close()`                                       | `void`      | Unsubscribes from all channels and destroys the connection pool    |
 
-Publishing happens asynchronously on the PluginBase async scheduler. A `true` return only means the message was queued: connection or network failures happen later and are logged, not returned.
+Publishing happens asynchronously on the PluginBase async scheduler. A `true` return only means the message was queued: connection or network failures happen later and are logged, not returned. Once the plugin starts tearing down after `disable()`, the scheduler stops accepting work and both methods return false, so publish any final messages from `disable()` itself.
 
 ## Receiving Messages
 

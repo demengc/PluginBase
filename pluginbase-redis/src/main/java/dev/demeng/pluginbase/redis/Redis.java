@@ -35,6 +35,7 @@ import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.logging.Level;
 import javax.annotation.concurrent.GuardedBy;
 import lombok.Getter;
@@ -80,7 +81,7 @@ public class Redis implements IRedis {
   @GuardedBy("lock")
   private final Set<String> requested = new LinkedHashSet<>();
 
-  private boolean closing;
+  private volatile boolean closing;
 
   /**
    * Creates a new Redis manager.
@@ -178,8 +179,9 @@ public class Redis implements IRedis {
    *
    * @param channel Channel to be published into
    * @param obj Object to be published
-   * @return True if the message was queued for publishing, false if this instance is closing or the
-   *     object failed to serialize. Failures while sending are logged, not reported here.
+   * @return True if the message was queued for publishing, false if this instance is closing, the
+   *     object failed to serialize, or the async executor no longer accepts work because the plugin
+   *     is disabling. Failures while sending are logged, not reported here.
    */
   public boolean publishObject(@NotNull final String channel, @NotNull final Object obj) {
 
@@ -201,8 +203,9 @@ public class Redis implements IRedis {
    *
    * @param channel Channel to be published into
    * @param str String to be published
-   * @return True if the message was queued for publishing, false if this instance is closing.
-   *     Failures while sending are logged, not reported here.
+   * @return True if the message was queued for publishing, false if this instance is closing or the
+   *     async executor no longer accepts work because the plugin is disabling. Failures while
+   *     sending are logged, not reported here.
    */
   public boolean publishString(@NotNull final String channel, @NotNull final String str) {
     return this.executePublish(
@@ -222,15 +225,17 @@ public class Redis implements IRedis {
       return false;
     }
 
-    var _ =
-        Schedulers.async()
-            .run(() -> {
-              try (final Jedis jedis = this.jedisPool.getResource()) {
-                jedis.publish(channel, messageJson);
-              } catch (final Exception ex) {
-                Common.error(ex, "Failed to publish Redis message.", false);
-              }
-            });
+    try {
+      this.executor.execute(() -> {
+        try (final Jedis jedis = this.jedisPool.getResource()) {
+          jedis.publish(channel, messageJson);
+        } catch (final Exception ex) {
+          Common.error(ex, "Failed to publish Redis message.", false);
+        }
+      });
+    } catch (final RejectedExecutionException ex) {
+      return false;
+    }
 
     return true;
   }
