@@ -25,6 +25,7 @@
 package dev.demeng.pluginbase.menu.model;
 
 import dev.demeng.pluginbase.menu.layout.Menu;
+import dev.demeng.pluginbase.menu.layout.PagedMenu;
 import dev.demeng.pluginbase.serialize.ItemSerializer;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -55,11 +56,11 @@ public class MenuButton {
   /**
    * Creates a new menu button.
    *
-   * @param slot The slot the button should show up in. Must be less than the inventory size minus
-   *     1. Note that inventory slots start at 0. In single-page menus, this button will be ignored
-   *     and not be placed inside the menu if the slot is negative. In paged menus, this slot must
-   *     be set to -1. If it is higher, the button will be placed in the specified slot on the first
-   *     page. If it is lower, the button will not be placed
+   * @param slot The slot the button should show up in. Must be less than the inventory size. Note
+   *     that inventory slots start at 0. In single-page menus, this button will be ignored and not
+   *     be placed inside the menu if the slot is negative. In paged menus, a slot of -1 lets {@link
+   *     PagedMenu#fill(java.util.List)} pick the slot and page, and a slot within the page places
+   *     the button at that slot on the first page. Any other slot is rejected by {@code fill}
    * @param stack The item stack of the button
    * @param consumer The consumer for the {@link InventoryClickEvent}, which will be accepted when
    *     this button is clicked

@@ -69,6 +69,8 @@ Extend `PagedMenu` and implement a `Settings` object that controls navigation bu
 
 Buttons with slot `-1` are auto-assigned across pages. Buttons with a slot `>= 0` are placed on the first page at that fixed position.
 
+Auto-assigned buttons never land on a navigation button's slot or on a first-page button's slot, so the order of the list doesn't matter. `fill()` throws an `IllegalArgumentException` if a slot is outside the page, two buttons share a slot, an available slot is listed twice, or every available slot is taken by navigation buttons. It places copies of the buttons, so the same list can be reused for another menu. Each menu can only be filled once.
+
 ```java
 import dev.demeng.pluginbase.menu.layout.PagedMenu;
 import dev.demeng.pluginbase.menu.model.MenuButton;

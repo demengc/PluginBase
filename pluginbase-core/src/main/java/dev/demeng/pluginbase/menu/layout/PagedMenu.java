@@ -25,17 +25,17 @@
 package dev.demeng.pluginbase.menu.layout;
 
 import dev.demeng.pluginbase.Common;
-import dev.demeng.pluginbase.exceptions.BaseException;
 import dev.demeng.pluginbase.menu.IMenu;
 import dev.demeng.pluginbase.menu.MenuManager;
 import dev.demeng.pluginbase.menu.model.MenuButton;
 import dev.demeng.pluginbase.serialize.ItemSerializer;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
-import java.util.Queue;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -85,50 +85,127 @@ public abstract class PagedMenu implements IMenu {
   }
 
   /**
-   * Fills the pages with the list of buttons.
+   * Fills the menu with pages of buttons. Buttons with slot {@code -1} take the free available
+   * slots in ascending order, continuing onto new pages as needed. Buttons with a slot of 0 or more
+   * are placed at that slot on the first page. The navigation button slots are kept free on every
+   * page, and the slots of first-page buttons are kept free on the first page. The given buttons
+   * are not modified. A paged menu can only be filled once.
    *
    * @param buttons The buttons that the menu should be filled with
+   * @throws IllegalStateException If the menu has already been filled
+   * @throws IllegalArgumentException If a button slot is below {@code -1}, outside the page, or
+   *     already used by another button or a navigation button, or if the settings place a slot
+   *     outside the page, list an available slot twice, put the previous and next buttons in the
+   *     same slot, or leave no available slot free of navigation buttons
    */
-  public void fill(final List<MenuButton> buttons) {
+  public void fill(@NotNull final List<MenuButton> buttons) {
 
-    Page page = new Page(pageSize, title.replace(CURRENT_PAGE_PLACEHOLDER, "" + 1), settings);
-    pages.add(page);
+    if (!pages.isEmpty()) {
+      throw new IllegalStateException("Paged menu is already filled");
+    }
 
-    for (final MenuButton button : buttons) {
+    final MenuButton previous = settings.getPreviousButton();
+    final MenuButton next = settings.getNextButton();
+    final MenuButton dummyPrevious = settings.getDummyPreviousButton();
+    final MenuButton dummyNext = settings.getDummyNextButton();
 
-      // Slot must be -1 for proper pagination.
-      if (button.getSlot() != -1) {
+    final Set<Integer> navigationSlots = new HashSet<>();
+    for (final MenuButton button : List.of(previous, next, dummyPrevious, dummyNext)) {
+      navigationSlots.add(checkSlot(button.getSlot(), "Navigation button slot"));
+    }
 
-        // Set in the specified slot on first page if slot is higher than -1.
-        if (button.getSlot() > -1) {
-          pages.get(0).addButton(button);
-        }
+    if (previous.getSlot() == next.getSlot()) {
+      throw new IllegalArgumentException(
+          "Previous and next page buttons share slot " + next.getSlot());
+    }
 
+    final Set<Integer> availableSlots = new HashSet<>();
+    final List<Integer> listingSlots = new ArrayList<>();
+
+    for (final Integer slot : settings.getAvailableSlots()) {
+
+      if (slot == null) {
         continue;
       }
 
-      if (page.availableSlots.isEmpty()
-          || page.availableSlots.peek() >= page.getInventory().getSize()) {
-
-        page =
-            new Page(
-                pageSize,
-                title.replace(CURRENT_PAGE_PLACEHOLDER, String.valueOf(pages.size() + 1)),
-                settings);
-        pages.add(page);
+      if (!availableSlots.add(checkSlot(slot, "Available slot"))) {
+        throw new IllegalArgumentException("Duplicate available slot " + slot);
       }
 
-      final Integer slot = page.availableSlots.poll();
-
-      if (slot != null) {
-        button.setSlot(slot);
+      if (!navigationSlots.contains(slot)) {
+        listingSlots.add(slot);
       }
-
-      page.addButton(button);
     }
 
-    pages.get(0).addButton(settings.getDummyPreviousButton());
-    pages.get(pages.size() - 1).addButton(settings.getDummyNextButton());
+    if (listingSlots.isEmpty()) {
+      throw new IllegalArgumentException(
+          "Available slots must include a slot not used by navigation buttons");
+    }
+
+    Collections.sort(listingSlots);
+
+    final List<MenuButton> fixedButtons = new ArrayList<>();
+    final Set<Integer> fixedSlots = new HashSet<>();
+    final List<MenuButton> listedButtons = new ArrayList<>();
+
+    for (final MenuButton button : buttons) {
+
+      if (button.getSlot() == -1) {
+        listedButtons.add(button);
+        continue;
+      }
+
+      final int slot = checkSlot(button.getSlot(), "Button slot");
+
+      if (navigationSlots.contains(slot)) {
+        throw new IllegalArgumentException(
+            "Button slot " + slot + " is used by a navigation button");
+      }
+
+      if (!fixedSlots.add(slot)) {
+        throw new IllegalArgumentException("Duplicate button slot " + slot);
+      }
+
+      fixedButtons.add(button);
+    }
+
+    Page page = addPage(previous, next);
+    fixedButtons.forEach(page::addButton);
+    Iterator<Integer> freeSlots =
+        listingSlots.stream().filter(slot -> !fixedSlots.contains(slot)).iterator();
+
+    for (final MenuButton button : listedButtons) {
+
+      if (!freeSlots.hasNext()) {
+        page = addPage(previous, next);
+        freeSlots = listingSlots.iterator();
+      }
+
+      page.addButton(MenuButton.create(freeSlots.next(), button.getStack(), button.getConsumer()));
+    }
+
+    pages.getFirst().addButton(dummyPrevious);
+    pages.getLast().addButton(dummyNext);
+  }
+
+  private int checkSlot(final int slot, final String name) {
+
+    if (slot < 0 || slot >= pageSize) {
+      throw new IllegalArgumentException(
+          name + " " + slot + " is outside the page (0 to " + (pageSize - 1) + ")");
+    }
+
+    return slot;
+  }
+
+  private Page addPage(final MenuButton previous, final MenuButton next) {
+    final Page page =
+        new Page(
+            title.replace(CURRENT_PAGE_PLACEHOLDER, String.valueOf(pages.size() + 1)),
+            previous,
+            next);
+    pages.add(page);
+    return page;
   }
 
   /**
@@ -184,15 +261,13 @@ public abstract class PagedMenu implements IMenu {
 
   private class Page extends Menu {
 
-    private final Queue<Integer> availableSlots;
-
-    Page(final int pageSize, final String title, final Settings settings) {
+    Page(final String title, final MenuButton previous, final MenuButton next) {
       super(pageSize, title);
 
       super.addButton(
           MenuButton.create(
-              settings.getPreviousButton().getSlot(),
-              settings.getPreviousButton().getStack(),
+              previous.getSlot(),
+              previous.getStack(),
               event -> {
                 final Player p = (Player) event.getWhoClicked();
                 final Integer playerCurrentPage = MenuManager.getOpenedPages().get(p.getUniqueId());
@@ -203,8 +278,8 @@ public abstract class PagedMenu implements IMenu {
 
       super.addButton(
           MenuButton.create(
-              settings.getNextButton().getSlot(),
-              settings.getNextButton().getStack(),
+              next.getSlot(),
+              next.getStack(),
               event -> {
                 final Player p = (Player) event.getWhoClicked();
                 final Integer playerCurrentPage = MenuManager.getOpenedPages().get(p.getUniqueId());
@@ -212,16 +287,6 @@ public abstract class PagedMenu implements IMenu {
                   PagedMenu.this.open(playerCurrentPage + 1, p);
                 }
               }));
-
-      this.availableSlots =
-          settings.getAvailableSlots().stream()
-              .filter(Objects::nonNull)
-              .sorted()
-              .collect(Collectors.toCollection(ArrayDeque::new));
-
-      if (availableSlots.isEmpty()) {
-        throw new BaseException("Available slots cannot be empty");
-      }
     }
 
     @Override
@@ -268,9 +333,11 @@ public abstract class PagedMenu implements IMenu {
     MenuButton getDummyNextButton();
 
     /**
-     * The list of slots that buttons can use. If none of the slots in this list are empty, a new
-     * page will be created. Otherwise, the first available slot will be used. For a simple range of
-     * integers, use {@link IntStream#range(int, int)}.
+     * The list of slots that buttons with slot {@code -1} can use. Each page fills these slots in
+     * ascending order before a new page is created. Slots used by navigation buttons are skipped on
+     * every page, and slots used by first-page buttons are skipped on the first page. Every slot
+     * must be within the page and listed once. For a simple range of integers, use {@link
+     * IntStream#range(int, int)}.
      *
      * @return The list of slots that buttons can use
      */
