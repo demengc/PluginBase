@@ -28,6 +28,7 @@ import com.cryptomorin.xseries.messages.Titles;
 import dev.demeng.pluginbase.Events;
 import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.menu.layout.Menu;
+import dev.demeng.pluginbase.terminable.Terminable;
 import dev.demeng.pluginbase.terminable.TerminableConsumer;
 import dev.demeng.pluginbase.terminable.module.TerminableModule;
 import java.util.HashMap;
@@ -37,6 +38,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.Getter;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -78,6 +80,9 @@ public class MenuManager implements TerminableModule {
 
   @Override
   public void setup(@NotNull final TerminableConsumer consumer) {
+
+    final Terminable closeMenus = MenuManager::closeAll;
+    consumer.bind(closeMenus);
 
     Events.subscribe(InventoryClickEvent.class, EventPriority.HIGH)
         .filter(event -> event.getClickedInventory() != null)
@@ -196,6 +201,34 @@ public class MenuManager implements TerminableModule {
     }
 
     cleanup(p, inventoryUuid);
+  }
+
+  /**
+   * Ends every menu session, then closes the menus players still have open. Called when the module
+   * is closed, after its listeners are unregistered, so no player is left in a menu without click
+   * protection. {@link IMenu#onClose(InventoryCloseEvent)} is not called for these menus.
+   */
+  static void closeAll() {
+    final Map<UUID, Menu> viewed = new HashMap<>();
+    openedMenus.forEach((playerUuid, menuUuid) -> {
+      final Menu menu = menus.get(menuUuid);
+      if (menu != null) {
+        viewed.put(playerUuid, menu);
+      }
+    });
+
+    menus.clear();
+    openedMenus.clear();
+    openedPages.clear();
+    reopening.clear();
+
+    viewed.forEach((playerUuid, menu) -> {
+      final Player player = Bukkit.getPlayer(playerUuid);
+      if (player != null
+          && menu.getInventory().equals(player.getOpenInventory().getTopInventory())) {
+        player.closeInventory();
+      }
+    });
   }
 
   private static void cleanup(final Player p) {
