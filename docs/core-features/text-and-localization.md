@@ -280,7 +280,7 @@ Text.tellLocalizedRaw(player, "goodbye", player.getName());
 | `localized(String key, CommandSender, Object... args)` | Sender's client locale | Primary lookup method |
 | `localized(String key, Locale, Object... args)` | Explicit `Locale` | For non-player contexts |
 | `localizedDef(String key, Object... args)` | Default translator locale | Ignores sender locale |
-| `localizedOrDefault(CommandSender, String key, String default, Object... args)` | Sender's client locale | Falls back to `default` if key is missing |
+| `localizedOrDefault(CommandSender, String key, String default, Object... args)` | Sender's client locale | Falls back to `default` if key is missing; `default` is formatted with the same arguments |
 | `tl(String key, CommandSender, Object... args)` | Sender's client locale | Alias for `localized` |
 | `tl(String key, Locale, Object... args)` | Explicit `Locale` | Alias for `localized` |
 

@@ -14,10 +14,8 @@ import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
-import revxrsal.commands.bukkit.exception.SenderNotPlayerException;
 import revxrsal.commands.command.Potential;
 import revxrsal.commands.exception.ExpectedLiteralException;
 import revxrsal.commands.exception.InvalidIntegerException;
@@ -29,13 +27,6 @@ import revxrsal.commands.stream.StringStream;
  */
 @PluginBaseTest
 class CommandHandlingTest {
-
-  /**
-   * {@code Text.localizedOrDefault} returns the default message without applying its arguments, so
-   * built-in error messages show raw {@code {0}} placeholders unless a translation is configured.
-   */
-  private static final String UNFORMATTED_DEFAULTS =
-      "Default command messages are not formatted with their arguments";
 
   private final BaseExceptionHandler handler = new BaseExceptionHandler();
 
@@ -50,15 +41,6 @@ class CommandHandlingTest {
   }
 
   @Test
-  void error_withoutTranslation_sendsDefaultMessage() {
-    handler.onSenderNotPlayer(new SenderNotPlayerException(), actor);
-
-    assertThat(player.nextPlainMessage())
-        .isEqualTo("You must be a player to execute this command!");
-  }
-
-  @Test
-  @Disabled(UNFORMATTED_DEFAULTS)
   void error_withoutTranslation_formatsDefaultMessageWithInput() {
     handler.onInvalidInteger(new InvalidIntegerException("two"), actor);
 

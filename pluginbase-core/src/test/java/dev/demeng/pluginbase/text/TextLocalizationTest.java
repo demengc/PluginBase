@@ -58,10 +58,12 @@ class TextLocalizationTest {
   }
 
   @Test
-  void localizedOrDefault_usesDefaultOnlyWhenKeyIsMissing() {
-    assertThat(Text.localizedOrDefault(null, "welcome", "fallback {0}", "Steve"))
+  void localizedOrDefault_usesDefaultOnlyWhenKeyIsMissingAndFormatsEither() {
+    assertThat(Text.localizedOrDefault(null, "welcome", "Fallback, {0}", "Steve"))
         .isEqualTo("Welcome, Steve!");
-    assertThat(Text.localizedOrDefault(null, "missing", "fallback")).isEqualTo("fallback");
+    assertThat(Text.localizedOrDefault(null, "missing", "Fallback, {0}", "Steve"))
+        .isEqualTo("Fallback, Steve");
+    assertThat(Text.localizedOrDefault(null, null, "It''s {0}", "Steve")).isEqualTo("It's Steve");
   }
 
   @Test

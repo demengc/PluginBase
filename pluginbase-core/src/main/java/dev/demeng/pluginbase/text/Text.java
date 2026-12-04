@@ -208,14 +208,19 @@ public final class Text {
   }
 
   /**
-   * Gets a localized error message with fallback to a default message. If the localization key
-   * cannot be resolved (returns the key itself), the default message is used instead.
+   * Gets a localized message with fallback to a default message. If the localization key cannot be
+   * resolved (returns the key itself), the default message is used instead.
+   *
+   * <p>Whichever message is used is formatted with {@link MessageFormat} in the sender's locale, so
+   * the default message takes the same {@code {n}} placeholders as the translation. Single quotes
+   * in either must be doubled ({@code ''}) to appear literally, and literal curly braces must be
+   * quoted: {@code '{literal}'}.
    *
    * @param sender The command sender to get the locale of
    * @param key The localization key
    * @param defaultMessage The default message if localization is not available
-   * @param args Arguments for placeholders in the localized message
-   * @return The localized or default message (not colorized)
+   * @param args Arguments for positioned placeholders ({n})
+   * @return The localized or default message, formatted but not colorized
    */
   public static String localizedOrDefault(
       @Nullable final CommandSender sender,
@@ -223,19 +228,17 @@ public final class Text {
       final String defaultMessage,
       final Object... args) {
 
-    if (key == null) {
-      return defaultMessage;
+    final Locale locale = getLocale(sender);
+
+    if (key != null) {
+      final String localized = localized(key, locale, args);
+      // the translator returns the key itself when no translation exists
+      if (!localized.equals(key)) {
+        return localized;
+      }
     }
 
-    final String localized = localized(key, sender, args);
-
-    // If the key wasn't found, the translator returns the key itself
-    // In that case, use the default message
-    if (localized.equals(key)) {
-      return defaultMessage;
-    }
-
-    return localized;
+    return new MessageFormat(defaultMessage, locale).format(args);
   }
 
   /**
