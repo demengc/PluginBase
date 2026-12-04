@@ -74,13 +74,15 @@ public class MessageTransferObject {
    * Obtains {@link MessageTransferObject} from the provided JSON String.
    *
    * @param json Serialized {@link MessageTransferObject} in JSON String
-   * @return Deserialized {@link MessageTransferObject} optional
+   * @return Deserialized {@link MessageTransferObject}, or empty if the JSON is invalid or is
+   *     missing the server ID or message
    */
   @NotNull
   public static Optional<MessageTransferObject> fromJson(@NotNull final String json) {
     try {
       return Optional.ofNullable(
-          GsonProvider.standard().fromJson(json, MessageTransferObject.class));
+              GsonProvider.standard().fromJson(json, MessageTransferObject.class))
+          .filter(mto -> mto.serverId != null && mto.message != null);
     } catch (final Exception ex) {
       return Optional.empty();
     }

@@ -95,6 +95,8 @@ When a message arrives on a subscribed channel, two Bukkit events are fired:
 
 Both events implement `IRedisMessageReceiveEvent` and expose the same properties.
 
+Messages that are not valid PluginBase envelopes (bad JSON, or a missing sender ID or payload) fire no events. They are logged as a warning, with the payload cut to its first 256 characters.
+
 ### Event Properties
 
 | Method                                    | Return Type  | Description                                              |
