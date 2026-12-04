@@ -66,7 +66,7 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 | Method | Returns | Description |
 |---|---|---|
 | `get()` | `ItemStack` | Returns the built item stack |
-| `copy()` | `ItemBuilder` | Returns a new builder sharing the same `ItemStack` reference (not a deep clone) |
+| `copy()` | `ItemBuilder` | Returns a new builder wrapping a clone of the current `ItemStack`, so changes to one do not affect the other |
 
 ## Player heads
 

@@ -98,7 +98,7 @@ Location blockLoc = Locations.toBlockLocation(loc);
 
 ## Sounds
 
-Play vanilla or custom (resource pack) sounds. All `playTo*` methods silently no-op if the sound name is `null` or `"none"`.
+Play vanilla or custom (resource pack) sounds. The name-based `playTo*` methods silently no-op if the sound name is `null` or `"none"`. The `ConfigurationSection` overloads throw a `NullPointerException` if the `sound` key is missing, so set it to `"none"` to play nothing.
 
 ### By name (auto-detecting custom sounds)
 

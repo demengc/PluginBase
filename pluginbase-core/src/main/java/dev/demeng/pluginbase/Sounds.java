@@ -91,6 +91,8 @@ public final class Sounds {
    *
    * @param player The player that will hear the sound
    * @param section The configuration section containing the sound
+   * @throws NullPointerException If the section has no {@code sound} key; use {@code "none"} to
+   *     play nothing
    */
   public static void playToPlayer(
       @NotNull final Player player, @NotNull final ConfigurationSection section) {
@@ -139,6 +141,8 @@ public final class Sounds {
    *
    * @param loc The location to play the sound
    * @param section The configuration section containing the sound
+   * @throws NullPointerException If the section has no {@code sound} key; use {@code "none"} to
+   *     play nothing
    */
   public static void playToLocation(
       @NotNull final Location loc, @NotNull final ConfigurationSection section) {
