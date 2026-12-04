@@ -20,6 +20,15 @@ class CommonTest {
     assertThat(result).containsExactly(1, 3, 4, 5, 9);
   }
 
+  @Test
+  void forEachInt_stopsAtIntegerMaxValue() {
+    final List<Integer> result = new ArrayList<>();
+
+    Common.forEachInt((Integer.MAX_VALUE - 1) + "-" + Integer.MAX_VALUE, result::add);
+
+    assertThat(result).containsExactly(Integer.MAX_VALUE - 1, Integer.MAX_VALUE);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"1,2,", "1,,2", "1-5-", "1-2-3", ""})
   void forEachInt_rejectsEmptyOrExtraParts(final String str) {

@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.IntConsumer;
 import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.bukkit.Bukkit;
@@ -365,9 +366,7 @@ public final class Common {
       final Integer end = Ints.tryParse(rangeArr[1]);
 
       if (start != null && end != null) {
-        for (int i = start; i <= end; i++) {
-          consumer.accept(i);
-        }
+        IntStream.rangeClosed(start, end).forEach(consumer);
 
         return;
       }
