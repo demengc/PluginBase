@@ -8,7 +8,7 @@ The `pluginbase-redis` module wraps Jedis (v7.0.0, shaded and relocated) to prov
 
 ## Dependency
 
-Add `pluginbase-redis` as a dependency. Jedis and commons-pool2 are shaded into the module jar.
+Add `pluginbase-redis` as a dependency. Jedis and the libraries it needs (commons-pool2, org.json and redis-authx-core) are shaded into the module jar. Gson and SLF4J are provided by the server.
 
 ```xml
 <dependency>
