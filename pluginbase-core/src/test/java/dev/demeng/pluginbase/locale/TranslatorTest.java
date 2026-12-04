@@ -62,10 +62,15 @@ class TranslatorTest {
   }
 
   @Test
-  void containsKey_specificLocale_checksOnlyThatLocale() {
+  void containsKey_followsSameFallbackAsGet() {
     translator.add(mockReader(Locale.FRENCH, "bonjour", "Bonjour"));
+    translator.add(mockReader(Locale.ENGLISH, "greeting", "Hello"));
+    translator.add(mockReader(Locale.ROOT, "farewell", "Bye"));
+
     assertThat(translator.containsKey("bonjour", Locale.FRENCH)).isTrue();
     assertThat(translator.containsKey("bonjour", Locale.GERMAN)).isFalse();
+    assertThat(translator.containsKey("greeting", Locale.GERMAN)).isTrue();
+    assertThat(translator.containsKey("farewell")).isTrue();
   }
 
   @Test
