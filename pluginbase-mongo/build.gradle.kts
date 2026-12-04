@@ -13,6 +13,7 @@ tasks.shadowJar {
         include(dependency("org.mongodb:mongodb-driver-sync"))
         include(dependency("org.mongodb:mongodb-driver-core"))
         include(dependency("org.mongodb:bson"))
+        include(dependency("org.mongodb:bson-record-codec"))
     }
 
     relocate("com.mongodb", "dev.demeng.pluginbase.mongo.lib.driver")
