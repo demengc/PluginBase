@@ -29,15 +29,22 @@ import com.google.common.util.concurrent.Uninterruptibles;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.promise.ThreadContext;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Bukkit;
 
 final class ServerThreadLockImpl implements ServerThreadLock {
 
-  // used to mark when the main thread has been obtained and blocked
+  // used to mark when the main thread has been obtained and blocked, or the wait has failed
   private final CountDownLatch obtainedSignal = new CountDownLatch(1);
 
   // used to mark when the lock is closed
   private final CountDownLatch doneSignal = new CountDownLatch(1);
+
+  // set by whichever of signal() and fail() runs first, so a failed wait never blocks the main
+  // thread
+  private final AtomicBoolean settled = new AtomicBoolean();
+
+  private volatile boolean failed;
 
   ServerThreadLockImpl() {
     // already sync - just countdown on obtained & return
@@ -46,11 +53,21 @@ final class ServerThreadLockImpl implements ServerThreadLock {
       return;
     }
 
-    // synchronize with the main thread, then countdown
-    Bukkit.getScheduler().scheduleSyncDelayedTask(BaseManager.getPlugin(), this::signal);
+    PendingServerThreadLocks.add(this);
+    try {
+      // synchronize with the main thread, then countdown
+      Bukkit.getScheduler().scheduleSyncDelayedTask(BaseManager.getPlugin(), this::signal);
 
-    // wait for the main thread to become synchronized
-    await();
+      // returning early would let the caller run without holding the server thread
+      Uninterruptibles.awaitUninterruptibly(this.obtainedSignal);
+    } finally {
+      PendingServerThreadLocks.remove(this);
+    }
+
+    if (this.failed) {
+      throw new IllegalStateException(
+          "The plugin was disabled before the server thread lock was obtained.");
+    }
   }
 
   @Override
@@ -59,12 +76,18 @@ final class ServerThreadLockImpl implements ServerThreadLock {
     this.doneSignal.countDown();
   }
 
-  private void await() {
-    // returning early would let the caller run without holding the server thread
-    Uninterruptibles.awaitUninterruptibly(this.obtainedSignal);
+  void fail() {
+    if (this.settled.compareAndSet(false, true)) {
+      this.failed = true;
+      this.obtainedSignal.countDown();
+    }
   }
 
   private void signal() {
+    if (!this.settled.compareAndSet(false, true)) {
+      return;
+    }
+
     // we're on the main thread now
     // firstly, countdown the obtained latched so the blocked code can start to execute
     this.obtainedSignal.countDown();
