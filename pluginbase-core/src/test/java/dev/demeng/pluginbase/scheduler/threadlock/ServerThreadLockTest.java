@@ -1,77 +1,42 @@
 package dev.demeng.pluginbase.scheduler.threadlock;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.when;
 
-import dev.demeng.pluginbase.TestServer;
-import dev.demeng.pluginbase.plugin.BaseManager;
-import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
+import dev.demeng.pluginbase.testing.PluginBaseTest;
+import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import org.bukkit.Bukkit;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitScheduler;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
+import org.junit.jupiter.api.Timeout;
 
+@PluginBaseTest
 class ServerThreadLockTest {
 
-  private final BukkitScheduler scheduler = mock(BukkitScheduler.class);
-  private final CompletableFuture<Runnable> signalTask = new CompletableFuture<>();
-
-  @BeforeEach
-  void setUp() {
-    TestServer.install();
-    BaseManager.setPlugin(mock(JavaPlugin.class));
-    when(scheduler.scheduleSyncDelayedTask(any(Plugin.class), any(Runnable.class)))
-        .thenAnswer(inv -> {
-          signalTask.complete(inv.getArgument(1));
-          return 1;
-        });
-  }
-
-  @AfterEach
-  void tearDown() {
-    BaseManager.setPlugin(null);
-  }
-
   @Test
-  void obtain_whenInterrupted_stillWaitsForMainThread() throws Exception {
-    final AtomicBoolean mainThreadEntered = new AtomicBoolean();
+  @Timeout(10)
+  void obtain_whenInterrupted_stillWaitsForMainThread(final TestServerMock server)
+      throws InterruptedException {
+    final AtomicBoolean ticking = new AtomicBoolean();
     final AtomicBoolean heldMainThread = new AtomicBoolean();
     final AtomicBoolean interruptRestored = new AtomicBoolean();
     final AtomicReference<Throwable> failure = new AtomicReference<>();
 
     final Thread worker =
         new Thread(() -> {
-          try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
-            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
-            Thread.currentThread().interrupt();
-
-            try (ServerThreadLock lock = ServerThreadLock.obtain()) {
-              heldMainThread.set(mainThreadEntered.get());
-              interruptRestored.set(Thread.currentThread().isInterrupted());
-            }
+          Thread.currentThread().interrupt();
+          try (ServerThreadLock lock = ServerThreadLock.obtain()) {
+            heldMainThread.set(ticking.get());
+            interruptRestored.set(Thread.currentThread().isInterrupted());
           } catch (final Throwable t) {
             failure.set(t);
           }
         });
     worker.start();
 
-    final Runnable signal = signalTask.get(5, TimeUnit.SECONDS);
-    mainThreadEntered.set(true);
-    signal.run();
-    worker.join(TimeUnit.SECONDS.toMillis(5));
+    awaitParkedOrDone(worker);
+    ticking.set(true);
+    server.tickUntil(() -> !worker.isAlive());
 
     assertThat(failure).hasNullValue();
     assertThat(heldMainThread).isTrue();
@@ -79,13 +44,14 @@ class ServerThreadLockTest {
   }
 
   @Test
-  void obtain_whenFailedWhileWaiting_throwsAndLateSignalDoesNotBlock() throws Exception {
+  @Timeout(10)
+  void obtain_whenFailedWhileWaiting_throwsAndLateSignalDoesNotBlock(final TestServerMock server)
+      throws InterruptedException {
     final AtomicReference<Throwable> failure = new AtomicReference<>();
 
     final Thread worker =
         new Thread(() -> {
-          try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class, CALLS_REAL_METHODS)) {
-            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+          try {
             ServerThreadLock.obtain().close();
           } catch (final Throwable t) {
             failure.set(t);
@@ -93,12 +59,20 @@ class ServerThreadLockTest {
         });
     worker.start();
 
-    final Runnable signal = signalTask.get(5, TimeUnit.SECONDS);
+    awaitParkedOrDone(worker);
     PendingServerThreadLocks.failAll();
     worker.join(TimeUnit.SECONDS.toMillis(5));
+    server.getScheduler().performOneTick();
 
     assertThat(worker.isAlive()).isFalse();
     assertThat(failure.get()).isInstanceOf(IllegalStateException.class);
-    assertTimeoutPreemptively(Duration.ofSeconds(5), signal::run);
+  }
+
+  /** Waits until the worker blocks waiting for the main thread, or finishes without blocking. */
+  private static void awaitParkedOrDone(final Thread worker) throws InterruptedException {
+    while (worker.getState() != Thread.State.WAITING
+        && worker.getState() != Thread.State.TERMINATED) {
+      Thread.sleep(1);
+    }
   }
 }

@@ -1,0 +1,50 @@
+package dev.demeng.pluginbase;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.demeng.pluginbase.testing.PluginBaseTest;
+import dev.demeng.pluginbase.testing.TestPlugin;
+import java.io.File;
+import java.nio.file.Files;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+
+@PluginBaseTest
+class YamlConfigTest {
+
+  @Test
+  void create_copiesBundledDefaultIntoDataFolder(final TestPlugin plugin) throws Exception {
+    final YamlConfig config = new YamlConfig("settings");
+
+    assertThat(config.getFile()).isEqualTo(new File(plugin.getDataFolder(), "settings.yml"));
+    assertThat(config.getFile()).exists();
+    assertThat(config.getConfig().getString("greeting")).isEqualTo("&aHello");
+  }
+
+  @Test
+  void create_keepsExistingFileInsteadOfOverwritingIt(final TestPlugin plugin) throws Exception {
+    final File file = new File(plugin.getDataFolder(), "settings.yml");
+    file.getParentFile().mkdirs();
+    Files.writeString(file.toPath(), "config-version: 1\ngreeting: Edited\n");
+
+    final YamlConfig config = new YamlConfig("settings.yml");
+
+    assertThat(config.getConfig().getString("greeting")).isEqualTo("Edited");
+    assertThat(config.isOutdated(2)).isTrue();
+    assertThat(config.isOutdated(1)).isFalse();
+  }
+
+  @Test
+  void saveAndReload_roundTripThroughDisk() throws Exception {
+    final YamlConfig config = new YamlConfig("settings");
+
+    config.getConfig().set("greeting", "Saved");
+    config.save();
+    assertThat(YamlConfiguration.loadConfiguration(config.getFile()).getString("greeting"))
+        .isEqualTo("Saved");
+
+    Files.writeString(config.getFile().toPath(), "greeting: FromDisk\n");
+    config.reload();
+    assertThat(config.getConfig().getString("greeting")).isEqualTo("FromDisk");
+  }
+}

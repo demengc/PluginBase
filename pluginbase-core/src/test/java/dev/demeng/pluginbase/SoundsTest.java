@@ -1,24 +1,20 @@
 package dev.demeng.pluginbase;
 
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.demeng.pluginbase.testing.PluginBaseTest;
+import dev.demeng.pluginbase.testing.TestPlayerMock;
+import dev.demeng.pluginbase.testing.TestServerMock;
 import org.bukkit.Location;
-import org.bukkit.NamespacedKey;
-import org.bukkit.Sound;
-import org.bukkit.World;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.BeforeAll;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockbukkit.mockbukkit.sound.AudioExperience;
+import org.mockbukkit.mockbukkit.world.WorldMock;
 
+@PluginBaseTest
 class SoundsTest {
-
-  @BeforeAll
-  static void setUpServer() {
-    TestServer.install();
-  }
 
   @ParameterizedTest
   @CsvSource({
@@ -27,32 +23,76 @@ class SoundsTest {
     "LEVEL_UP, entity.player.levelup",
     "entity_player_levelup, entity.player.levelup",
   })
-  void playToPlayer_resolvesLegacyAndModernNames(final String name, final String key) {
-    final Player player = mock(Player.class);
-    final Location loc = mock(Location.class);
-    when(player.getLocation()).thenReturn(loc);
+  void playToPlayer_resolvesLegacyAndModernNames(
+      final String name, final String key, final TestServerMock server) {
+    final TestPlayerMock player = server.addPlayer();
 
     Sounds.playToPlayer(player, name, 0.5f, 2f);
 
-    verify(player).playSound(loc, sound(key), 0.5f, 2f);
+    assertThat(player.getHeardSounds())
+        .singleElement()
+        .satisfies(sound -> {
+          assertThat(sound.getSound()).isEqualTo(key);
+          assertThat(sound.getVolume()).isEqualTo(0.5f);
+          assertThat(sound.getPitch()).isEqualTo(2f);
+          assertThat(sound.getLocation()).isEqualTo(player.getLocation());
+        });
   }
 
-  @ParameterizedTest
-  @CsvSource({
-    "ORB_PICKUP, entity.experience_orb.pickup",
-    "ENTITY_EXPERIENCE_ORB_PICKUP, entity.experience_orb.pickup",
-  })
-  void playToLocation_resolvesLegacyAndModernNames(final String name, final String key) {
-    final World world = mock(World.class);
-    final Location loc = mock(Location.class);
-    when(loc.getWorld()).thenReturn(world);
+  @Test
+  void playToPlayer_customPrefix_playsRawSoundKey(final TestServerMock server) {
+    final TestPlayerMock player = server.addPlayer();
 
-    Sounds.playToLocation(loc, name, 1f, 1f);
+    Sounds.playToPlayer(player, "custom:MyPack.Boom", 1f, 1f);
 
-    verify(world).playSound(loc, sound(key), 1f, 1f);
+    assertThat(player.getHeardSounds())
+        .extracting(AudioExperience::getSound)
+        .containsExactly("mypack.boom");
   }
 
-  private static Sound sound(final String key) {
-    return (Sound) TestServer.entry(Sound.class, NamespacedKey.minecraft(key));
+  @Test
+  void playToPlayer_noneOrInvalid_playsNothing(final TestServerMock server) {
+    final TestPlayerMock player = server.addPlayer();
+
+    Sounds.playToPlayer(player, "none", 1f, 1f);
+    Sounds.playToPlayer(player, "NOT_A_SOUND", 1f, 1f);
+
+    assertThat(player.getHeardSounds()).isEmpty();
+    assertThat(server.drainConsole()).anyMatch(line -> line.contains("Invalid sound: NOT_A_SOUND"));
+  }
+
+  @Test
+  void playToPlayer_readsSoundFromConfigSection(final TestServerMock server) {
+    final TestPlayerMock player = server.addPlayer();
+    final YamlConfiguration config = new YamlConfiguration();
+    config.set("sound", "ORB_PICKUP");
+    config.set("volume", 0.25);
+    config.set("pitch", 1.5);
+
+    Sounds.playToPlayer(player, config);
+
+    assertThat(player.getHeardSounds())
+        .singleElement()
+        .satisfies(sound -> {
+          assertThat(sound.getSound()).isEqualTo("entity.experience_orb.pickup");
+          assertThat(sound.getVolume()).isEqualTo(0.25f);
+          assertThat(sound.getPitch()).isEqualTo(1.5f);
+        });
+  }
+
+  @Test
+  void playToLocation_isHeardByPlayersInThatWorld(final TestServerMock server) {
+    final WorldMock world = server.addSimpleWorld("arena");
+    final TestPlayerMock inWorld = server.addPlayer();
+    inWorld.setLocation(new Location(world, 0, 64, 0));
+    final TestPlayerMock elsewhere = server.addPlayer();
+    elsewhere.setLocation(new Location(server.addSimpleWorld("lobby"), 0, 64, 0));
+
+    Sounds.playToLocation(new Location(world, 10, 64, 10), "ORB_PICKUP", 1f, 1f);
+
+    assertThat(inWorld.getHeardSounds())
+        .extracting(AudioExperience::getSound)
+        .containsExactly("entity.experience_orb.pickup");
+    assertThat(elsewhere.getHeardSounds()).isEmpty();
   }
 }
