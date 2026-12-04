@@ -29,7 +29,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.reflect.TypeToken;
 import dev.demeng.pluginbase.event.MergedSubscription;
 import java.lang.reflect.Method;
-import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -84,29 +84,27 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
   }
 
   void register(final Plugin plugin) {
-    final IdentityHashMap<Class<?>, EventPriority> registered = new IdentityHashMap<>();
+    final Map<Class<? extends Event>, EventPriority> registrations = new LinkedHashMap<>();
 
     for (final Map.Entry<Class<? extends Event>, MergedHandlerMapping<T, ? extends Event>> ent :
         this.mappings.entrySet()) {
       final Class<? extends Event> type = ent.getKey();
       final Class<? extends Event> registrationType = getRegistrationClass(type);
+      final EventPriority priority = ent.getValue().getPriority();
 
-      // only register once
-      final EventPriority existing = registered.put(registrationType, ent.getValue().getPriority());
-      if (existing != null) {
-        if (existing != ent.getValue().getPriority()) {
-          throw new RuntimeException(
-              "Unable to register the same event with different priorities: "
-                  + type
-                  + " --> "
-                  + registrationType);
-        }
-        continue;
+      final EventPriority existing = registrations.putIfAbsent(registrationType, priority);
+      if (existing != null && existing != priority) {
+        throw new RuntimeException(
+            "Unable to register the same event with different priorities: "
+                + type
+                + " --> "
+                + registrationType);
       }
-
-      Bukkit.getPluginManager()
-          .registerEvent(registrationType, this, ent.getValue().getPriority(), this, plugin, false);
     }
+
+    registrations.forEach((registrationType, priority) ->
+        Bukkit.getPluginManager()
+            .registerEvent(registrationType, this, priority, this, plugin, false));
   }
 
   @Override
@@ -130,8 +128,7 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
     // check pre-expiry tests
     for (final BiPredicate<MergedSubscription<T>, T> test : this.preExpiryTests) {
       if (test.test(this, handledInstance)) {
-        event.getHandlers().unregister(listener);
-        this.active.set(false);
+        unregister();
         return;
       }
     }
@@ -148,8 +145,7 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
       // check mid-expiry tests
       for (final BiPredicate<MergedSubscription<T>, T> test : this.midExpiryTests) {
         if (test.test(this, handledInstance)) {
-          event.getHandlers().unregister(listener);
-          this.active.set(false);
+          unregister();
           return;
         }
       }
@@ -168,8 +164,7 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
     // check post-expiry tests
     for (final BiPredicate<MergedSubscription<T>, T> test : this.postExpiryTests) {
       if (test.test(this, handledInstance)) {
-        event.getHandlers().unregister(listener);
-        this.active.set(false);
+        unregister();
         return;
       }
     }
@@ -192,19 +187,13 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
 
   @Override
   public boolean unregister() {
-    // already unregistered
-    if (!this.active.getAndSet(false)) {
-      return false;
-    }
+    final boolean wasActive = this.active.getAndSet(false);
 
-    // also remove the handler directly, just in case the event has a really low throughput.
-    // (the event would also be unregistered next time it's called - but this obviously assumes
-    // the event will be called again soon)
     for (final Class<? extends Event> clazz : this.mappings.keySet()) {
       unregisterListener(clazz, this);
     }
 
-    return true;
+    return wasActive;
   }
 
   @NotNull
