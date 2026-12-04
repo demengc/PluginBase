@@ -19,6 +19,7 @@ import java.util.Locale;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -94,6 +95,17 @@ class TextMiniMessageTest {
     final Player player = player();
     Text.tell(player, "mini:<red>Hello");
     assertThat(sentMini(player)).isEqualTo(PREFIX + "<red>Hello");
+  }
+
+  @Test
+  void tell_parsesMiniMessageForConsole() {
+    final ConsoleCommandSender console =
+        mock(ConsoleCommandSender.class, withSettings().extraInterfaces(Audience.class));
+    Text.tell(console, "mini:<red>Hello");
+
+    final ArgumentCaptor<Component> captor = ArgumentCaptor.forClass(Component.class);
+    verify((Audience) console).sendMessage(captor.capture());
+    assertThat(Text.miniMessage().serialize(captor.getValue())).isEqualTo(PREFIX + "<red>Hello");
   }
 
   @Test

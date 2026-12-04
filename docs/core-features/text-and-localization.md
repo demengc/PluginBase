@@ -112,7 +112,7 @@ Pass `null` for either `title` or `subtitle` to send only one.
 
 ## MiniMessage
 
-Prefix any message string with `"mini:"` to parse it as [MiniMessage](https://docs.papermc.io/adventure/minimessage/) instead of legacy color codes. This works with `tell`, `tellRaw`, `tellLocalized`, and `tellLocalizedRaw`.
+Prefix any message string with `"mini:"` to parse it as [MiniMessage](https://docs.papermc.io/adventure/minimessage/) instead of legacy color codes. This works with `tell`, `tellRaw`, `tellLocalized`, and `tellLocalizedRaw`, for players and the console alike.
 
 ```java
 Text.tell(player, "mini:<gradient:red:blue>Rainbow text!</gradient>");
@@ -141,7 +141,7 @@ Text.tellLocalized(player, "welcome", Placeholder.unparsed("name", player.getNam
 | `tellLocalized(CommandSender, String key, TagResolver, Object... args)` | Yes |
 | `tellLocalizedRaw(CommandSender, String key, TagResolver, Object... args)` | No |
 
-The localized variants take a single resolver; combine several with `TagResolver.resolver(...)`. Resolvers only apply to `mini:` messages sent to players. Other messages are sent exactly as the overloads without resolvers would send them.
+The localized variants take a single resolver; combine several with `TagResolver.resolver(...)`. Resolvers only apply to `mini:` messages. Other messages are sent exactly as the overloads without resolvers would send them.
 
 To parse MiniMessage directly to a `Component`:
 
