@@ -19,8 +19,11 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -166,6 +169,72 @@ class SqlStrictTest {
       assertThat(failureOf(sql.executeBatchStrictAsync(batch)))
           .isInstanceOf(BatchUpdateException.class);
       assertThat(countRows()).isZero();
+    }
+
+    @Test
+    void strictAsyncBatchRunsEntriesAsSubmitted() throws Exception {
+      final CountDownLatch bound = new CountDownLatch(1);
+      final CountDownLatch changed = new CountDownLatch(1);
+      final BatchBuilder batch = blockingBatch(bound, changed);
+
+      final Promise<int[]> result = sql.executeBatchStrictAsync(batch);
+      changeWhileRunning(batch, bound, changed);
+
+      assertThat(result.get(10, TimeUnit.SECONDS)).containsExactly(1, 1);
+      assertThat(names()).containsExactly("alice", "bob");
+    }
+
+    @Test
+    void bestEffortAsyncBatchRunsEntriesAsSubmitted() throws Exception {
+      final CountDownLatch bound = new CountDownLatch(1);
+      final CountDownLatch changed = new CountDownLatch(1);
+      final BatchBuilder batch = blockingBatch(bound, changed);
+
+      final Promise<Void> result = sql.executeBatchAsync(batch);
+      changeWhileRunning(batch, bound, changed);
+
+      result.get(10, TimeUnit.SECONDS);
+      assertThat(names()).containsExactly("alice", "bob");
+    }
+
+    /**
+     * Creates a two-entry batch whose first entry signals {@code bound} and then waits for {@code
+     * changed}, so the builder can be changed while the batch is running.
+     */
+    private BatchBuilder blockingBatch(final CountDownLatch bound, final CountDownLatch changed) {
+      return sql.batch(INSERT)
+          .batch(
+              stmt -> {
+                bound.countDown();
+                try {
+                  changed.await(10, TimeUnit.SECONDS);
+                } catch (final InterruptedException ex) {
+                  Thread.currentThread().interrupt();
+                }
+                row(1, "alice").accept(stmt);
+              })
+          .batch(row(2, "bob"));
+    }
+
+    private static void changeWhileRunning(
+        final BatchBuilder batch, final CountDownLatch bound, final CountDownLatch changed)
+        throws InterruptedException {
+      assertThat(bound.await(10, TimeUnit.SECONDS)).isTrue();
+      batch.reset().batch(row(3, "carol"));
+      changed.countDown();
+    }
+
+    private List<String> names() throws SQLException {
+      return sql.queryStrict(
+              "SELECT name FROM players ORDER BY id",
+              rs -> {
+                final List<String> names = new ArrayList<>();
+                while (rs.next()) {
+                  names.add(rs.getString(1));
+                }
+                return names;
+              })
+          .orElseThrow();
     }
 
     @Test

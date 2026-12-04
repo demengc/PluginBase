@@ -93,4 +93,17 @@ public class BatchBuilder {
     handlers.clear();
     return this;
   }
+
+  /**
+   * Copies this builder, so that an asynchronous execution runs the batch as it was when it was
+   * submitted even if this builder is changed or reset afterward.
+   *
+   * @return A new builder with the same owner, statement and handlers
+   */
+  @NotNull
+  BatchBuilder snapshot() {
+    final BatchBuilder copy = new BatchBuilder(owner, statement);
+    copy.handlers.addAll(handlers);
+    return copy;
+  }
 }
