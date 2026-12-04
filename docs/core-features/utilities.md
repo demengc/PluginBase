@@ -102,7 +102,7 @@ Play vanilla or custom (resource pack) sounds. All `playTo*` methods silently no
 
 ### By name (auto-detecting custom sounds)
 
-Pass a `Sound` enum name for vanilla sounds. Prefix with `custom:` for resource pack sounds.
+Pass a vanilla sound name, or prefix the name with `custom:` for resource pack sounds. Vanilla names are resolved through XSeries' `XSound`, so they are case-insensitive and both legacy (1.8) and modern names work on every supported version (for example, `NOTE_PLING` and `BLOCK_NOTE_BLOCK_PLING` play the same sound). If a name doesn't match a sound available on the server, an error is logged and nothing is played.
 
 | Method | Parameters | Description |
 |---|---|---|

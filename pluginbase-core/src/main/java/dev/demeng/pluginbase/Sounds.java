@@ -24,8 +24,10 @@
 
 package dev.demeng.pluginbase;
 
+import com.cryptomorin.xseries.XSound;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.bukkit.Location;
@@ -34,7 +36,14 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-/** Various utilities for playing sound effects. */
+/**
+ * Various utilities for playing sound effects.
+ *
+ * <p>Vanilla sound names are resolved through XSeries' {@link XSound}, so the names are
+ * case-insensitive and both legacy (1.8) and modern names are accepted on every supported server
+ * version, such as {@code NOTE_PLING} and {@code BLOCK_NOTE_BLOCK_PLING}. If a name does not match
+ * a sound available on the running server, an error is logged and nothing is played.
+ */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Sounds {
 
@@ -48,8 +57,8 @@ public final class Sounds {
    * Play a sound to a player.
    *
    * @param player The player that should hear the sound
-   * @param soundName The name of the sound, either the enum name for vanilla sounds, or a custom
-   *     sound name prefixed with {@link #CUSTOM_PREFIX}
+   * @param soundName The name of the sound, either a vanilla sound name, or a custom sound name
+   *     prefixed with {@link #CUSTOM_PREFIX}
    * @param volume The volume of the sound
    * @param pitch The pitch of the sound
    */
@@ -67,16 +76,14 @@ public final class Sounds {
       return;
     }
 
-    final Sound sound;
+    final Optional<Sound> sound = resolveVanilla(soundName);
 
-    try {
-      sound = Sound.valueOf(soundName);
-    } catch (final IllegalArgumentException ex) {
-      Common.error(ex, "Invalid sound: " + soundName, false);
+    if (sound.isEmpty()) {
+      Common.error(null, "Invalid sound: " + soundName, false);
       return;
     }
 
-    playVanillaToPlayer(player, sound, volume, pitch);
+    playVanillaToPlayer(player, sound.get(), volume, pitch);
   }
 
   /**
@@ -98,8 +105,8 @@ public final class Sounds {
    * Play a sound to a location.
    *
    * @param loc The location the sound will be played
-   * @param soundName The name of the sound, either the enum name for vanilla sounds, or a custom
-   *     sound name prefixed with {@link #CUSTOM_PREFIX}
+   * @param soundName The name of the sound, either a vanilla sound name, or a custom sound name
+   *     prefixed with {@link #CUSTOM_PREFIX}
    * @param volume The volume of the sound
    * @param pitch The pitch of the sound
    */
@@ -117,16 +124,14 @@ public final class Sounds {
       return;
     }
 
-    final Sound sound;
+    final Optional<Sound> sound = resolveVanilla(soundName);
 
-    try {
-      sound = Sound.valueOf(soundName);
-    } catch (final IllegalArgumentException ex) {
-      Common.error(ex, "Invalid sound: " + soundName, false);
+    if (sound.isEmpty()) {
+      Common.error(null, "Invalid sound: " + soundName, false);
       return;
     }
 
-    playVanillaToLocation(loc, sound, volume, pitch);
+    playVanillaToLocation(loc, sound.get(), volume, pitch);
   }
 
   /**
@@ -206,5 +211,10 @@ public final class Sounds {
       final float volume,
       final float pitch) {
     Objects.requireNonNull(loc.getWorld(), "World is null").playSound(loc, sound, volume, pitch);
+  }
+
+  @NotNull
+  private static Optional<Sound> resolveVanilla(@NotNull final String soundName) {
+    return XSound.of(soundName).map(XSound::get);
   }
 }
