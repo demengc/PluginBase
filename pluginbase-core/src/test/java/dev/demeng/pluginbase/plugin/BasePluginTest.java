@@ -38,6 +38,14 @@ class BasePluginTest {
   }
 
   @Test
+  void detectPaper_isFalseWithoutPaperBuildInfo() {
+    assertThat(BasePlugin.detectPaper(name -> null)).isFalse();
+    assertThat(
+            BasePlugin.detectPaper(name -> name.equals("java.lang.String") ? String.class : null))
+        .isFalse();
+  }
+
+  @Test
   void disable_closesBoundResourcesAndSubscriptionsThenUnsetsPlugin(
       final TestServerMock server, final TestPlugin plugin) {
     final AtomicInteger closes = new AtomicInteger();

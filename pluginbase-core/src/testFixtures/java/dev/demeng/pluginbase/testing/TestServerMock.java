@@ -59,6 +59,10 @@ public class TestServerMock extends ServerMock {
    * Performs server ticks until the condition holds, for work that hops between async threads and
    * the main thread (such as a promise that continues with a sync stage).
    *
+   * <p>Ticks are performed back to back while waiting on real threads, so server time can advance
+   * by thousands of ticks within a few milliseconds. Any delayed or repeating sync task scheduled
+   * alongside the condition may run far sooner, and far more often, than its delay suggests.
+   *
    * @param condition The condition to wait for
    * @throws AssertionFailedError If the condition does not hold within five seconds
    */

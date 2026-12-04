@@ -32,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockbukkit.mockbukkit.simulate.entity.PlayerSimulation;
 
 @PluginBaseTest
 class MenuManagerTest {
@@ -40,11 +41,13 @@ class MenuManagerTest {
 
   private TestServerMock server;
   private TestPlayerMock player;
+  private PlayerSimulation simulation;
 
   @BeforeEach
   void setUp(final TestServerMock server) {
     this.server = server;
     this.player = server.addPlayer();
+    this.simulation = new PlayerSimulation(player);
   }
 
   @Test
@@ -59,7 +62,7 @@ class MenuManagerTest {
     menu.addButton(4, stack(), event -> clicks.incrementAndGet());
 
     menu.open(player);
-    final InventoryClickEvent event = player.simulateInventoryClick(4);
+    final InventoryClickEvent event = simulation.simulateInventoryClick(4);
 
     assertThat(clicks).hasValue(1);
     assertThat(event.isCancelled()).isTrue();
@@ -73,7 +76,7 @@ class MenuManagerTest {
     menu.open(player);
 
     final InventoryClickEvent event =
-        player.simulateInventoryClick(player.getOpenInventory(), ClickType.LEFT, MENU_SIZE);
+        simulation.simulateInventoryClick(player.getOpenInventory(), ClickType.LEFT, MENU_SIZE);
 
     assertThat(event.isCancelled()).isTrue();
     assertThat(clicks).hasValue(0);
@@ -83,7 +86,7 @@ class MenuManagerTest {
   void clickWithoutOpenMenu_isNotCancelled() {
     player.openInventory(server.createInventory(null, MENU_SIZE));
 
-    assertThat(player.simulateInventoryClick(0).isCancelled()).isFalse();
+    assertThat(simulation.simulateInventoryClick(0).isCancelled()).isFalse();
   }
 
   @ParameterizedTest
@@ -110,7 +113,7 @@ class MenuManagerTest {
     menu.addButton(0, stack(), null);
     menu.open(player);
 
-    player.simulateInventoryClick(0);
+    simulation.simulateInventoryClick(0);
 
     assertThat(clicks).hasValue(0);
   }
@@ -124,7 +127,7 @@ class MenuManagerTest {
     menu.open(player);
     menu.open(player);
     menu.open(player);
-    player.simulateInventoryClick(0);
+    simulation.simulateInventoryClick(0);
 
     assertThat(clicks).hasValue(1);
     assertThat(menu.closes).hasValue(0);
@@ -142,7 +145,7 @@ class MenuManagerTest {
 
     first.open(player);
     second.open(player);
-    player.simulateInventoryClick(0);
+    simulation.simulateInventoryClick(0);
 
     assertThat(first.closes).hasValue(1);
     assertThat(firstClicks).hasValue(0);
@@ -202,17 +205,17 @@ class MenuManagerTest {
     final List<Menu> pages = menu.getPages();
 
     menu.open(player);
-    player.simulateInventoryClick(8);
+    simulation.simulateInventoryClick(8);
     assertThat(openTopInventory()).isSameAs(pages.get(0).getInventory());
     server.getScheduler().performOneTick();
     assertThat(openTopInventory()).isSameAs(pages.get(1).getInventory());
     assertThat(MenuManager.getOpenedPages()).containsEntry(player.getUniqueId(), 1);
 
-    player.simulateInventoryClick(8);
+    simulation.simulateInventoryClick(8);
     server.getScheduler().performOneTick();
     assertThat(openTopInventory()).isSameAs(pages.get(1).getInventory());
 
-    player.simulateInventoryClick(7);
+    simulation.simulateInventoryClick(7);
     server.getScheduler().performOneTick();
     assertThat(openTopInventory()).isSameAs(pages.get(0).getInventory());
     assertThat(MenuManager.getOpenedPages()).containsEntry(player.getUniqueId(), 0);
@@ -231,7 +234,7 @@ class MenuManagerTest {
     final List<Menu> pages = menu.getPages();
 
     menu.open(player);
-    player.simulateInventoryClick(8);
+    simulation.simulateInventoryClick(8);
     server.getScheduler().performTicks(2);
 
     assertThat(closes).hasValue(0);
@@ -248,7 +251,7 @@ class MenuManagerTest {
     final PagedMenu menu = pagedMenu(10);
 
     menu.open(player);
-    player.simulateInventoryClick(8);
+    simulation.simulateInventoryClick(8);
     player.closeInventory();
     server.getScheduler().performOneTick();
 
@@ -261,7 +264,7 @@ class MenuManagerTest {
     final Menu page = pagedMenu(10).getPages().get(1);
     page.open(player);
 
-    player.simulateInventoryClick(7);
+    simulation.simulateInventoryClick(7);
     server.getScheduler().performOneTick();
 
     assertThat(openTopInventory()).isSameAs(page.getInventory());
