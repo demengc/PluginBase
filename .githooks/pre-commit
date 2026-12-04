@@ -2,18 +2,13 @@
 
 set -e
 
-java_files=$(git diff --cached --name-only --diff-filter=ACM | grep '\.java$' || true)
-
-if [ -z "$java_files" ]; then
+if git diff --cached --quiet --diff-filter=ACM -- '*.java'; then
     exit 0
 fi
 
-echo "Running Spotless on staged Java files..."
+echo "Checking Java formatting with Spotless..."
 
-if ! ./gradlew spotlessApply --quiet; then
-    echo "Spotless formatting failed."
+if ! ./gradlew spotlessCheck --quiet; then
+    echo "Spotless found formatting issues. Run ./gradlew fix, stage the changes, and commit again."
     exit 1
 fi
-
-echo "$java_files" | xargs git add
-echo "Spotless formatting applied and files re-staged."
