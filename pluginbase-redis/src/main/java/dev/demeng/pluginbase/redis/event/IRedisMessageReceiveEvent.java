@@ -68,7 +68,7 @@ public interface IRedisMessageReceiveEvent {
    *
    * @param objectClass Object class
    * @param <T> Object type
-   * @return Parsed object, or null if it cannot be parsed
+   * @return Parsed object, or an empty optional if it cannot be parsed
    */
   @SuppressWarnings("Make sure the recieved message can really be converted to provided type!")
   @NotNull
