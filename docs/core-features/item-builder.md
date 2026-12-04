@@ -48,7 +48,7 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 | `clearEnchants()` | | Removes all enchantments |
 | `flags(ItemFlag...)` | Flags to add | Adds item flags |
 | `clearFlags()` | | Removes all item flags |
-| `unbreakable(boolean)` | true/false | Sets unbreakable state |
+| `unbreakable(boolean)` | true/false (1.11+, ignored on older versions) | Sets unbreakable state |
 | `glow(boolean)` | true/false | Adds Unbreaking I + `HIDE_ENCHANTS` for a visual glow effect |
 | `modelData(Integer)` | Custom model data (1.14+, ignored on older versions) | Sets custom model data for resource packs |
 
@@ -58,7 +58,7 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 |---|---|---|
 | `skullOwner(String)` | Player name | Sets skull owner by name (player heads only) |
 | `skullOwner(UUID)` | Player UUID | Sets skull owner by UUID (player heads only) |
-| `skullTexture(String)` | Base64-encoded texture | Sets a custom skull texture (player heads only) |
+| `skullTexture(String)` | Base64-encoded texture | Sets a custom skull texture through XSeries' `XSkull` (player heads only). Logs an error and leaves the item unchanged if the texture is invalid |
 | `armorColor(Color)` | Bukkit `Color` | Sets leather armor color (leather armor only) |
 
 ### Utilities
