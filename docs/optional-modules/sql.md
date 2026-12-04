@@ -52,6 +52,10 @@ Sql sql = new Sql(Sql.MYSQL_DRIVER, Sql.DEFAULT_JDBC_URL, credentials);
 | `Sql.MYSQL_LEGACY_DRIVER` | `com.mysql.jdbc.Driver` |
 | `Sql.DEFAULT_JDBC_URL` | `jdbc:mysql://{host}:{port}/{database}?autoReconnect=true&useSSL=false` |
 
+### JDBC driver
+
+`pluginbase-sql` does not ship a JDBC driver. Spigot and Paper bundle MySQL Connector/J, so the default `Sql.MYSQL_DRIVER` works on those servers without extra setup. Any other driver (MariaDB, PostgreSQL, and so on) has to be provided by your plugin, either shaded into its jar or declared under `libraries` in `plugin.yml`.
+
 ## Best-effort and strict modes
 
 | | Best-effort | Strict |
