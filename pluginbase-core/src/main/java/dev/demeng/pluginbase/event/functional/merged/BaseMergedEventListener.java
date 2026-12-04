@@ -29,9 +29,6 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.reflect.TypeToken;
 import dev.demeng.pluginbase.event.MergedSubscription;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -208,17 +205,6 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
     }
 
     return true;
-  }
-
-  @Override
-  public Collection<Object> getFunctions() {
-    final List<Object> functions = new ArrayList<>();
-    Collections.addAll(functions, this.filters);
-    Collections.addAll(functions, this.preExpiryTests);
-    Collections.addAll(functions, this.midExpiryTests);
-    Collections.addAll(functions, this.postExpiryTests);
-    Collections.addAll(functions, this.handlers);
-    return functions;
   }
 
   @NotNull

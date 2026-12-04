@@ -60,15 +60,6 @@ public final class Common {
    */
   public static final boolean SPIGOT = checkClass("net.md_5.bungee.api.ChatColor") != null;
 
-  /**
-   * The error message for players when an internal error occurs.
-   *
-   * @deprecated Use {@link #getPlayersErrorMessage()}, which includes the plugin name.
-   */
-  @Deprecated
-  public static final String PLAYERS_ERROR_MESSAGE =
-      "&6An internal error has occurred. Check the console for more information.";
-
   // ---------------------------------------------------------------------------------
   // PLUGIN INFORMATION
   // ---------------------------------------------------------------------------------
