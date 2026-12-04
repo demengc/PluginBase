@@ -44,8 +44,8 @@ public interface Translator {
   }
 
   /**
-   * Returns whether this translator contains a localized message for the given key, using the
-   * current {@link #getLocale()}.
+   * Returns whether {@link #get(String)} would find a message for the given key, checking the
+   * current {@link #getLocale()} and then {@link Locale#ROOT}.
    *
    * @param key Key to check for
    * @return {@code true} if this translator has a localized message for the key
@@ -53,10 +53,11 @@ public interface Translator {
   boolean containsKey(@NotNull String key);
 
   /**
-   * Returns whether this translator contains a localized message for the given key.
+   * Returns whether {@link #get(String, Locale)} would find a message for the given key, checking
+   * the given locale, then the default {@link #getLocale()}, then {@link Locale#ROOT}.
    *
    * @param key Key to check for
-   * @param locale Locale to check in
+   * @param locale Locale to check first
    * @return {@code true} if this translator has a localized message for the key
    */
   boolean containsKey(@NotNull String key, @NotNull Locale locale);

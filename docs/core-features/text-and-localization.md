@@ -325,8 +325,8 @@ BaseManager.getTranslator().addResourceBundleFromFolder("messages");
 |---|---|
 | `get(String key)` | Gets message for key using default locale |
 | `get(String key, Locale)` | Gets message for key using specified locale |
-| `containsKey(String key)` | Checks if key exists in default locale |
-| `containsKey(String key, Locale)` | Checks if key exists in specified locale |
+| `containsKey(String key)` | Checks if `get(key)` would find a message (default locale, then root) |
+| `containsKey(String key, Locale)` | Checks if `get(key, locale)` would find a message (specified locale, then default locale, then root) |
 | `setLocale(Locale)` | Changes the default locale |
 | `getLocale()` | Returns the current default locale |
 | `add(LocaleReader)` | Registers a custom `LocaleReader` |
