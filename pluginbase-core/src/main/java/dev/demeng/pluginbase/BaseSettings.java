@@ -28,7 +28,8 @@ import dev.demeng.pluginbase.plugin.BasePlugin;
 import java.util.Objects;
 import lombok.Data;
 import org.bukkit.configuration.ConfigurationSection;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Settings for the plugin base. Most of these methods should be overridden to suit your needs.
@@ -59,9 +60,9 @@ public interface BaseSettings {
   /**
    * The color scheme of the plugin.
    *
-   * @return The color scheme
+   * @return The color scheme, or null to use none
    */
-  default ColorScheme colorScheme() {
+  default @Nullable ColorScheme colorScheme() {
     return null;
   }
 
@@ -91,14 +92,15 @@ public interface BaseSettings {
   @Data
   class ColorScheme {
 
+    // @NonNull is redundant under @NullMarked but makes Lombok generate runtime null checks.
     /** The primary color, used as &p. */
-    @NotNull private final String primary;
+    @NonNull private final String primary;
 
     /** The secondary color, used as &s. */
-    @NotNull private final String secondary;
+    @NonNull private final String secondary;
 
     /** The tertiary color, used as &t. */
-    @NotNull private final String tertiary;
+    @NonNull private final String tertiary;
 
     /**
      * Gets the color scheme from a configuration section.
@@ -106,8 +108,7 @@ public interface BaseSettings {
      * @param section The configuration section containing the color scheme
      * @return The color scheme from the configuration section
      */
-    @NotNull
-    public static ColorScheme fromConfig(@NotNull final ConfigurationSection section) {
+    public static ColorScheme fromConfig(final ConfigurationSection section) {
       return new ColorScheme(
           Objects.requireNonNull(section.getString("primary"), "Primary color is null"),
           Objects.requireNonNull(section.getString("secondary"), "Secondary color is null"),

@@ -28,7 +28,6 @@ package dev.demeng.pluginbase.cooldown;
 import java.util.OptionalLong;
 import java.util.concurrent.TimeUnit;
 import lombok.Getter;
-import org.jetbrains.annotations.NotNull;
 
 /** A cooldown lasting a specified amount of time. */
 public class Cooldown {
@@ -48,7 +47,6 @@ public class Cooldown {
    * @param ticks The number of ticks
    * @return The new Cooldown
    */
-  @NotNull
   public static Cooldown ofTicks(final long ticks) {
     return new Cooldown(ticks * 50, TimeUnit.MILLISECONDS);
   }
@@ -60,8 +58,7 @@ public class Cooldown {
    * @param unit The unit of time
    * @return The new Cooldown
    */
-  @NotNull
-  public static Cooldown of(final long amount, @NotNull final TimeUnit unit) {
+  public static Cooldown of(final long amount, final TimeUnit unit) {
     return new Cooldown(amount, unit);
   }
 
@@ -134,7 +131,6 @@ public class Cooldown {
    *
    * @return The last call time
    */
-  @NotNull
   public OptionalLong getLastTested() {
     return this.lastTested == 0 ? OptionalLong.empty() : OptionalLong.of(this.lastTested);
   }
@@ -160,7 +156,6 @@ public class Cooldown {
    *
    * @return A cloned Cooldown instance
    */
-  @NotNull
   public Cooldown copy() {
     return new Cooldown(this.duration, TimeUnit.MILLISECONDS);
   }

@@ -25,7 +25,6 @@
 package dev.demeng.pluginbase.di.container;
 
 import dev.demeng.pluginbase.terminable.Terminable;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * A dependency injection container that manages singleton instances with auto-injection.
@@ -78,7 +77,6 @@ public interface DependencyContainer extends Terminable {
    *
    * @return A new builder instance
    */
-  @NotNull
   static Builder builder() {
     return SimpleDependencyContainer.builder();
   }
@@ -93,8 +91,7 @@ public interface DependencyContainer extends Terminable {
    * @param <T> The type parameter
    * @return This container for method chaining
    */
-  @NotNull
-  <T> DependencyContainer register(@NotNull T instance);
+  <T> DependencyContainer register(T instance);
 
   /**
    * Registers an instance in the container with an explicit type.
@@ -127,8 +124,7 @@ public interface DependencyContainer extends Terminable {
    * @return This container for method chaining
    * @throws dev.demeng.pluginbase.di.exception.TypeMismatchException if instance is not assignable
    */
-  @NotNull
-  <T> DependencyContainer register(@NotNull Class<T> type, @NotNull T instance);
+  <T> DependencyContainer register(Class<T> type, T instance);
 
   /**
    * Gets an instance of the specified type from the container.
@@ -145,8 +141,7 @@ public interface DependencyContainer extends Terminable {
    * @throws dev.demeng.pluginbase.di.exception.DependencyException if a circular dependency is
    *     detected or instance creation fails
    */
-  @NotNull
-  <T> T getInstance(@NotNull Class<T> type);
+  <T> T getInstance(Class<T> type);
 
   /**
    * Checks if an instance is registered for the given type.
@@ -154,7 +149,7 @@ public interface DependencyContainer extends Terminable {
    * @param type The class type to check
    * @return True if an instance is registered, false otherwise
    */
-  boolean hasInstance(@NotNull Class<?> type);
+  boolean hasInstance(Class<?> type);
 
   /**
    * Builder for creating and configuring a {@link DependencyContainer}.
@@ -186,8 +181,7 @@ public interface DependencyContainer extends Terminable {
      * @param instance The instance to register
      * @return This builder for method chaining
      */
-    @NotNull
-    Builder register(@NotNull Object instance);
+    Builder register(Object instance);
 
     /**
      * Registers an instance in the container with an explicit type.
@@ -214,15 +208,13 @@ public interface DependencyContainer extends Terminable {
      * @return This builder for method chaining
      * @throws dev.demeng.pluginbase.di.exception.TypeMismatchException if instance is not
      */
-    @NotNull
-    <T> Builder register(@NotNull Class<T> type, @NotNull T instance);
+    <T> Builder register(Class<T> type, T instance);
 
     /**
      * Builds and returns the configured dependency container.
      *
      * @return A new {@link DependencyContainer} instance
      */
-    @NotNull
     DependencyContainer build();
   }
 }

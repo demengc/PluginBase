@@ -27,7 +27,6 @@ package dev.demeng.pluginbase.di;
 import dev.demeng.pluginbase.di.container.DependencyContainer;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Utility class for creating and working with dependency injection containers.
@@ -79,7 +78,6 @@ public final class DependencyInjection {
    *
    * @return A new {@link DependencyContainer.Builder} instance
    */
-  @NotNull
   public static DependencyContainer.Builder builder() {
     return DependencyContainer.builder();
   }
@@ -92,7 +90,6 @@ public final class DependencyInjection {
    *
    * @return A new {@link DependencyContainer} instance
    */
-  @NotNull
   public static DependencyContainer create() {
     return builder().build();
   }

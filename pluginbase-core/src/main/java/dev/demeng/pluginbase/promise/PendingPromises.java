@@ -32,7 +32,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.jetbrains.annotations.ApiStatus;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Tracks promises whose task has been handed to a scheduler but has not started yet.
@@ -47,11 +46,11 @@ public final class PendingPromises {
 
   private static final Set<BasePromise<?>> PENDING = ConcurrentHashMap.newKeySet();
 
-  static void add(@NotNull final BasePromise<?> promise) {
+  static void add(final BasePromise<?> promise) {
     PENDING.add(promise);
   }
 
-  static void remove(@NotNull final BasePromise<?> promise) {
+  static void remove(final BasePromise<?> promise) {
     PENDING.remove(promise);
   }
 

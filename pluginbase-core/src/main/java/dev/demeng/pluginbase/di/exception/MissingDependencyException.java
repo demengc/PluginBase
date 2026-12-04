@@ -24,8 +24,6 @@
 
 package dev.demeng.pluginbase.di.exception;
 
-import org.jetbrains.annotations.NotNull;
-
 /**
  * Thrown when a required dependency cannot be resolved.
  *
@@ -44,7 +42,7 @@ public class MissingDependencyException extends DependencyException {
    *
    * @param type The type that could not be resolved
    */
-  public MissingDependencyException(@NotNull final Class<?> type) {
+  public MissingDependencyException(final Class<?> type) {
     super("No binding found for: " + type.getName());
   }
 
@@ -53,7 +51,7 @@ public class MissingDependencyException extends DependencyException {
    *
    * @param message The error message
    */
-  public MissingDependencyException(@NotNull final String message) {
+  public MissingDependencyException(final String message) {
     super(message);
   }
 }

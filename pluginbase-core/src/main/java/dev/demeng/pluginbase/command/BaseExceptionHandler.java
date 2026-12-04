@@ -29,7 +29,6 @@ import dev.demeng.pluginbase.Time;
 import dev.demeng.pluginbase.Time.DurationFormatter;
 import dev.demeng.pluginbase.text.Text;
 import java.util.Locale;
-import org.jetbrains.annotations.NotNull;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
 import revxrsal.commands.bukkit.exception.BukkitExceptionHandler;
 import revxrsal.commands.bukkit.exception.EmptyEntitySelectorException;
@@ -215,8 +214,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * <p>Locale key: {@code commands.enum-not-found}
    */
   @Override
-  public void onEnumNotFound(
-      @NotNull final EnumNotFoundException e, @NotNull final BukkitCommandActor actor) {
+  public void onEnumNotFound(final EnumNotFoundException e, final BukkitCommandActor actor) {
     Text.tell(
         actor.sender(),
         Text.localizedOrDefault(
@@ -229,8 +227,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * <p>Locale key: {@code commands.expected-literal}
    */
   @Override
-  public void onExpectedLiteral(
-      @NotNull final ExpectedLiteralException e, @NotNull final BukkitCommandActor actor) {
+  public void onExpectedLiteral(final ExpectedLiteralException e, final BukkitCommandActor actor) {
     Text.tell(
         actor.sender(),
         Text.localizedOrDefault(
@@ -252,8 +249,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * </ul>
    */
   @Override
-  public void onInputParse(
-      @NotNull final InputParseException e, @NotNull final BukkitCommandActor actor) {
+  public void onInputParse(final InputParseException e, final BukkitCommandActor actor) {
     switch (e.cause()) {
       case INVALID_ESCAPE_CHARACTER ->
           Text.tell(
@@ -289,9 +285,9 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    */
   @Override
   public void onInvalidListSize(
-      @NotNull final InvalidListSizeException e,
-      @NotNull final BukkitCommandActor actor,
-      @NotNull final ParameterNode<BukkitCommandActor, ?> parameter) {
+      final InvalidListSizeException e,
+      final BukkitCommandActor actor,
+      final ParameterNode<BukkitCommandActor, ?> parameter) {
     if (e.inputSize() < e.minimum()) {
       Text.tell(
           actor.sender(),
@@ -324,9 +320,9 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    */
   @Override
   public void onInvalidStringSize(
-      @NotNull final InvalidStringSizeException e,
-      @NotNull final BukkitCommandActor actor,
-      @NotNull final ParameterNode<BukkitCommandActor, ?> parameter) {
+      final InvalidStringSizeException e,
+      final BukkitCommandActor actor,
+      final ParameterNode<BukkitCommandActor, ?> parameter) {
     if (e.input().length() < e.minimum()) {
       Text.tell(
           actor.sender(),
@@ -355,8 +351,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * <p>Locale key: {@code commands.invalid-boolean}
    */
   @Override
-  public void onInvalidBoolean(
-      @NotNull final InvalidBooleanException e, @NotNull final BukkitCommandActor actor) {
+  public void onInvalidBoolean(final InvalidBooleanException e, final BukkitCommandActor actor) {
     Text.tell(
         actor.sender(),
         Text.localizedOrDefault(
@@ -372,8 +367,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * <p>Locale key: {@code commands.invalid-decimal}
    */
   @Override
-  public void onInvalidDecimal(
-      @NotNull final InvalidDecimalException e, @NotNull final BukkitCommandActor actor) {
+  public void onInvalidDecimal(final InvalidDecimalException e, final BukkitCommandActor actor) {
     Text.tell(
         actor.sender(),
         Text.localizedOrDefault(
@@ -386,8 +380,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * <p>Locale key: {@code commands.invalid-integer}
    */
   @Override
-  public void onInvalidInteger(
-      @NotNull final InvalidIntegerException e, @NotNull final BukkitCommandActor actor) {
+  public void onInvalidInteger(final InvalidIntegerException e, final BukkitCommandActor actor) {
     Text.tell(
         actor.sender(),
         Text.localizedOrDefault(
@@ -400,8 +393,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * <p>Locale key: {@code commands.invalid-uuid}
    */
   @Override
-  public void onInvalidUUID(
-      @NotNull final InvalidUUIDException e, @NotNull final BukkitCommandActor actor) {
+  public void onInvalidUUID(final InvalidUUIDException e, final BukkitCommandActor actor) {
     Text.tell(
         actor.sender(),
         Text.localizedOrDefault(
@@ -415,9 +407,9 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    */
   @Override
   public void onMissingArgument(
-      @NotNull final MissingArgumentException e,
-      @NotNull final BukkitCommandActor actor,
-      @NotNull final ParameterNode<BukkitCommandActor, ?> parameter) {
+      final MissingArgumentException e,
+      final BukkitCommandActor actor,
+      final ParameterNode<BukkitCommandActor, ?> parameter) {
     Text.tell(
         actor.sender(),
         Text.localizedOrDefault(
@@ -434,8 +426,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * <p>Locale key: {@code commands.no-permission}
    */
   @Override
-  public void onNoPermission(
-      @NotNull final NoPermissionException e, @NotNull final BukkitCommandActor actor) {
+  public void onNoPermission(final NoPermissionException e, final BukkitCommandActor actor) {
     Text.tell(
         actor.sender(),
         Text.localizedOrDefault(
@@ -454,9 +445,9 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    */
   @Override
   public void onNumberNotInRange(
-      @NotNull final NumberNotInRangeException e,
-      @NotNull final BukkitCommandActor actor,
-      @NotNull final ParameterNode<BukkitCommandActor, Number> parameter) {
+      final NumberNotInRangeException e,
+      final BukkitCommandActor actor,
+      final ParameterNode<BukkitCommandActor, Number> parameter) {
     if (e.input().doubleValue() < e.minimum()) {
       Text.tell(
           actor.sender(),
@@ -487,8 +478,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * commands.invalid-help-page.multiple}.
    */
   @Override
-  public void onInvalidHelpPage(
-      @NotNull final InvalidHelpPageException e, @NotNull final BukkitCommandActor actor) {
+  public void onInvalidHelpPage(final InvalidHelpPageException e, final BukkitCommandActor actor) {
     if (e.numberOfPages() == 1) {
       Text.tell(
           actor.sender(),
@@ -515,8 +505,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * <p>Locale key: {@code commands.unknown-command}
    */
   @Override
-  public void onUnknownCommand(
-      @NotNull final UnknownCommandException e, @NotNull final BukkitCommandActor actor) {
+  public void onUnknownCommand(final UnknownCommandException e, final BukkitCommandActor actor) {
     Text.tell(
         actor.sender(),
         Text.localizedOrDefault(
@@ -529,8 +518,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * <p>Locale key: {@code commands.value-not-allowed}
    */
   @Override
-  public void onValueNotAllowed(
-      @NotNull final ValueNotAllowedException e, @NotNull final BukkitCommandActor actor) {
+  public void onValueNotAllowed(final ValueNotAllowedException e, final BukkitCommandActor actor) {
     final String allowedValues = String.join("&c, &e", e.allowedValues());
     Text.tell(
         actor.sender(),
@@ -550,7 +538,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    */
   @Override
   public void onCommandInvocation(
-      @NotNull final CommandInvocationException e, @NotNull final BukkitCommandActor actor) {
+      final CommandInvocationException e, final BukkitCommandActor actor) {
     Text.tell(
         actor.sender(),
         Text.localizedOrDefault(
@@ -568,7 +556,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    */
   @Override
   public void onUnknownParameter(
-      @NotNull final UnknownParameterException e, @NotNull final BukkitCommandActor actor) {
+      final UnknownParameterException e, final BukkitCommandActor actor) {
     if (e.shorthand()) {
       Text.tell(
           actor.sender(),
@@ -595,8 +583,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
    * <p>Locale key: {@code commands.cooldown}
    */
   @Override
-  public void onCooldown(
-      @NotNull final CooldownException e, @NotNull final BukkitCommandActor actor) {
+  public void onCooldown(final CooldownException e, final BukkitCommandActor actor) {
     Text.tell(
         actor.sender(),
         Text.localizedOrDefault(

@@ -35,6 +35,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /** A collection of utility methods for delegating Java 8 functions. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -138,7 +139,7 @@ public final class Delegates {
    * @param <U> the declared return type of the function (always {@code null} at runtime)
    * @return a function that delegates to the given consumer and always returns {@code null}
    */
-  public static <T, U> Function<T, U> consumerToFunction(final Consumer<T> consumer) {
+  public static <T, U> Function<T, @Nullable U> consumerToFunction(final Consumer<T> consumer) {
     return new ConsumerToFunction<>(consumer);
   }
 
@@ -151,7 +152,7 @@ public final class Delegates {
    * @param <U> the declared return type of the function (always {@code null} at runtime)
    * @return a function that delegates to the given runnable and always returns {@code null}
    */
-  public static <T, U> Function<T, U> runnableToFunction(final Runnable runnable) {
+  public static <T, U> Function<T, @Nullable U> runnableToFunction(final Runnable runnable) {
     return new RunnableToFunction<>(runnable);
   }
 
@@ -209,7 +210,7 @@ public final class Delegates {
     }
 
     @Override
-    public T get() {
+    public @Nullable T get() {
       delegate.run();
       return null;
     }
@@ -268,28 +269,28 @@ public final class Delegates {
   }
 
   private static final class ConsumerToFunction<T, R> extends AbstractDelegate<Consumer<T>>
-      implements Function<T, R> {
+      implements Function<T, @Nullable R> {
 
     ConsumerToFunction(final Consumer<T> delegate) {
       super(delegate);
     }
 
     @Override
-    public R apply(final T t) {
+    public @Nullable R apply(final T t) {
       delegate.accept(t);
       return null;
     }
   }
 
   private static final class RunnableToFunction<T, R> extends AbstractDelegate<Runnable>
-      implements Function<T, R> {
+      implements Function<T, @Nullable R> {
 
     RunnableToFunction(final Runnable delegate) {
       super(delegate);
     }
 
     @Override
-    public R apply(final T t) {
+    public @Nullable R apply(final T t) {
       delegate.run();
       return null;
     }

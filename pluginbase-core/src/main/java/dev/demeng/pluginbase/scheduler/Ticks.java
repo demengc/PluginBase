@@ -28,7 +28,6 @@ package dev.demeng.pluginbase.scheduler;
 import java.util.concurrent.TimeUnit;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import org.jetbrains.annotations.NotNull;
 
 /** Utility for converting between Minecraft game ticks and standard durations. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -51,7 +50,7 @@ public final class Ticks {
    * @param unit the unit the duration is in
    * @return the number of ticks which represent the duration
    */
-  public static long from(final long duration, @NotNull final TimeUnit unit) {
+  public static long from(final long duration, final TimeUnit unit) {
     return unit.toMillis(duration) / MILLISECONDS_PER_TICK;
   }
 
@@ -64,7 +63,7 @@ public final class Ticks {
    * @param unit the unit to return the duration in
    * @return a duration value in the given unit, representing the number of ticks
    */
-  public static long to(final long ticks, @NotNull final TimeUnit unit) {
+  public static long to(final long ticks, final TimeUnit unit) {
     return unit.convert(ticks * MILLISECONDS_PER_TICK, TimeUnit.MILLISECONDS);
   }
 }

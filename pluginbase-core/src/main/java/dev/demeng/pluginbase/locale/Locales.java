@@ -28,7 +28,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An enum-like class for packing all available locales supported by the framework.
@@ -85,7 +85,7 @@ public final class Locales {
    * @param language Language to get locale for
    * @return The locale, or null if not found.
    */
-  public static Locale get(@NotNull final String language) {
+  public static @Nullable Locale get(final String language) {
     Locale result = LOCALES.get(language);
     if (result != null) {
       return result;

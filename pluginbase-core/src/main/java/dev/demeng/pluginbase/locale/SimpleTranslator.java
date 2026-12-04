@@ -38,8 +38,7 @@ import java.util.ResourceBundle;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Logger;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 final class SimpleTranslator implements Translator {
 
@@ -60,7 +59,7 @@ final class SimpleTranslator implements Translator {
   }
 
   @Override
-  public void addResourceBundleFromFolder(@NotNull final String resourceBundle) {
+  public void addResourceBundleFromFolder(final String resourceBundle) {
 
     final File folder =
         BaseManager.getPlugin().getDataFolder().toPath().resolve("locales").toFile();
@@ -82,22 +81,22 @@ final class SimpleTranslator implements Translator {
   }
 
   @Override
-  public boolean containsKey(@NotNull final String key) {
+  public boolean containsKey(final String key) {
     return containsKey(key, locale);
   }
 
   @Override
-  public boolean containsKey(@NotNull final String key, @NotNull final Locale locale) {
+  public boolean containsKey(final String key, final Locale locale) {
     return findReader(key, locale) != null;
   }
 
   @Override
-  public @NotNull String get(@NotNull final String key) {
+  public String get(final String key) {
     return get(key, locale);
   }
 
   @Override
-  public @NotNull String get(@NotNull final String key, @NotNull final Locale locale) {
+  public String get(final String key, final Locale locale) {
     final LocaleReader reader = findReader(key, locale);
     if (reader != null) {
       return reader.get(key);
@@ -114,13 +113,12 @@ final class SimpleTranslator implements Translator {
   }
 
   @Override
-  public @NotNull String @NotNull [] getArray(@NotNull final String key) {
+  public String[] getArray(final String key) {
     return getArray(key, locale);
   }
 
   @Override
-  public @NotNull String @NotNull [] getArray(
-      @NotNull final String key, @NotNull final Locale locale) {
+  public String[] getArray(final String key, final Locale locale) {
     final LocaleReader reader = findReader(key, locale);
     if (reader != null) {
       return reader.getArray(key);
@@ -136,8 +134,7 @@ final class SimpleTranslator implements Translator {
     return new String[] {key};
   }
 
-  private @Nullable LocaleReader findReader(
-      @NotNull final String key, @NotNull final Locale requested) {
+  private @Nullable LocaleReader findReader(final String key, final Locale requested) {
     for (final Locale candidate : List.of(requested, this.locale, Locale.ROOT)) {
       for (final LocaleReader reader : registeredBundles.getOrDefault(candidate, EMPTY_LIST)) {
         if (reader.containsKey(key)) {
@@ -149,27 +146,25 @@ final class SimpleTranslator implements Translator {
   }
 
   @Override
-  public void add(@NotNull final LocaleReader reader) {
+  public void add(final LocaleReader reader) {
     registeredBundles
         .computeIfAbsent(reader.getLocale(), v -> new CopyOnWriteArrayList<>())
         .add(0, reader);
   }
 
   @Override
-  public @NotNull Locale getLocale() {
+  public Locale getLocale() {
     return locale;
   }
 
   @Override
-  public void setLocale(@NotNull final Locale locale) {
+  public void setLocale(final Locale locale) {
     this.locale = locale;
   }
 
   @Override
   public void addResourceBundle(
-      @NotNull final ClassLoader loader,
-      @NotNull final String resourceBundle,
-      @NotNull final Locale... locales) {
+      final ClassLoader loader, final String resourceBundle, final Locale... locales) {
     int loaded = 0;
     for (final Locale l : locales) {
       try {
@@ -192,8 +187,7 @@ final class SimpleTranslator implements Translator {
   }
 
   @Override
-  public void addResourceBundle(
-      @NotNull final ClassLoader loader, @NotNull final String resourceBundle) {
+  public void addResourceBundle(final ClassLoader loader, final String resourceBundle) {
     int loaded = 0;
     for (final Locale l : Locales.getLocales()) {
       try {
@@ -216,12 +210,11 @@ final class SimpleTranslator implements Translator {
   }
 
   @Override
-  public void add(@NotNull final ResourceBundle resourceBundle) {
+  public void add(final ResourceBundle resourceBundle) {
     add(LocaleReader.wrap(resourceBundle));
   }
 
-  private void addResourceBundleSilent(
-      @NotNull final ClassLoader loader, @NotNull final String resourceBundle) {
+  private void addResourceBundleSilent(final ClassLoader loader, final String resourceBundle) {
     for (final Locale l : Locales.getLocales()) {
       try {
         final ResourceBundle bundle =

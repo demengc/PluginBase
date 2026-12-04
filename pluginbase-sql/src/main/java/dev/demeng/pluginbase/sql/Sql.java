@@ -44,9 +44,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.Getter;
 import org.intellij.lang.annotations.Language;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.VisibleForTesting;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Represents an SQL database. Contains several useful utilities such as quickly querying and
@@ -62,7 +61,7 @@ public class Sql implements ISql {
 
   /**
    * The JDBC URL used when none is given. It sets {@code useSSL=false}, so the connection is
-   * unencrypted unless {@link SqlCredentials#isSsl()} is enabled.
+   * unencrypted unless the {@code ssl} option of {@link SqlCredentials} is enabled.
    */
   public static final String DEFAULT_JDBC_URL = DEFAULT_JDBC_URL_HEAD + DEFAULT_JDBC_URL_TAIL;
 
@@ -74,16 +73,16 @@ public class Sql implements ISql {
   private static final long MAX_LIFETIME = TimeUnit.MINUTES.toMillis(30);
   private static final long CONNECTION_TIMEOUT = TimeUnit.SECONDS.toMillis(10);
 
-  @NotNull @Getter private final HikariDataSource source;
-  @NotNull @Getter private final SqlStream stream;
+  @Getter private final HikariDataSource source;
+  @Getter private final SqlStream stream;
 
   /**
    * Creates a new SQL database manager instance with the optimized settings. Initializes a new
    * Hikari data source and SQL stream.
    *
    * <p>The default JDBC URL connects without TLS, which is only suitable for a database on the same
-   * machine or a trusted private network. For any other database, enable {@link
-   * SqlCredentials#isSsl()} so that the connection is encrypted and the server's certificate and
+   * machine or a trusted private network. For any other database, enable the {@code ssl} option of
+   * {@link SqlCredentials} so that the connection is encrypted and the server's certificate and
    * host name are verified.
    *
    * @param driverClass The driver class name (ex. com.mysql.cj.jdbc.Driver)
@@ -93,7 +92,7 @@ public class Sql implements ISql {
   public Sql(
       @Nullable final String driverClass,
       @Nullable final String jdbcUrl,
-      @NotNull final SqlCredentials credentials) {
+      final SqlCredentials credentials) {
 
     final HikariConfig hikari = createConfig(driverClass, jdbcUrl, credentials);
     hikari.setPoolName(Common.getName() + "-" + POOL_COUNTER.getAndIncrement());
@@ -103,11 +102,10 @@ public class Sql implements ISql {
   }
 
   @VisibleForTesting
-  @NotNull
   static HikariConfig createConfig(
       @Nullable final String driverClass,
       @Nullable final String jdbcUrl,
-      @NotNull final SqlCredentials credentials) {
+      final SqlCredentials credentials) {
 
     final HikariConfig hikari = new HikariConfig();
 
@@ -161,24 +159,21 @@ public class Sql implements ISql {
    * @param source The data source, which this instance closes when it is closed
    */
   @VisibleForTesting
-  Sql(@NotNull final HikariDataSource source) {
+  Sql(final HikariDataSource source) {
     this.source = source;
     this.stream = SqlStream.connect(source);
   }
 
-  @NotNull
   @Override
   public HikariDataSource getHikari() {
     return this.source;
   }
 
-  @NotNull
   @Override
   public Connection getConnection() throws SQLException {
     return Objects.requireNonNull(this.source.getConnection(), "Connection is null");
   }
 
-  @NotNull
   @Override
   public SqlStream stream() {
     return this.stream;
@@ -186,8 +181,7 @@ public class Sql implements ISql {
 
   @Override
   public void execute(
-      @Language("SQL") @NotNull final String statement,
-      @NotNull final SqlConsumer<PreparedStatement> preparer) {
+      @Language("SQL") final String statement, final SqlConsumer<PreparedStatement> preparer) {
     try {
       this.executeStrict(statement, preparer);
     } catch (final SQLException ex) {
@@ -196,10 +190,10 @@ public class Sql implements ISql {
   }
 
   @Override
-  public <R> @NotNull Optional<R> query(
-      @Language("SQL") @NotNull final String query,
-      @NotNull final SqlConsumer<PreparedStatement> preparer,
-      @NotNull final SqlFunction<ResultSet, R> handler) {
+  public <R> Optional<R> query(
+      @Language("SQL") final String query,
+      final SqlConsumer<PreparedStatement> preparer,
+      final SqlFunction<ResultSet, R> handler) {
     try {
       return this.queryStrict(query, preparer, handler);
     } catch (final SQLException ex) {
@@ -209,7 +203,7 @@ public class Sql implements ISql {
   }
 
   @Override
-  public void executeBatch(@NotNull final BatchBuilder builder) {
+  public void executeBatch(final BatchBuilder builder) {
 
     if (builder.getHandlers().isEmpty()) {
       return;
@@ -233,7 +227,7 @@ public class Sql implements ISql {
   }
 
   @Override
-  public @NotNull BatchBuilder batch(@Language("SQL") @NotNull final String statement) {
+  public BatchBuilder batch(@Language("SQL") final String statement) {
     return new BatchBuilder(this, statement);
   }
 

@@ -27,17 +27,18 @@ package dev.demeng.pluginbase.mongo;
 import lombok.Data;
 import lombok.ToString;
 import org.bukkit.configuration.ConfigurationSection;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 
 /** The POJO containing the credentials to a Mongo database. */
 @Data(staticConstructor = "of")
 public final class MongoCredentials {
 
+  // @NonNull is redundant under @NullMarked but makes Lombok generate runtime null checks.
   /** The connection URI for the database. */
-  @ToString.Exclude @NotNull private final String uri;
+  @NonNull @ToString.Exclude private final String uri;
 
   /** The name of the database. */
-  @NotNull private final String database;
+  @NonNull private final String database;
 
   /**
    * Gets database credentials from a configuration section.
@@ -45,8 +46,7 @@ public final class MongoCredentials {
    * @param section The configuration section
    * @return The database credentials provided
    */
-  @NotNull
-  public static MongoCredentials of(@NotNull final ConfigurationSection section) {
+  public static MongoCredentials of(final ConfigurationSection section) {
     return new MongoCredentials(
         section.getString("uri", "mongodb://localhost:27017"),
         section.getString("database", "minecraft"));

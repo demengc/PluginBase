@@ -26,7 +26,6 @@
 package dev.demeng.pluginbase.bucket;
 
 import java.util.List;
-import javax.annotation.Nonnull;
 
 /**
  * An infinite cycle of elements.
@@ -44,8 +43,7 @@ public interface Cycle<E> {
    * @param <E> the element type
    * @return the cycle
    */
-  @Nonnull
-  static <E> Cycle<E> of(@Nonnull final List<E> objects) {
+  static <E> Cycle<E> of(final List<E> objects) {
     return new CycleImpl<>(objects);
   }
 
@@ -70,7 +68,6 @@ public interface Cycle<E> {
    *
    * @return the current element
    */
-  @Nonnull
   E current();
 
   /**
@@ -78,7 +75,6 @@ public interface Cycle<E> {
    *
    * @return the next element
    */
-  @Nonnull
   E next();
 
   /**
@@ -86,7 +82,6 @@ public interface Cycle<E> {
    *
    * @return the previous element
    */
-  @Nonnull
   E previous();
 
   /**
@@ -108,7 +103,6 @@ public interface Cycle<E> {
    *
    * @return the next element
    */
-  @Nonnull
   E peekNext();
 
   /**
@@ -116,7 +110,6 @@ public interface Cycle<E> {
    *
    * @return the previous element
    */
-  @Nonnull
   E peekPrevious();
 
   /**
@@ -126,7 +119,6 @@ public interface Cycle<E> {
    *
    * @return the backing list
    */
-  @Nonnull
   List<E> getBacking();
 
   /**

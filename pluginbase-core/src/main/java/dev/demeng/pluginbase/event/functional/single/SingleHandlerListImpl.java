@@ -32,27 +32,24 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import org.bukkit.event.Event;
-import org.jetbrains.annotations.NotNull;
 
 class SingleHandlerListImpl<T extends Event> implements SingleHandlerList<T> {
 
   private final SingleSubscriptionBuilderImpl<T> builder;
   private final List<BiConsumer<SingleSubscription<T>, ? super T>> handlers = new ArrayList<>(1);
 
-  SingleHandlerListImpl(@NotNull final SingleSubscriptionBuilderImpl<T> builder) {
+  SingleHandlerListImpl(final SingleSubscriptionBuilderImpl<T> builder) {
     this.builder = builder;
   }
 
-  @NotNull
   @Override
   public SingleHandlerList<T> biConsumer(
-      @NotNull final BiConsumer<SingleSubscription<T>, ? super T> handler) {
+      final BiConsumer<SingleSubscription<T>, ? super T> handler) {
     Objects.requireNonNull(handler, "handler");
     this.handlers.add(handler);
     return this;
   }
 
-  @NotNull
   @Override
   public SingleSubscription<T> register() {
     if (this.handlers.isEmpty()) {

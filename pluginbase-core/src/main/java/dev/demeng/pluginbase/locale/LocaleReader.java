@@ -25,7 +25,6 @@ package dev.demeng.pluginbase.locale;
 
 import java.util.Locale;
 import java.util.ResourceBundle;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * A locale reader is a source in which messages for a specific locale are fetched. This can be a
@@ -39,7 +38,7 @@ public interface LocaleReader {
    * @param key Key to check for
    * @return {@code true} if this reader has a mapping for the key
    */
-  boolean containsKey(@NotNull final String key);
+  boolean containsKey(final String key);
 
   /**
    * Returns the mapping value for this key. It is recommended that this only return values if
@@ -48,7 +47,7 @@ public interface LocaleReader {
    * @param key Key to fetch for
    * @return The string value
    */
-  String get(@NotNull final String key);
+  String get(final String key);
 
   /**
    * Returns the mapping value for this key. It is recommended that this only return values if
@@ -57,14 +56,13 @@ public interface LocaleReader {
    * @param key Key to fetch for
    * @return The string array value
    */
-  String[] getArray(@NotNull final String key);
+  String[] getArray(final String key);
 
   /**
    * Returns the locale of by this reader
    *
    * @return The reader's locale
    */
-  @NotNull
   Locale getLocale();
 
   /**
@@ -73,7 +71,7 @@ public interface LocaleReader {
    * @param bundle Bundle to wrap
    * @return The locale reader
    */
-  static @NotNull LocaleReader wrap(@NotNull final ResourceBundle bundle) {
+  static LocaleReader wrap(final ResourceBundle bundle) {
     return new ResourceBundleLocaleReader(bundle);
   }
 }

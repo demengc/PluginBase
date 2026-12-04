@@ -44,7 +44,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitScheduler;
-import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -306,27 +305,27 @@ class MenuManagerTest {
     final PagedMenu.Settings settings =
         new PagedMenu.Settings() {
           @Override
-          public @NotNull MenuButton getPreviousButton() {
+          public MenuButton getPreviousButton() {
             return MenuButton.create(7, stack(), null);
           }
 
           @Override
-          public @NotNull MenuButton getDummyPreviousButton() {
+          public MenuButton getDummyPreviousButton() {
             return MenuButton.create(7, stack(), null);
           }
 
           @Override
-          public @NotNull MenuButton getNextButton() {
+          public MenuButton getNextButton() {
             return MenuButton.create(8, stack(), null);
           }
 
           @Override
-          public @NotNull MenuButton getDummyNextButton() {
+          public MenuButton getDummyNextButton() {
             return MenuButton.create(8, stack(), null);
           }
 
           @Override
-          public @NotNull List<Integer> getAvailableSlots() {
+          public List<Integer> getAvailableSlots() {
             return IntStream.range(0, 7).boxed().collect(Collectors.toList());
           }
         };
@@ -334,7 +333,7 @@ class MenuManagerTest {
     final PagedMenu menu =
         new PagedMenu(MENU_SIZE, "Paged", settings) {
           @Override
-          public boolean onClose(@NotNull final InventoryCloseEvent event) {
+          public boolean onClose(final InventoryCloseEvent event) {
             return onClose.test(event);
           }
         };
@@ -367,7 +366,7 @@ class MenuManagerTest {
     }
 
     @Override
-    public boolean onClose(@NotNull final InventoryCloseEvent event) {
+    public boolean onClose(final InventoryCloseEvent event) {
       closes.incrementAndGet();
       return false;
     }

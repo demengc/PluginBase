@@ -35,13 +35,13 @@ import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import org.jetbrains.annotations.NotNull;
 
 /** Utilities for time/duration parsing and formatting. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -111,8 +111,7 @@ public final class Time {
    * @return The parsed duration
    * @throws IllegalArgumentException If the input could not be parsed
    */
-  @NotNull
-  public static Duration parse(@NotNull final String input) throws IllegalArgumentException {
+  public static Duration parse(final String input) throws IllegalArgumentException {
 
     final Matcher matcher = PATTERN.matcher(input.trim());
 
@@ -147,8 +146,7 @@ public final class Time {
    * @return An Optional Duration
    * @see #parse(String)
    */
-  @NotNull
-  public static Optional<Duration> parseSafely(@NotNull final String input) {
+  public static Optional<Duration> parseSafely(final String input) {
     try {
       return Optional.of(parse(input));
     } catch (final IllegalArgumentException ignored) {
@@ -183,7 +181,7 @@ public final class Time {
    * @param timestamp The SQL timestamp
    * @return The equivalent timestamp, as a long
    */
-  public static long fromSqlTimestamp(@NotNull final String timestamp) {
+  public static long fromSqlTimestamp(final String timestamp) {
     return Timestamp.valueOf(timestamp).getTime();
   }
 
@@ -311,7 +309,7 @@ public final class Time {
         this.formalStringPlural = " " + unit.name().toLowerCase(Locale.ROOT);
         this.formalStringSingular =
             " " + unit.name().substring(0, unit.name().length() - 1).toLowerCase(Locale.ROOT);
-        this.conciseString = CONCISE_LABELS.get(unit);
+        this.conciseString = Objects.requireNonNull(CONCISE_LABELS.get(unit));
       }
 
       String toString(final boolean concise, final long n) {

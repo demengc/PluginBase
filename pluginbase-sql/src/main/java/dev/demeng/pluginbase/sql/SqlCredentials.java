@@ -27,26 +27,27 @@ package dev.demeng.pluginbase.sql;
 import lombok.Data;
 import lombok.ToString;
 import org.bukkit.configuration.ConfigurationSection;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 
 /** The POJO containing the credentials to an SQL database. */
 @Data(staticConstructor = "of")
 public final class SqlCredentials {
 
+  // @NonNull is redundant under @NullMarked but makes Lombok generate runtime null checks.
   /** The host (IP) of the database. Local host is supported. */
-  @NotNull private final String host;
+  @NonNull private final String host;
 
   /** The port to the database, typically 3306. */
   private final int port;
 
   /** The name of the database. */
-  @NotNull private final String database;
+  @NonNull private final String database;
 
   /** The username to the database. */
-  @NotNull private final String user;
+  @NonNull private final String user;
 
   /** The password to the database. */
-  @ToString.Exclude @NotNull private final String password;
+  @NonNull @ToString.Exclude private final String password;
 
   /**
    * If the connection should use TLS and verify the server's certificate and host name. The
@@ -66,13 +67,12 @@ public final class SqlCredentials {
    * @param password The password to the database
    * @return The database credentials provided
    */
-  @NotNull
   public static SqlCredentials of(
-      @NotNull final String host,
+      final String host,
       final int port,
-      @NotNull final String database,
-      @NotNull final String user,
-      @NotNull final String password) {
+      final String database,
+      final String user,
+      final String password) {
     return of(host, port, database, user, password, false);
   }
 
@@ -84,8 +84,7 @@ public final class SqlCredentials {
    * @param section The configuration section
    * @return The database credentials provided
    */
-  @NotNull
-  public static SqlCredentials of(@NotNull final ConfigurationSection section) {
+  public static SqlCredentials of(final ConfigurationSection section) {
     return new SqlCredentials(
         section.getString("host", "localhost"),
         section.getInt("port", 3306),

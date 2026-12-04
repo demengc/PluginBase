@@ -47,8 +47,7 @@ import java.util.function.Function;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import revxrsal.commands.Lamp;
 import revxrsal.commands.bukkit.BukkitLamp;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
@@ -69,7 +68,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
   /**
    * Cached result of Paper-server detection; {@code null} until {@link #isPaper()} is first called.
    */
-  private static volatile Boolean paperCache;
+  private static volatile @Nullable Boolean paperCache;
 
   @Override
   public final void onLoad() {
@@ -142,7 +141,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
 
   @Nullable
   private static Throwable runShutdownStage(
-      @Nullable final Throwable failure, @NotNull final Runnable stage) {
+      @Nullable final Throwable failure, final Runnable stage) {
     try {
       stage.run();
     } catch (final RuntimeException | Error e) {
@@ -216,7 +215,6 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    *
    * @return The configured dependency container
    */
-  @NotNull
   protected DependencyContainer configureDependencies() {
     return DependencyInjection.builder().register(this).build();
   }
@@ -226,7 +224,6 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    *
    * @return The dependency container
    */
-  @NotNull
   public DependencyContainer getDependencyContainer() {
     return this.dependencyContainer;
   }
@@ -241,20 +238,17 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    * @param <T> The type parameter
    * @return The instance
    */
-  @NotNull
-  public <T> T getDependency(@NotNull final Class<T> type) {
+  public <T> T getDependency(final Class<T> type) {
     return this.dependencyContainer.getInstance(type);
   }
 
-  @NotNull
   @Override
-  public <T extends AutoCloseable> T bind(@NotNull final T terminable) {
+  public <T extends AutoCloseable> T bind(final T terminable) {
     return this.terminableRegistry.bind(terminable);
   }
 
-  @NotNull
   @Override
-  public <T extends TerminableModule> T bindModule(@NotNull final T module) {
+  public <T extends TerminableModule> T bindModule(final T module) {
     return this.terminableRegistry.bindModule(module);
   }
 
@@ -267,8 +261,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    * @param <T> the listener class type
    * @return the listener
    */
-  @NotNull
-  public <T extends Listener> T registerListener(@NotNull final T listener) {
+  public <T extends Listener> T registerListener(final T listener) {
     Objects.requireNonNull(listener, "listener");
     getServer().getPluginManager().registerEvents(listener, this);
     return listener;
@@ -281,8 +274,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    * @param <T> The class type
    * @return The service
    */
-  @NotNull
-  public <T> T getService(@NotNull final Class<T> service) {
+  public <T> T getService(final Class<T> service) {
     return Services.load(service);
   }
 
@@ -295,11 +287,8 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    * @param <T> The service class type
    * @return The instance
    */
-  @NotNull
   public <T> T provideService(
-      @NotNull final Class<T> clazz,
-      @NotNull final T instance,
-      @NotNull final ServicePriority priority) {
+      final Class<T> clazz, final T instance, final ServicePriority priority) {
     return Services.provide(clazz, instance, this, priority);
   }
 
@@ -312,8 +301,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    * @param <T> The service class type
    * @return The instance
    */
-  @NotNull
-  public <T> T provideService(@NotNull final Class<T> clazz, @NotNull final T instance) {
+  public <T> T provideService(final Class<T> clazz, final T instance) {
     return provideService(clazz, instance, ServicePriority.Normal);
   }
 
@@ -323,7 +311,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    * @param name The name of the plugin
    * @return If the plugin is enabled
    */
-  public boolean isPluginPresent(@NotNull final String name) {
+  public boolean isPluginPresent(final String name) {
     return getServer().getPluginManager().getPlugin(name) != null;
   }
 
@@ -359,7 +347,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
     return cached;
   }
 
-  static boolean detectPaper(@NotNull final Function<String, Class<?>> classLookup) {
+  static boolean detectPaper(final Function<String, @Nullable Class<?>> classLookup) {
     return classLookup.apply("io.papermc.paper.ServerBuildInfo") != null;
   }
 
@@ -368,7 +356,6 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    *
    * @return The settings the library should use
    */
-  @NotNull
   public BaseSettings getBaseSettings() {
     return BaseManager.getBaseSettings();
   }
@@ -393,7 +380,6 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    *
    * @return A Lamp builder instance
    */
-  @NotNull
   public Lamp.Builder<BukkitCommandActor> createCommandHandler() {
     return BukkitLamp.builder(this)
         .exceptionHandler(new BaseExceptionHandler())

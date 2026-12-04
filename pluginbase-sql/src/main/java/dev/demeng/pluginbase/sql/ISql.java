@@ -41,7 +41,7 @@ import java.sql.SQLException;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import org.intellij.lang.annotations.Language;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An SQL database with helpers for executing statements, running queries and batching.
@@ -68,7 +68,6 @@ public interface ISql extends Terminable {
    *
    * @return The hikari instance
    */
-  @NotNull
   HikariDataSource getHikari();
 
   /**
@@ -78,7 +77,6 @@ public interface ISql extends Terminable {
    *
    * @return A connection
    */
-  @NotNull
   Connection getConnection() throws SQLException;
 
   /**
@@ -86,7 +84,6 @@ public interface ISql extends Terminable {
    *
    * @return An instance of the stream library for this connection
    */
-  @NotNull
   SqlStream stream();
 
   /**
@@ -99,8 +96,7 @@ public interface ISql extends Terminable {
    * @return A Promise of an asynchronous database execution
    * @see #execute(String) to perform this action synchronously
    */
-  @NotNull
-  default Promise<Void> executeAsync(@Language("SQL") @NotNull final String statement) {
+  default Promise<Void> executeAsync(@Language("SQL") final String statement) {
     return Promise.supplyingAsync(Delegates.runnableToSupplier(() -> this.execute(statement)));
   }
 
@@ -113,7 +109,7 @@ public interface ISql extends Terminable {
    * @param statement The statement to be executed
    * @see #executeAsync(String) to perform the same action asynchronously
    */
-  default void execute(@Language("SQL") @NotNull final String statement) {
+  default void execute(@Language("SQL") final String statement) {
     this.execute(statement, stmt -> {});
   }
 
@@ -128,10 +124,8 @@ public interface ISql extends Terminable {
    * @return A Promise of an asynchronous database execution
    * @see #execute(String, SqlConsumer) to perform this action synchronously
    */
-  @NotNull
   default Promise<Void> executeAsync(
-      @Language("SQL") @NotNull final String statement,
-      @NotNull final SqlConsumer<PreparedStatement> preparer) {
+      @Language("SQL") final String statement, final SqlConsumer<PreparedStatement> preparer) {
     return Promise.supplyingAsync(
         Delegates.runnableToSupplier(() -> this.execute(statement, preparer)));
   }
@@ -146,8 +140,7 @@ public interface ISql extends Terminable {
    * @param preparer The preparation used for this statement
    * @see #executeAsync(String, SqlConsumer) to perform this action asynchronously
    */
-  void execute(
-      @Language("SQL") @NotNull String statement, @NotNull SqlConsumer<PreparedStatement> preparer);
+  void execute(@Language("SQL") String statement, SqlConsumer<PreparedStatement> preparer);
 
   /**
    * Executes a database query with no preparation, on an asynchronous thread.
@@ -163,10 +156,8 @@ public interface ISql extends Terminable {
    * @return A Promise of an asynchronous database query
    * @see #query(String, SqlFunction) to perform this query synchronously
    */
-  @NotNull
   default <R> Promise<Optional<R>> queryAsync(
-      @Language("SQL") @NotNull final String query,
-      @NotNull final SqlFunction<ResultSet, R> handler) {
+      @Language("SQL") final String query, final SqlFunction<ResultSet, R> handler) {
     return Promise.supplyingAsync(() -> this.query(query, handler));
   }
 
@@ -183,10 +174,8 @@ public interface ISql extends Terminable {
    * @return The results of the database query
    * @see #queryAsync(String, SqlFunction) to perform this query asynchronously
    */
-  @NotNull
   default <R> Optional<R> query(
-      @Language("SQL") @NotNull final String query,
-      @NotNull final SqlFunction<ResultSet, R> handler) {
+      @Language("SQL") final String query, final SqlFunction<ResultSet, R> handler) {
     return this.query(query, stmt -> {}, handler);
   }
 
@@ -205,11 +194,10 @@ public interface ISql extends Terminable {
    * @return A Promise of an asynchronous database query
    * @see #query(String, SqlConsumer, SqlFunction) to perform this query synchronously
    */
-  @NotNull
   default <R> Promise<Optional<R>> queryAsync(
-      @Language("SQL") @NotNull final String query,
-      @NotNull final SqlConsumer<PreparedStatement> preparer,
-      @NotNull final SqlFunction<ResultSet, R> handler) {
+      @Language("SQL") final String query,
+      final SqlConsumer<PreparedStatement> preparer,
+      final SqlFunction<ResultSet, R> handler) {
     return Promise.supplyingAsync(() -> this.query(query, preparer, handler));
   }
 
@@ -228,11 +216,10 @@ public interface ISql extends Terminable {
    * @return The results of the database query
    * @see #queryAsync(String, SqlConsumer, SqlFunction) to perform this query asynchronously
    */
-  @NotNull
   <R> Optional<R> query(
-      @Language("SQL") @NotNull String query,
-      @NotNull SqlConsumer<PreparedStatement> preparer,
-      @NotNull SqlFunction<ResultSet, R> handler);
+      @Language("SQL") String query,
+      SqlConsumer<PreparedStatement> preparer,
+      SqlFunction<ResultSet, R> handler);
 
   /**
    * Executes a batched database execution, on an asynchronous thread.
@@ -248,8 +235,7 @@ public interface ISql extends Terminable {
    * @return A Promise of an asynchronous batched database execution
    * @see #executeBatch(BatchBuilder) to perform this action synchronously
    */
-  @NotNull
-  default Promise<Void> executeBatchAsync(@NotNull final BatchBuilder builder) {
+  default Promise<Void> executeBatchAsync(final BatchBuilder builder) {
     final BatchBuilder snapshot = builder.snapshot();
     return Promise.supplyingAsync(Delegates.runnableToSupplier(() -> this.executeBatch(snapshot)));
   }
@@ -270,7 +256,7 @@ public interface ISql extends Terminable {
    * @param builder The builder to be used.
    * @see #executeBatchAsync(BatchBuilder) to perform this action asynchronously
    */
-  void executeBatch(@NotNull BatchBuilder builder);
+  void executeBatch(BatchBuilder builder);
 
   /**
    * Executes a database statement with no preparation, on the calling thread, propagating any
@@ -280,7 +266,7 @@ public interface ISql extends Terminable {
    * @throws SQLException If acquiring a connection, preparing or executing the statement fails
    * @see #executeStrictAsync(String) to perform this action asynchronously
    */
-  default void executeStrict(@Language("SQL") @NotNull final String statement) throws SQLException {
+  default void executeStrict(@Language("SQL") final String statement) throws SQLException {
     this.executeStrict(statement, stmt -> {});
   }
 
@@ -294,8 +280,7 @@ public interface ISql extends Terminable {
    * @see #executeStrictAsync(String, SqlConsumer) to perform this action asynchronously
    */
   default void executeStrict(
-      @Language("SQL") @NotNull final String statement,
-      @NotNull final SqlConsumer<PreparedStatement> preparer)
+      @Language("SQL") final String statement, final SqlConsumer<PreparedStatement> preparer)
       throws SQLException {
     try (final Connection connection = this.getConnection();
         final PreparedStatement stmt = connection.prepareStatement(statement)) {
@@ -315,8 +300,7 @@ public interface ISql extends Terminable {
    * @return A Promise that completes once the statement has executed
    * @see #executeStrict(String) to perform this action synchronously
    */
-  @NotNull
-  default Promise<Void> executeStrictAsync(@Language("SQL") @NotNull final String statement) {
+  default Promise<Void> executeStrictAsync(@Language("SQL") final String statement) {
     return this.executeStrictAsync(statement, stmt -> {});
   }
 
@@ -332,10 +316,8 @@ public interface ISql extends Terminable {
    * @return A Promise that completes once the statement has executed
    * @see #executeStrict(String, SqlConsumer) to perform this action synchronously
    */
-  @NotNull
   default Promise<Void> executeStrictAsync(
-      @Language("SQL") @NotNull final String statement,
-      @NotNull final SqlConsumer<PreparedStatement> preparer) {
+      @Language("SQL") final String statement, final SqlConsumer<PreparedStatement> preparer) {
     return supplyStrictAsync(() -> {
       this.executeStrict(statement, preparer);
       return null;
@@ -353,10 +335,8 @@ public interface ISql extends Terminable {
    *     handler fails
    * @see #queryStrictAsync(String, SqlFunction) to perform this query asynchronously
    */
-  @NotNull
   default <R> Optional<R> queryStrict(
-      @Language("SQL") @NotNull final String query,
-      @NotNull final SqlFunction<ResultSet, R> handler)
+      @Language("SQL") final String query, final SqlFunction<ResultSet, R> handler)
       throws SQLException {
     return this.queryStrict(query, stmt -> {}, handler);
   }
@@ -373,11 +353,10 @@ public interface ISql extends Terminable {
    *     the handler fails
    * @see #queryStrictAsync(String, SqlConsumer, SqlFunction) to perform this query asynchronously
    */
-  @NotNull
   default <R> Optional<R> queryStrict(
-      @Language("SQL") @NotNull final String query,
-      @NotNull final SqlConsumer<PreparedStatement> preparer,
-      @NotNull final SqlFunction<ResultSet, R> handler)
+      @Language("SQL") final String query,
+      final SqlConsumer<PreparedStatement> preparer,
+      final SqlFunction<ResultSet, R> handler)
       throws SQLException {
     try (final Connection connection = this.getConnection();
         final PreparedStatement stmt = connection.prepareStatement(query)) {
@@ -402,10 +381,8 @@ public interface ISql extends Terminable {
    * @return A Promise of the handler's result
    * @see #queryStrict(String, SqlFunction) to perform this query synchronously
    */
-  @NotNull
   default <R> Promise<Optional<R>> queryStrictAsync(
-      @Language("SQL") @NotNull final String query,
-      @NotNull final SqlFunction<ResultSet, R> handler) {
+      @Language("SQL") final String query, final SqlFunction<ResultSet, R> handler) {
     return supplyStrictAsync(() -> this.queryStrict(query, handler));
   }
 
@@ -423,11 +400,10 @@ public interface ISql extends Terminable {
    * @return A Promise of the handler's result
    * @see #queryStrict(String, SqlConsumer, SqlFunction) to perform this query synchronously
    */
-  @NotNull
   default <R> Promise<Optional<R>> queryStrictAsync(
-      @Language("SQL") @NotNull final String query,
-      @NotNull final SqlConsumer<PreparedStatement> preparer,
-      @NotNull final SqlFunction<ResultSet, R> handler) {
+      @Language("SQL") final String query,
+      final SqlConsumer<PreparedStatement> preparer,
+      final SqlFunction<ResultSet, R> handler) {
     return supplyStrictAsync(() -> this.queryStrict(query, preparer, handler));
   }
 
@@ -444,8 +420,7 @@ public interface ISql extends Terminable {
    *     committing fails
    * @see #executeBatchStrictAsync(BatchBuilder) to perform this action asynchronously
    */
-  default int @NotNull [] executeBatchStrict(@NotNull final BatchBuilder builder)
-      throws SQLException {
+  default int[] executeBatchStrict(final BatchBuilder builder) throws SQLException {
     if (builder.getHandlers().isEmpty()) {
       return new int[0];
     }
@@ -475,8 +450,7 @@ public interface ISql extends Terminable {
    * @return A Promise of the update counts, one per entry in order
    * @see #executeBatchStrict(BatchBuilder) to perform this action synchronously
    */
-  @NotNull
-  default Promise<int[]> executeBatchStrictAsync(@NotNull final BatchBuilder builder) {
+  default Promise<int[]> executeBatchStrictAsync(final BatchBuilder builder) {
     final BatchBuilder snapshot = builder.snapshot();
     return supplyStrictAsync(() -> this.executeBatchStrict(snapshot));
   }
@@ -493,12 +467,13 @@ public interface ISql extends Terminable {
    *
    * @param work The work to run, returning a result (or null if there is nothing to return)
    * @param <R> The result type
-   * @return The work's result
+   * @return The work's result, or null if the work returned null
    * @throws SQLException If acquiring the connection, the work, committing or restoring auto-commit
    *     fails
    * @see #transactionAsync(SqlFunction) to perform this action asynchronously
    */
-  default <R> R transaction(@NotNull final SqlFunction<Connection, R> work) throws SQLException {
+  default <R extends @Nullable Object> R transaction(final SqlFunction<Connection, R> work)
+      throws SQLException {
     try (final Connection connection = this.getConnection()) {
       final boolean autoCommit = connection.getAutoCommit();
       connection.setAutoCommit(false);
@@ -533,13 +508,12 @@ public interface ISql extends Terminable {
    * promise completes exceptionally with the cause. Failures are not logged, so attach a handler
    * (for example {@link Promise#exceptionallySync}).
    *
-   * @param work The work to run, returning a result (or null if there is nothing to return)
+   * @param work The work to run, returning a result
    * @param <R> The result type
    * @return A Promise of the work's result
    * @see #transaction(SqlFunction) to perform this action synchronously
    */
-  @NotNull
-  default <R> Promise<R> transactionAsync(@NotNull final SqlFunction<Connection, R> work) {
+  default <R> Promise<R> transactionAsync(final SqlFunction<Connection, R> work) {
     return supplyStrictAsync(() -> this.transaction(work));
   }
 
@@ -549,8 +523,7 @@ public interface ISql extends Terminable {
    * @param statement the statement to prepare for batching.
    * @return a BatchBuilder
    */
-  @NotNull
-  BatchBuilder batch(@Language("SQL") @NotNull String statement);
+  BatchBuilder batch(@Language("SQL") String statement);
 
   /**
    * Runs the task on the async executor and completes the returned promise with its result or
@@ -559,9 +532,8 @@ public interface ISql extends Terminable {
    * available for logging. If the executor rejects the task, the promise completes exceptionally
    * with the rejection.
    */
-  @NotNull
   @SuppressWarnings("FutureReturnValueIgnored")
-  private static <T> Promise<T> supplyStrictAsync(@NotNull final Callable<T> task) {
+  private static <T> Promise<T> supplyStrictAsync(final Callable<T> task) {
     final Promise<T> promise = Promise.empty();
     try {
       BaseExecutors.asyncBase()

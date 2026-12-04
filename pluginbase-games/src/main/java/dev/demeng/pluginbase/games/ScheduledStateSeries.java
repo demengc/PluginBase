@@ -31,7 +31,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import lombok.Getter;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A sequential state composition that schedules each state to execute after the previous state's
@@ -40,19 +40,19 @@ import org.jetbrains.annotations.NotNull;
 public class ScheduledStateSeries extends GameState {
 
   /** The list of states in this state series. */
-  @NotNull @Getter protected final List<GameState> states = new ArrayList<>();
+  @Getter protected final List<GameState> states = new ArrayList<>();
 
   private final long interval;
 
   protected int currentIndex = 0;
-  protected Task scheduledTask;
+  protected @Nullable Task scheduledTask;
 
   /**
    * Creates a new state series.
    *
    * @param states The states to add
    */
-  public ScheduledStateSeries(@NotNull final List<GameState> states) {
+  public ScheduledStateSeries(final List<GameState> states) {
     this.interval = 1;
     this.states.addAll(states);
   }
@@ -62,7 +62,7 @@ public class ScheduledStateSeries extends GameState {
    *
    * @param states The states to add
    */
-  public ScheduledStateSeries(@NotNull final GameState... states) {
+  public ScheduledStateSeries(final GameState... states) {
     this.interval = 1;
     this.states.addAll(Arrays.stream(states).toList());
   }
@@ -78,7 +78,7 @@ public class ScheduledStateSeries extends GameState {
    * @param interval The update interval, in ticks
    * @param states The states to add
    */
-  public ScheduledStateSeries(final long interval, @NotNull final List<GameState> states) {
+  public ScheduledStateSeries(final long interval, final List<GameState> states) {
     this.interval = interval;
     this.states.addAll(states);
   }
@@ -89,7 +89,7 @@ public class ScheduledStateSeries extends GameState {
    * @param interval The update interval, in ticks
    * @param states The states to add
    */
-  public ScheduledStateSeries(final long interval, @NotNull final GameState... states) {
+  public ScheduledStateSeries(final long interval, final GameState... states) {
     this.interval = interval;
     this.states.addAll(Arrays.stream(states).toList());
   }
@@ -108,7 +108,7 @@ public class ScheduledStateSeries extends GameState {
    *
    * @param nextStates The next states to add
    */
-  public void addNext(@NotNull final GameState... nextStates) {
+  public void addNext(final GameState... nextStates) {
     if (states.isEmpty() || currentIndex == states.size() - 1) {
       states.addAll(Arrays.asList(nextStates));
     } else {
@@ -126,7 +126,7 @@ public class ScheduledStateSeries extends GameState {
    *
    * @param nextStates The next states to add
    */
-  public void addNext(@NotNull final List<GameState> nextStates) {
+  public void addNext(final List<GameState> nextStates) {
     addNext(nextStates.toArray(new GameState[0]));
   }
 

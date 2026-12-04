@@ -33,7 +33,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A manager containing all other managers associated with the library, as well as the {@link
@@ -42,14 +43,15 @@ import org.jetbrains.annotations.NotNull;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BaseManager {
 
-  private static volatile JavaPlugin plugin = null;
-  private static volatile Thread mainThread = null;
+  private static volatile @Nullable JavaPlugin plugin = null;
+  private static volatile @Nullable Thread mainThread = null;
 
   /** The translator used for handling localized messages. */
-  @NotNull @Getter @Setter private static volatile Translator translator;
+  @Setter private static volatile @Nullable Translator translator;
 
+  // @NonNull is redundant under @NullMarked but makes Lombok generate runtime null checks.
   /** The settings the library should use. */
-  @NotNull @Getter @Setter
+  @NonNull @Getter @Setter
   private static volatile BaseSettings baseSettings = new BaseSettings() {};
 
   /**
@@ -58,7 +60,6 @@ public final class BaseManager {
    * @return The {@link JavaPlugin} the library is currently working with
    * @throws RuntimeException If the plugin is not set
    */
-  @NotNull
   public static JavaPlugin getPlugin() {
 
     if (plugin == null) {
@@ -69,21 +70,37 @@ public final class BaseManager {
   }
 
   /**
+   * Gets the translator used for handling localized messages.
+   *
+   * @return The translator
+   * @throws BaseException If the translator is not set yet
+   */
+  public static Translator getTranslator() {
+    final Translator current = translator;
+
+    if (current == null) {
+      throw new BaseException("Translator is not set");
+    }
+
+    return current;
+  }
+
+  /**
    * Sets the {@link JavaPlugin} that the library is currently working with.
    *
    * @param newPlugin The new instance of {@link JavaPlugin}.
    */
-  public static void setPlugin(final JavaPlugin newPlugin) {
+  public static void setPlugin(@Nullable final JavaPlugin newPlugin) {
     plugin = newPlugin;
   }
 
   /**
-   * Gets the main thread of the server that is using the plugin.
+   * Gets the main thread of the server that is using the plugin. The thread is recorded the first
+   * time this method is called from it.
    *
-   * @return The main thread
+   * @return The main thread, or null if this method has not yet been called from the main thread
    */
-  @NotNull
-  public static synchronized Thread getMainThread() {
+  public static synchronized @Nullable Thread getMainThread() {
 
     if (mainThread == null && Bukkit.getServer().isPrimaryThread()) {
       mainThread = Thread.currentThread();

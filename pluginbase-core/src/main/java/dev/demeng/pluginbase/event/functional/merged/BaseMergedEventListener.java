@@ -47,7 +47,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.plugin.EventExecutor;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
-import org.jetbrains.annotations.NotNull;
 
 class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor, Listener {
 
@@ -196,13 +195,11 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
     return wasActive;
   }
 
-  @NotNull
   @Override
   public Class<? super T> getHandledClass() {
     return this.handledClass.getRawType();
   }
 
-  @NotNull
   @Override
   public Set<Class<? extends Event>> getEventClasses() {
     return this.mappings.keySet();

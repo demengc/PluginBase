@@ -31,7 +31,6 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
 import org.intellij.lang.annotations.Language;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Represents a statement meant to be executed more than a single time. It will be executed all at
@@ -44,15 +43,15 @@ import org.jetbrains.annotations.NotNull;
 public class BatchBuilder {
 
   /** The {@link Sql} that owns this batch builder. */
-  @NotNull private final Sql owner;
+  private final Sql owner;
 
   /** The statement to be executed. */
-  @NotNull @Getter private final String statement;
+  @Getter private final String statement;
 
   /** The PreparedStatement handlers for this batch. */
-  @NotNull @Getter private final List<SqlConsumer<PreparedStatement>> handlers = new ArrayList<>();
+  @Getter private final List<SqlConsumer<PreparedStatement>> handlers = new ArrayList<>();
 
-  public BatchBuilder(@NotNull final Sql owner, @NotNull @Language("SQL") final String statement) {
+  public BatchBuilder(final Sql owner, @Language("SQL") final String statement) {
     this.owner = owner;
     this.statement = statement;
   }
@@ -63,8 +62,7 @@ public class BatchBuilder {
    * @param handler A new statement handler
    * @return this
    */
-  @NotNull
-  public BatchBuilder batch(@NotNull final SqlConsumer<PreparedStatement> handler) {
+  public BatchBuilder batch(final SqlConsumer<PreparedStatement> handler) {
     handlers.add(handler);
     return this;
   }
@@ -88,7 +86,6 @@ public class BatchBuilder {
    *
    * @return this
    */
-  @NotNull
   public BatchBuilder reset() {
     handlers.clear();
     return this;
@@ -100,7 +97,6 @@ public class BatchBuilder {
    *
    * @return A new builder with the same owner, statement and handlers
    */
-  @NotNull
   BatchBuilder snapshot() {
     final BatchBuilder copy = new BatchBuilder(owner, statement);
     copy.handlers.addAll(handlers);

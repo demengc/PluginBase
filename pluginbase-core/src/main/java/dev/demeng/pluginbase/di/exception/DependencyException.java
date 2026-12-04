@@ -25,7 +25,6 @@
 package dev.demeng.pluginbase.di.exception;
 
 import dev.demeng.pluginbase.exceptions.BaseException;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Base exception for all dependency injection related errors.
@@ -35,15 +34,15 @@ import org.jetbrains.annotations.NotNull;
  */
 public class DependencyException extends BaseException {
 
-  public DependencyException(@NotNull final String message) {
+  public DependencyException(final String message) {
     super(message);
   }
 
-  public DependencyException(@NotNull final Throwable cause) {
+  public DependencyException(final Throwable cause) {
     super(cause);
   }
 
-  public DependencyException(@NotNull final String message, @NotNull final Throwable cause) {
+  public DependencyException(final String message, final Throwable cause) {
     super(message, cause);
   }
 }

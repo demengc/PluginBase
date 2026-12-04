@@ -35,7 +35,7 @@ import lombok.Getter;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** Simple utility for checking for resource updates on SpigotMC. */
 public class UpdateChecker {
@@ -43,7 +43,7 @@ public class UpdateChecker {
   private static final int TIMEOUT_MILLIS = 10_000;
 
   @Getter private final int resourceId;
-  @Getter private final String latestVersion;
+  @Getter private final @Nullable String latestVersion;
   @Getter private final UpdateChecker.Result result;
 
   /**
@@ -89,7 +89,7 @@ public class UpdateChecker {
     Text.tellRaw(cs, "&2" + line);
   }
 
-  private String retrieveVersionFromSpigot() {
+  private @Nullable String retrieveVersionFromSpigot() {
 
     try {
       final URLConnection connection =

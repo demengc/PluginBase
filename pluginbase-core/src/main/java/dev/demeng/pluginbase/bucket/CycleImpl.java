@@ -28,7 +28,6 @@ package dev.demeng.pluginbase.bucket;
 import com.google.common.collect.ImmutableList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.annotation.Nonnull;
 
 final class CycleImpl<E> implements Cycle<E> {
 
@@ -41,7 +40,7 @@ final class CycleImpl<E> implements Cycle<E> {
   /** The current position of the cursor */
   private final AtomicInteger cursor = new AtomicInteger(0);
 
-  CycleImpl(@Nonnull final List<E> objects) {
+  CycleImpl(final List<E> objects) {
     if (objects == null || objects.isEmpty()) {
       throw new IllegalArgumentException("List of objects cannot be null/empty.");
     }
@@ -67,13 +66,11 @@ final class CycleImpl<E> implements Cycle<E> {
     this.cursor.set(index);
   }
 
-  @Nonnull
   @Override
   public E current() {
     return this.objects.get(cursor());
   }
 
-  @Nonnull
   @Override
   public E next() {
     return this.objects.get(
@@ -86,7 +83,6 @@ final class CycleImpl<E> implements Cycle<E> {
         }));
   }
 
-  @Nonnull
   @Override
   public E previous() {
     return this.objects.get(
@@ -116,19 +112,16 @@ final class CycleImpl<E> implements Cycle<E> {
     return i - 1;
   }
 
-  @Nonnull
   @Override
   public E peekNext() {
     return this.objects.get(nextPosition());
   }
 
-  @Nonnull
   @Override
   public E peekPrevious() {
     return this.objects.get(previousPosition());
   }
 
-  @Nonnull
   @Override
   public List<E> getBacking() {
     return this.objects;

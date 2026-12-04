@@ -25,6 +25,7 @@
 
 package dev.demeng.pluginbase.redis;
 
+import com.google.errorprone.annotations.concurrent.GuardedBy;
 import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.redis.event.AsyncRedisMessageReceiveEvent;
@@ -37,11 +38,9 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.logging.Level;
-import javax.annotation.concurrent.GuardedBy;
 import lombok.Getter;
 import org.bukkit.Bukkit;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.JedisPoolConfig;
@@ -59,10 +58,10 @@ public class Redis implements IRedis {
   private static final long RETRY_DELAY_MILLIS = 5000;
   private static final int MAX_LOGGED_PAYLOAD_LENGTH = 256;
 
-  @NotNull @Getter private final String serverId;
+  @Getter private final String serverId;
   @Getter private final JedisPool jedisPool;
 
-  @NotNull private final Executor executor;
+  private final Executor executor;
   private final Object lock = new Object();
 
   @GuardedBy("lock")
@@ -91,24 +90,22 @@ public class Redis implements IRedis {
    * @param channels Channels to immediately subscribe to
    */
   public Redis(
-      @NotNull final String serverId,
-      @NotNull final RedisCredentials credentials,
-      @NotNull final String... channels) {
+      final String serverId, final RedisCredentials credentials, final String... channels) {
     this(serverId, createPool(credentials), Schedulers.async(), channels);
   }
 
   Redis(
-      @NotNull final String serverId,
-      @NotNull final JedisPool jedisPool,
-      @NotNull final Executor executor,
-      @NotNull final String... channels) {
+      final String serverId,
+      final JedisPool jedisPool,
+      final Executor executor,
+      final String... channels) {
     this.serverId = serverId;
     this.jedisPool = jedisPool;
     this.executor = executor;
     this.addChannels(channels);
   }
 
-  private static JedisPool createPool(@NotNull final RedisCredentials credentials) {
+  private static JedisPool createPool(final RedisCredentials credentials) {
 
     if (credentials.getUser() == null) {
       return new JedisPool(
@@ -136,11 +133,11 @@ public class Redis implements IRedis {
    * @param channels Names of the channels to subscribe
    * @return If at least 1 channel has been subcribed to
    */
-  public boolean subscribe(@NotNull final String... channels) {
+  public boolean subscribe(final String... channels) {
     return this.addChannels(channels);
   }
 
-  private boolean addChannels(@NotNull final String... channels) {
+  private boolean addChannels(final String... channels) {
     synchronized (this.lock) {
       if (this.closing || !this.channels.addAll(Arrays.asList(channels))) {
         return false;
@@ -162,7 +159,7 @@ public class Redis implements IRedis {
    *
    * @param channels Names of the channels to unsubscribe
    */
-  public void unsubscribe(@NotNull final String... channels) {
+  public void unsubscribe(final String... channels) {
     synchronized (this.lock) {
       if (this.closing || !this.channels.removeAll(Arrays.asList(channels))) {
         return;
@@ -183,7 +180,7 @@ public class Redis implements IRedis {
    *     object failed to serialize, or the async executor no longer accepts work because the plugin
    *     is disabling. Failures while sending are logged, not reported here.
    */
-  public boolean publishObject(@NotNull final String channel, @NotNull final Object obj) {
+  public boolean publishObject(final String channel, final Object obj) {
 
     final MessageTransferObject mto;
 
@@ -207,13 +204,12 @@ public class Redis implements IRedis {
    *     async executor no longer accepts work because the plugin is disabling. Failures while
    *     sending are logged, not reported here.
    */
-  public boolean publishString(@NotNull final String channel, @NotNull final String str) {
+  public boolean publishString(final String channel, final String str) {
     return this.executePublish(
         channel, MessageTransferObject.of(this.serverId, str, System.currentTimeMillis()));
   }
 
-  private boolean executePublish(
-      @NotNull final String channel, @NotNull final MessageTransferObject mto) {
+  private boolean executePublish(final String channel, final MessageTransferObject mto) {
 
     if (this.closing) {
       return false;
@@ -402,8 +398,7 @@ public class Redis implements IRedis {
     }
   }
 
-  @NotNull
-  private static String truncateForLog(@NotNull final String payload) {
+  private static String truncateForLog(final String payload) {
     if (payload.length() <= MAX_LOGGED_PAYLOAD_LENGTH) {
       return payload;
     }

@@ -48,8 +48,7 @@ import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** Internal listener for handling menu interactions. */
 public class MenuManager implements TerminableModule {
@@ -58,19 +57,19 @@ public class MenuManager implements TerminableModule {
    * A map of all menus created within the plugin, with the key being the UUID of the menu, and the
    * value being the menu object.
    */
-  @NotNull @Getter private static final Map<UUID, Menu> menus = new HashMap<>();
+  @Getter private static final Map<UUID, Menu> menus = new HashMap<>();
 
   /**
    * A map of the menu a player has open, with the key being the UUID of the player, and the value
    * being the UUID of the menu they have open.
    */
-  @NotNull @Getter private static final Map<UUID, UUID> openedMenus = new HashMap<>();
+  @Getter private static final Map<UUID, UUID> openedMenus = new HashMap<>();
 
   /**
    * The current page of the menu each player is on, with the key being the player and the value
    * being the page index. Used for paged menus.
    */
-  @NotNull @Getter private static final Map<UUID, Integer> openedPages = new HashMap<>();
+  @Getter private static final Map<UUID, Integer> openedPages = new HashMap<>();
 
   /**
    * Players whose open menu is being replaced within the same session, either by the same menu or
@@ -80,7 +79,7 @@ public class MenuManager implements TerminableModule {
   private static final Set<UUID> switching = new HashSet<>();
 
   @Override
-  public void setup(@NotNull final TerminableConsumer consumer) {
+  public void setup(final TerminableConsumer consumer) {
 
     final Terminable closeMenus = MenuManager::closeAll;
     consumer.bind(closeMenus);
@@ -116,7 +115,7 @@ public class MenuManager implements TerminableModule {
    * @param menu The menu to open
    * @param player The player to open the menu for
    */
-  public static void open(@NotNull final Menu menu, @NotNull final Player player) {
+  public static void open(final Menu menu, final Player player) {
     open(menu, player, false);
   }
 
@@ -130,12 +129,11 @@ public class MenuManager implements TerminableModule {
    * @param menu The menu to open
    * @param player The player to open the menu for
    */
-  public static void replace(@NotNull final Menu menu, @NotNull final Player player) {
+  public static void replace(final Menu menu, final Player player) {
     open(menu, player, true);
   }
 
-  private static void open(
-      @NotNull final Menu menu, @NotNull final Player player, final boolean replacing) {
+  private static void open(final Menu menu, final Player player, final boolean replacing) {
     final UUID playerUuid = player.getUniqueId();
     final UUID menuUuid = menu.getUuid();
     final UUID previousUuid = openedMenus.get(playerUuid);
@@ -173,7 +171,7 @@ public class MenuManager implements TerminableModule {
     }
   }
 
-  void handleClick(@NotNull final InventoryClickEvent event) {
+  void handleClick(final InventoryClickEvent event) {
     final Player p = (Player) event.getWhoClicked();
     final UUID inventoryUuid = openedMenus.get(p.getUniqueId());
 
@@ -183,7 +181,8 @@ public class MenuManager implements TerminableModule {
 
     event.setCancelled(true);
 
-    if (event.getClickedInventory().getType() == InventoryType.PLAYER) {
+    final Inventory clicked = event.getClickedInventory();
+    if (clicked == null || clicked.getType() == InventoryType.PLAYER) {
       return;
     }
 
@@ -200,7 +199,7 @@ public class MenuManager implements TerminableModule {
     }
   }
 
-  void handleDrag(@NotNull final InventoryDragEvent event) {
+  void handleDrag(final InventoryDragEvent event) {
     if (!openedMenus.containsKey(event.getWhoClicked().getUniqueId())) {
       return;
     }
@@ -212,7 +211,7 @@ public class MenuManager implements TerminableModule {
     }
   }
 
-  void handleClose(@NotNull final InventoryCloseEvent event) {
+  void handleClose(final InventoryCloseEvent event) {
     final Player p = (Player) event.getPlayer();
 
     if (switching.contains(p.getUniqueId())) {

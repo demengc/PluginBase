@@ -26,10 +26,11 @@ package dev.demeng.pluginbase.locale.reader;
 
 import dev.demeng.pluginbase.locale.LocaleReader;
 import java.util.Locale;
+import java.util.MissingResourceException;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.configuration.file.FileConfiguration;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 
 /**
  * A locale reader that uses Bukkit config files (such as .yml) instead of standard resource bundles
@@ -41,21 +42,27 @@ import org.jetbrains.annotations.NotNull;
 @RequiredArgsConstructor
 public class ConfigLocaleReader implements LocaleReader {
 
-  @NotNull private final FileConfiguration config;
-  @Getter @NotNull private final Locale locale;
+  // @NonNull is redundant under @NullMarked but makes Lombok generate runtime null checks.
+  @NonNull private final FileConfiguration config;
+  @NonNull @Getter private final Locale locale;
 
   @Override
-  public boolean containsKey(@NotNull final String key) {
+  public boolean containsKey(final String key) {
     return config.contains(key);
   }
 
   @Override
-  public String get(@NotNull final String key) {
-    return config.getString(key);
+  public String get(final String key) {
+    final String value = config.getString(key);
+    if (value == null) {
+      throw new MissingResourceException(
+          "Missing key in " + locale + " config", getClass().getName(), key);
+    }
+    return value;
   }
 
   @Override
-  public String[] getArray(@NotNull final String key) {
+  public String[] getArray(final String key) {
     return config.getStringList(key).toArray(new String[0]);
   }
 }

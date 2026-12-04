@@ -33,13 +33,14 @@ import java.util.Map;
 import java.util.Properties;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /** Utility for getting information from server.properties. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ServerProperties {
 
-  private static final Map<String, String> cache = new HashMap<>();
-  private static File propertiesFile;
+  private static final Map<String, @Nullable String> cache = new HashMap<>();
+  private static @Nullable File propertiesFile;
 
   /**
    * Gets a property from server.properties.
@@ -47,7 +48,7 @@ public final class ServerProperties {
    * @param key The property key
    * @return The property value, or null if failed to retrieve
    */
-  public static String getProperty(final String key) {
+  public static @Nullable String getProperty(final String key) {
 
     if (cache.containsKey(key)) {
       return cache.get(key);

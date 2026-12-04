@@ -32,12 +32,11 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.command.CommandSender;
-import org.jetbrains.annotations.NotNull;
 
 /** A general exception caused by a scheduler task. */
 public class SchedulerTaskException extends BaseException {
 
-  public SchedulerTaskException(@NotNull final Throwable cause) {
+  public SchedulerTaskException(final Throwable cause) {
     super("scheduler task", cause);
   }
 
@@ -48,15 +47,14 @@ public class SchedulerTaskException extends BaseException {
    * @param runnable The runnable
    * @return The wrapped runnable
    */
-  @NotNull
-  public static Runnable wrap(@NotNull final Runnable runnable) {
+  public static Runnable wrap(final Runnable runnable) {
     return new SchedulerWrappedRunnable(runnable);
   }
 
   @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
   private static final class SchedulerWrappedRunnable implements Runnable, Delegate<Runnable> {
 
-    @Getter @NotNull private final Runnable delegate;
+    @Getter private final Runnable delegate;
 
     @Override
     public void run() {

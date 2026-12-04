@@ -27,7 +27,6 @@ package dev.demeng.pluginbase.event;
 
 import java.util.Set;
 import org.bukkit.event.Event;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Represents a subscription to a set of events.
@@ -41,7 +40,6 @@ public interface MergedSubscription<T> extends Subscription {
    *
    * @return the handled class
    */
-  @NotNull
   Class<? super T> getHandledClass();
 
   /**
@@ -49,6 +47,5 @@ public interface MergedSubscription<T> extends Subscription {
    *
    * @return the individual classes
    */
-  @NotNull
   Set<Class<? extends Event>> getEventClasses();
 }

@@ -31,32 +31,33 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 
 /** Synchronous event called when a Redis message is received by the server. */
 @RequiredArgsConstructor
 public class RedisMessageReceiveEvent extends Event implements IRedisMessageReceiveEvent {
 
-  @NotNull private static final HandlerList HANDLERS = new HandlerList();
+  private static final HandlerList HANDLERS = new HandlerList();
 
+  // @NonNull is redundant under @NullMarked but makes Lombok generate runtime null checks.
   /** Name of the channel the message came from. */
-  @Getter @NotNull private final String channel;
+  @NonNull @Getter private final String channel;
 
   /** MessageTransferObject containing message's data. */
-  @NotNull private final MessageTransferObject messageTransferObject;
+  @NonNull private final MessageTransferObject messageTransferObject;
 
   @Override
-  public @NotNull String getSenderId() {
+  public String getSenderId() {
     return this.messageTransferObject.getServerId();
   }
 
   @Override
-  public @NotNull String getMessage() {
+  public String getMessage() {
     return this.messageTransferObject.getMessage();
   }
 
   @Override
-  public <T> @NotNull Optional<T> getMessageObject(@NotNull final Class<T> objectClass) {
+  public <T> Optional<T> getMessageObject(final Class<T> objectClass) {
     return this.messageTransferObject.parseMessageObject(objectClass);
   }
 
@@ -66,7 +67,7 @@ public class RedisMessageReceiveEvent extends Event implements IRedisMessageRece
   }
 
   @Override
-  public @NotNull HandlerList getHandlers() {
+  public HandlerList getHandlers() {
     return HANDLERS;
   }
 

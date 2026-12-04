@@ -27,7 +27,6 @@ package dev.demeng.pluginbase.terminable.module;
 
 import dev.demeng.pluginbase.terminable.Terminable;
 import dev.demeng.pluginbase.terminable.TerminableConsumer;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * A terminable module is a class which manipulates and constructs a number of {@link Terminable}s.
@@ -39,14 +38,14 @@ public interface TerminableModule {
    *
    * @param consumer the terminable consumer
    */
-  void setup(@NotNull TerminableConsumer consumer);
+  void setup(TerminableConsumer consumer);
 
   /**
    * Registers this terminable with a terminable consumer
    *
    * @param consumer the terminable consumer
    */
-  default void bindModuleWith(@NotNull final TerminableConsumer consumer) {
+  default void bindModuleWith(final TerminableConsumer consumer) {
     consumer.bindModule(this);
   }
 }

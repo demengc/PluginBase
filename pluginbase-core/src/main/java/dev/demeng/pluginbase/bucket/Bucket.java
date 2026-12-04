@@ -28,7 +28,6 @@ package dev.demeng.pluginbase.bucket;
 import dev.demeng.pluginbase.bucket.partitioning.PartitioningStrategy;
 import java.util.List;
 import java.util.Set;
-import javax.annotation.Nonnull;
 
 /**
  * A bucket is an extension of {@link Set}, which allows contained elements to be separated into
@@ -57,7 +56,6 @@ public interface Bucket<E> extends Set<E> {
    * @throws IndexOutOfBoundsException if the index is out of range ({@code i < 0 || i >=
    *     getPartitionCount()})
    */
-  @Nonnull
   BucketPartition<E> getPartition(int i);
 
   /**
@@ -65,7 +63,6 @@ public interface Bucket<E> extends Set<E> {
    *
    * @return the partitions within the bucket
    */
-  @Nonnull
   List<BucketPartition<E>> getPartitions();
 
   /**
@@ -78,6 +75,5 @@ public interface Bucket<E> extends Set<E> {
    *
    * @return a cycle of partitions
    */
-  @Nonnull
   Cycle<BucketPartition<E>> asCycle();
 }

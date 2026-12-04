@@ -36,7 +36,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
-import org.jetbrains.annotations.NotNull;
 
 /** Utility for operations involving multiple players. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -47,7 +46,6 @@ public final class Players {
    *
    * @return All players on the server
    */
-  @NotNull
   public static Collection<Player> all() {
     //noinspection unchecked
     return (Collection<Player>) Bukkit.getOnlinePlayers();
@@ -58,7 +56,6 @@ public final class Players {
    *
    * @return A stream of all players on the server
    */
-  @NotNull
   public static Stream<Player> stream() {
     return all().stream();
   }
@@ -68,7 +65,7 @@ public final class Players {
    *
    * @param consumer The action to apply
    */
-  public static void forEach(@NotNull final Consumer<Player> consumer) {
+  public static void forEach(final Consumer<Player> consumer) {
     all().forEach(consumer);
   }
 
@@ -79,8 +76,7 @@ public final class Players {
    * @param radius The radius
    * @return A stream of players
    */
-  @NotNull
-  public static Stream<Player> streamInRange(@NotNull final Location center, final double radius) {
+  public static Stream<Player> streamInRange(final Location center, final double radius) {
     Objects.requireNonNull(center.getWorld(), "Provided location does not specify world");
     final double radiusSquared = radius * radius;
     return center.getWorld().getNearbyEntities(center, radius, radius, radius).stream()
@@ -97,9 +93,7 @@ public final class Players {
    * @param consumer The action to apply
    */
   public static void forEachInRange(
-      @NotNull final Location center,
-      final double radius,
-      @NotNull final Consumer<Player> consumer) {
+      final Location center, final double radius, final Consumer<Player> consumer) {
     streamInRange(center, radius).forEach(consumer);
   }
 }

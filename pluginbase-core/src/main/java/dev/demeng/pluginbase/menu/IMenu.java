@@ -26,7 +26,6 @@ package dev.demeng.pluginbase.menu;
 
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.jetbrains.annotations.NotNull;
 
 /** An interface containing common methods between the different menu layouts. */
 public interface IMenu {
@@ -44,7 +43,7 @@ public interface IMenu {
    * @param event The inventory close event
    * @return True if menu should be re-opened, false if menu should be closed
    */
-  default boolean onClose(@NotNull final InventoryCloseEvent event) {
+  default boolean onClose(final InventoryCloseEvent event) {
     return false;
   }
 }

@@ -34,7 +34,7 @@ import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Various utilities for playing sound effects.
@@ -63,7 +63,10 @@ public final class Sounds {
    * @param pitch The pitch of the sound
    */
   public static void playToPlayer(
-      @NotNull final Player player, final String soundName, final float volume, final float pitch) {
+      final Player player,
+      @Nullable final String soundName,
+      final float volume,
+      final float pitch) {
 
     if (soundName == null || soundName.equalsIgnoreCase("none")) {
       return;
@@ -94,8 +97,7 @@ public final class Sounds {
    * @throws NullPointerException If the section has no {@code sound} key; use {@code "none"} to
    *     play nothing
    */
-  public static void playToPlayer(
-      @NotNull final Player player, @NotNull final ConfigurationSection section) {
+  public static void playToPlayer(final Player player, final ConfigurationSection section) {
     playToPlayer(
         player,
         Objects.requireNonNull(section.getString("sound"), "Sound to play is null"),
@@ -113,7 +115,7 @@ public final class Sounds {
    * @param pitch The pitch of the sound
    */
   public static void playToLocation(
-      @NotNull final Location loc, final String soundName, final float volume, final float pitch) {
+      final Location loc, @Nullable final String soundName, final float volume, final float pitch) {
 
     if (soundName == null || soundName.equalsIgnoreCase("none")) {
       return;
@@ -144,8 +146,7 @@ public final class Sounds {
    * @throws NullPointerException If the section has no {@code sound} key; use {@code "none"} to
    *     play nothing
    */
-  public static void playToLocation(
-      @NotNull final Location loc, @NotNull final ConfigurationSection section) {
+  public static void playToLocation(final Location loc, final ConfigurationSection section) {
     playToLocation(
         loc,
         Objects.requireNonNull(section.getString("sound"), "Sound to play is null"),
@@ -162,11 +163,8 @@ public final class Sounds {
    * @param pitch The pitch of the sound
    */
   public static void playVanillaToPlayer(
-      @NotNull final Player player,
-      @NotNull final Sound sound,
-      final float volume,
-      final float pitch) {
-    player.playSound(player.getLocation(), sound, volume, pitch);
+      final Player player, final Sound sound, final float volume, final float pitch) {
+    player.playSound(Objects.requireNonNull(player.getLocation()), sound, volume, pitch);
   }
 
   /**
@@ -178,11 +176,8 @@ public final class Sounds {
    * @param pitch The pitch of the sound
    */
   public static void playCustomToPlayer(
-      @NotNull final Player player,
-      @NotNull final String sound,
-      final float volume,
-      final float pitch) {
-    player.playSound(player.getLocation(), sound, volume, pitch);
+      final Player player, final String sound, final float volume, final float pitch) {
+    player.playSound(Objects.requireNonNull(player.getLocation()), sound, volume, pitch);
   }
 
   /**
@@ -194,10 +189,7 @@ public final class Sounds {
    * @param pitch The pitch of the sound
    */
   public static void playVanillaToLocation(
-      @NotNull final Location loc,
-      @NotNull final Sound sound,
-      final float volume,
-      final float pitch) {
+      final Location loc, final Sound sound, final float volume, final float pitch) {
     Objects.requireNonNull(loc.getWorld(), "World is null").playSound(loc, sound, volume, pitch);
   }
 
@@ -210,15 +202,11 @@ public final class Sounds {
    * @param pitch The pitch of the sound
    */
   public static void playCustomToLocation(
-      @NotNull final Location loc,
-      @NotNull final String sound,
-      final float volume,
-      final float pitch) {
+      final Location loc, final String sound, final float volume, final float pitch) {
     Objects.requireNonNull(loc.getWorld(), "World is null").playSound(loc, sound, volume, pitch);
   }
 
-  @NotNull
-  private static Optional<Sound> resolveVanilla(@NotNull final String soundName) {
+  private static Optional<Sound> resolveVanilla(final String soundName) {
     return XSound.of(soundName).map(XSound::get);
   }
 }

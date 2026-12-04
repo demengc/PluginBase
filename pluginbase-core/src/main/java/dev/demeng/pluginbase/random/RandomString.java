@@ -27,7 +27,6 @@ package dev.demeng.pluginbase.random;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Utility for generating random strings with customizable length.
@@ -54,7 +53,6 @@ public final class RandomString {
    * @param length The length of the ID
    * @return The generated ID
    */
-  @NotNull
   public static String generate(final int length, final char[] chars) {
 
     final StringBuilder sb = new StringBuilder(length);
