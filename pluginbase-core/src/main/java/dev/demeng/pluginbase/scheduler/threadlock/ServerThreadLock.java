@@ -41,6 +41,9 @@ public interface ServerThreadLock extends Terminable {
    *
    * <p>Will attempt to return immediately if the calling thread is the main thread itself.
    *
+   * <p>Interrupting the calling thread does not end the wait. Its interrupt status is restored once
+   * the lock is obtained.
+   *
    * @return a lock
    */
   static ServerThreadLock obtain() {

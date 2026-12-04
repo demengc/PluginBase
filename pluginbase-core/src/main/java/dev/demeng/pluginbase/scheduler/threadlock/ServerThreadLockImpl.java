@@ -25,6 +25,7 @@
 
 package dev.demeng.pluginbase.scheduler.threadlock;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.promise.ThreadContext;
 import java.util.concurrent.CountDownLatch;
@@ -59,12 +60,8 @@ final class ServerThreadLockImpl implements ServerThreadLock {
   }
 
   private void await() {
-    // await sync with the server thread
-    try {
-      this.obtainedSignal.await();
-    } catch (final InterruptedException e) {
-      Thread.currentThread().interrupt();
-    }
+    // returning early would let the caller run without holding the server thread
+    Uninterruptibles.awaitUninterruptibly(this.obtainedSignal);
   }
 
   private void signal() {
