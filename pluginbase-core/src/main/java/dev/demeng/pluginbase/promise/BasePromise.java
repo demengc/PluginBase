@@ -286,7 +286,7 @@ final class BasePromise<V> implements Promise<V> {
 
   @Override
   public boolean isClosed() {
-    return isCancelled();
+    return isDone();
   }
 
   /* implementation */

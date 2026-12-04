@@ -17,7 +17,7 @@ Terminables represent resources with a defined lifecycle. Binding a `Terminable`
 | `CompositeTerminable` | `Terminable`, `TerminableConsumer` | Groups multiple terminables. Closes in LIFO order. Created via `CompositeTerminable.create()`. |
 | `TerminableModule` | -- | Encapsulates related setup logic. Receives a `TerminableConsumer` in `setup(TerminableConsumer)`. |
 | `Task` | `Terminable` | Repeating scheduler task. `close()` delegates to `stop()`. |
-| `Promise<V>` | `Future<V>`, `Terminable` | Async computation result. |
+| `Promise<V>` | `Future<V>`, `Terminable` | Async computation result. `close()` cancels it, and `isClosed()` is true once it is done. |
 
 `BasePlugin` implements `TerminableConsumer`, so `bind()` and `bindModule()` are available directly via `this` in any `BasePlugin` subclass.
 
