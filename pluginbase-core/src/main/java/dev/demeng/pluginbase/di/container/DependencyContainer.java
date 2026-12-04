@@ -38,8 +38,9 @@ import org.jetbrains.annotations.NotNull;
  *       with dependencies injected
  * </ul>
  *
- * <p>All instances are singletons - only one instance per type is created and cached. Instances
- * implementing {@link AutoCloseable} are automatically cleaned up when the container is closed.
+ * <p>All instances are singletons - only one instance per type is created and cached, even when
+ * several threads request a component at once. Instances implementing {@link AutoCloseable} are
+ * automatically cleaned up when the container is closed.
  *
  * <p>Example usage:
  *

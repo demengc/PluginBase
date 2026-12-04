@@ -49,6 +49,9 @@ final class SimpleDependencyContainer implements DependencyContainer {
   private final ThreadLocal<Set<Class<?>>> constructionPath =
       ThreadLocal.withInitial(LinkedHashSet::new);
 
+  /** Serializes component creation so each component is constructed once. */
+  private final Object creationLock = new Object();
+
   /** Manages cleanup of AutoCloseable instances. */
   private final CompositeTerminable terminables = CompositeTerminable.create();
 
@@ -123,9 +126,15 @@ final class SimpleDependencyContainer implements DependencyContainer {
       // Auto-create the component (singleton).
       // Avoid computeIfAbsent because ConcurrentHashMap throws on reentrant calls,
       // which prevents the path-based circular dependency detection from working.
-      final T created = createInstance(type, path);
-      this.instances.putIfAbsent(type, created);
-      return (T) this.instances.get(type);
+      synchronized (this.creationLock) {
+        final Object cached = this.instances.get(type);
+        if (cached != null) {
+          return (T) cached;
+        }
+
+        this.instances.putIfAbsent(type, createInstance(type, path));
+        return (T) this.instances.get(type);
+      }
 
     } finally {
       // Clean up ThreadLocal for top-level calls to prevent memory leaks
@@ -150,11 +159,11 @@ final class SimpleDependencyContainer implements DependencyContainer {
 
     this.closed = true;
 
-    // Close all AutoCloseable instances
-    this.terminables.close();
-
-    // Clear cache
-    this.instances.clear();
+    try {
+      this.terminables.close();
+    } finally {
+      this.instances.clear();
+    }
   }
 
   @Override
