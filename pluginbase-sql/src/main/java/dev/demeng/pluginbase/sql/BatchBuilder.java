@@ -36,6 +36,10 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Represents a statement meant to be executed more than a single time. It will be executed all at
  * once, using a single database connection.
+ *
+ * <p>Pass it to {@link ISql#executeBatchStrict(BatchBuilder)} for an atomic batch that reports
+ * failures, or to {@link ISql#executeBatch(BatchBuilder)} (or {@link #execute()}) for a best-effort
+ * batch.
  */
 public class BatchBuilder {
 
@@ -66,9 +70,14 @@ public class BatchBuilder {
   }
 
   /**
-   * Executes the statement for this batch, with the handlers used to prepare it.
+   * Executes the statement for this batch, with the handlers used to prepare it, using the
+   * best-effort {@link Sql#executeBatch(BatchBuilder)}.
    *
-   * @throws SQLException If there is an SQL issue executing the batch
+   * <p>Failures are logged and swallowed, so this method never actually throws {@link
+   * SQLException}. The {@code throws} clause remains only so that existing callers that catch it
+   * keep compiling. Use {@link Sql#executeBatchStrict(BatchBuilder)} to observe failures.
+   *
+   * @throws SQLException Never thrown
    */
   public void execute() throws SQLException {
     owner.executeBatch(this);

@@ -4,7 +4,9 @@ description: HikariCP-based SQL database module with connection pooling and asyn
 
 # SQL
 
-The `pluginbase-sql` module wraps [HikariCP 7.x](https://github.com/brettwooldridge/HikariCP) with preconfigured connection pooling, prepared statement helpers, batch operations, and built-in async variants for every operation.
+The `pluginbase-sql` module wraps [HikariCP 7.x](https://github.com/brettwooldridge/HikariCP) with preconfigured connection pooling, prepared statement helpers, batch operations, transactions, and built-in async variants for every operation.
+
+Every helper comes in two modes: **best-effort**, which logs failures and carries on, and **strict**, which reports failures to you. Read [Best-effort and strict modes](#best-effort-and-strict-modes) before choosing one for player data.
 
 ## Setup
 
@@ -50,6 +52,22 @@ Sql sql = new Sql(Sql.MYSQL_DRIVER, Sql.DEFAULT_JDBC_URL, credentials);
 | `Sql.MYSQL_LEGACY_DRIVER` | `com.mysql.jdbc.Driver` |
 | `Sql.DEFAULT_JDBC_URL` | `jdbc:mysql://{host}:{port}/{database}?autoReconnect=true&useSSL=false` |
 
+## Best-effort and strict modes
+
+| | Best-effort | Strict |
+|---|---|---|
+| Methods | `execute`, `query`, `executeBatch` and their `*Async` variants | `executeStrict`, `queryStrict`, `executeBatchStrict`, `transaction` and their `*Async` variants |
+| On `SQLException` | Logged to the console, then swallowed | Thrown (sync), or the promise completes exceptionally (async). Not logged. |
+| Failed write | Looks exactly like a successful one | Fails |
+| Failed query | Returns `Optional.empty()`, the same as "no row found" | Fails. `Optional.empty()` only means your handler returned `null`. |
+| Batches | Not atomic, update counts discarded | One transaction, rolled back on any failure, returns update counts |
+
+Strict mode reports every failure along the way: acquiring a connection (for example, a pool timeout), preparing the statement, binding parameters, executing it, and an `SQLException` thrown by your result handler. In both modes, unchecked exceptions thrown by your preparer or handler are never swallowed.
+
+Best-effort mode suits fire-and-forget writes where losing an update is acceptable, such as statistics. Use strict mode for anything that loads or saves data you can't afford to lose. In particular, never treat an empty best-effort `query` result as "this player is new": if the database was briefly unreachable, that path creates default data, which then overwrites the real row on the next save.
+
+Strict async failures are not logged for you. Always attach a handler such as `exceptionallySync`, or the failure goes unnoticed.
+
 ## Executing statements
 
 `execute` runs any non-query SQL statement (INSERT, UPDATE, DELETE, CREATE TABLE, etc.). The second argument is a `SqlConsumer<PreparedStatement>` that binds parameters.
@@ -72,6 +90,20 @@ sql.execute("DELETE FROM players WHERE uuid = ?",
     ps -> ps.setString(1, uuid.toString()));
 ```
 
+Use `executeStrict` (same arguments) when you need to know whether the statement ran:
+
+```java
+try {
+    sql.executeStrict("UPDATE players SET coins = ? WHERE uuid = ?",
+        ps -> {
+            ps.setInt(1, 500);
+            ps.setString(2, uuid.toString());
+        });
+} catch (SQLException ex) {
+    getLogger().log(Level.SEVERE, "Failed to save coins for " + uuid, ex);
+}
+```
+
 For statements with no parameters, you can omit the preparer:
 
 ```java
@@ -86,7 +118,23 @@ sql.execute("CREATE TABLE IF NOT EXISTS players ("
 
 ## Querying data
 
-`query` returns an `Optional<R>`. It takes the SQL string, a preparer for binding parameters, and a `SqlFunction<ResultSet, R>` handler that maps the result set to your return type. If the handler returns `null` or an `SQLException` occurs, `Optional.empty()` is returned.
+`query` returns an `Optional<R>`. It takes the SQL string, a preparer for binding parameters, and a `SqlFunction<ResultSet, R>` handler that maps the result set to your return type. It is best-effort: if the handler returns `null` **or** an `SQLException` occurs, `Optional.empty()` is returned, and the two cases can't be told apart.
+
+`queryStrict` takes the same arguments but throws `SQLException` instead, so an empty result only ever means your handler returned `null`:
+
+```java
+try {
+    Optional<Integer> coins = sql.queryStrict(
+        "SELECT coins FROM players WHERE uuid = ?",
+        ps -> ps.setString(1, uuid.toString()),
+        rs -> rs.next() ? rs.getInt("coins") : null);
+    // coins.isEmpty() really means "no such player"
+} catch (SQLException ex) {
+    // the database could not be read; don't fall back to defaults
+}
+```
+
+The best-effort form:
 
 ```java
 Optional<Integer> coins = sql.query(
@@ -137,6 +185,16 @@ Every synchronous method has an async counterpart that returns a `Promise`:
 | `query(String, SqlConsumer, SqlFunction)` | `queryAsync(String, SqlConsumer, SqlFunction)` | `Promise<Optional<R>>` |
 | `query(String, SqlFunction)` | `queryAsync(String, SqlFunction)` | `Promise<Optional<R>>` |
 | `executeBatch(BatchBuilder)` | `executeBatchAsync(BatchBuilder)` | `Promise<Void>` |
+| `executeStrict(String, SqlConsumer)` | `executeStrictAsync(String, SqlConsumer)` | `Promise<Void>` |
+| `executeStrict(String)` | `executeStrictAsync(String)` | `Promise<Void>` |
+| `queryStrict(String, SqlConsumer, SqlFunction)` | `queryStrictAsync(String, SqlConsumer, SqlFunction)` | `Promise<Optional<R>>` |
+| `queryStrict(String, SqlFunction)` | `queryStrictAsync(String, SqlFunction)` | `Promise<Optional<R>>` |
+| `executeBatchStrict(BatchBuilder)` | `executeBatchStrictAsync(BatchBuilder)` | `Promise<int[]>` |
+| `transaction(SqlFunction)` | `transactionAsync(SqlFunction)` | `Promise<R>` |
+
+Best-effort promises always complete normally. Strict promises complete exceptionally with the underlying exception when anything fails.
+
+Loading player data is a typical case for strict mode, since a failed load must not be mistaken for a new player:
 
 ```java
 Events.subscribe(PlayerJoinEvent.class)
@@ -144,7 +202,7 @@ Events.subscribe(PlayerJoinEvent.class)
         Player player = e.getPlayer();
         UUID uuid = player.getUniqueId();
 
-        sql.queryAsync(
+        sql.queryStrictAsync(
             "SELECT * FROM players WHERE uuid = ?",
             ps -> ps.setString(1, uuid.toString()),
             rs -> {
@@ -157,13 +215,16 @@ Events.subscribe(PlayerJoinEvent.class)
                     );
                 }
                 return null;
-            }).thenApplySync(data -> {
+            }).thenAcceptSync(data -> {
                 if (data.isPresent()) {
                     applyPlayerData(player, data.get());
                 } else {
                     createNewPlayer(uuid, player.getName());
                 }
-                return data;
+            }).exceptionallySync(ex -> {
+                getLogger().log(Level.SEVERE, "Failed to load data for " + uuid, ex);
+                player.kickPlayer("Your data could not be loaded. Please rejoin.");
+                return null;
             });
     })
     .bindWith(this);
@@ -171,7 +232,7 @@ Events.subscribe(PlayerJoinEvent.class)
 
 ## Batch operations
 
-Use `BatchBuilder` when you need to execute the same statement many times with different parameters. This uses a single connection and `addBatch`/`executeBatch` under the hood.
+Use `BatchBuilder` when you need to execute the same statement many times with different parameters. This uses a single connection and JDBC's `addBatch`/`executeBatch` under the hood.
 
 ```java
 BatchBuilder batch = sql.batch("INSERT INTO players (uuid, name) VALUES (?, ?)");
@@ -186,11 +247,51 @@ for (Player player : Bukkit.getOnlinePlayers()) {
 sql.executeBatch(batch);
 ```
 
+`executeBatch` is best-effort. It runs with auto-commit on, so it is not atomic: if one entry fails, the failure is logged and entries the driver already applied stay applied. Update counts are discarded. If the batch contains only one handler, `executeBatch` optimizes by calling `execute` instead.
+
+`executeBatchStrict` runs the whole batch in a single transaction. If any entry fails, every entry is rolled back and the exception is thrown. On success it returns the driver's update count for each entry, in order:
+
+```java
+try {
+    int[] counts = sql.executeBatchStrict(batch);
+} catch (SQLException ex) {
+    // nothing from this batch was committed
+}
+```
+
 `BatchBuilder` also exposes:
-- `execute()` to execute the batch directly (delegates to `sql.executeBatch(this)`)
+- `execute()` to execute the batch directly with the best-effort `sql.executeBatch(this)`. It declares `throws SQLException` but never throws; failures are logged instead. Call `sql.executeBatchStrict(batch)` when you need to observe them.
 - `reset()` to clear all handlers so the builder can be reused
 
-If the batch contains only one handler, `executeBatch` optimizes by calling `execute` instead.
+## Transactions
+
+`transaction` runs your code on one connection with auto-commit turned off. If your code returns normally, the transaction is committed. If it throws anything (or the commit fails), the transaction is rolled back and the original exception is rethrown. The connection's auto-commit setting is restored and the connection is returned to the pool afterward.
+
+Do all of the transaction's work on the connection you're given, not through `sql.execute` or `sql.query` (those borrow a different connection). Don't close the connection yourself.
+
+```java
+try {
+    sql.transaction(connection -> {
+        try (PreparedStatement withdraw = connection.prepareStatement(
+                "UPDATE players SET coins = coins - ? WHERE uuid = ?")) {
+            withdraw.setInt(1, amount);
+            withdraw.setString(2, from.toString());
+            withdraw.executeUpdate();
+        }
+        try (PreparedStatement deposit = connection.prepareStatement(
+                "UPDATE players SET coins = coins + ? WHERE uuid = ?")) {
+            deposit.setInt(1, amount);
+            deposit.setString(2, to.toString());
+            deposit.executeUpdate();
+        }
+        return null;
+    });
+} catch (SQLException ex) {
+    // neither update was applied
+}
+```
+
+The callback can return a value, which `transaction` passes back. Return `null` when there is nothing to return. `transactionAsync` does the same on an async thread and returns a `Promise<R>`.
 
 ## Low-level access
 
@@ -204,7 +305,7 @@ Connection connection = sql.getConnection();
 HikariDataSource hikari = sql.getHikari();
 ```
 
-`getConnection()` returns a pooled connection that should be closed after use (returned to the pool). Prefer the `execute`/`query` helpers whenever possible.
+`getConnection()` returns a pooled connection that should be closed after use (returned to the pool). Prefer the helpers whenever possible, and `transaction` for multi-statement work.
 
 ## Cleanup
 
@@ -262,7 +363,7 @@ public class MyPlugin extends BasePlugin {
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
 
-        sql.queryAsync(
+        sql.queryStrictAsync(
             "SELECT * FROM players WHERE uuid = ?",
             ps -> ps.setString(1, uuid.toString()),
             rs -> {
@@ -275,14 +376,17 @@ public class MyPlugin extends BasePlugin {
                     );
                 }
                 return null;
-            }).thenApplySync(data -> {
+            }).thenAcceptSync(data -> {
                 if (data.isPresent()) {
                     playerDataCache.put(uuid, data.get());
                     Text.tell(player, "&aData loaded! Coins: " + data.get().getCoins());
                 } else {
                     createNewPlayer(uuid, player.getName());
                 }
-                return data;
+            }).exceptionallySync(ex -> {
+                getLogger().log(Level.SEVERE, "Failed to load data for " + uuid, ex);
+                player.kickPlayer("Your data could not be loaded. Please rejoin.");
+                return null;
             });
     }
 
@@ -292,7 +396,7 @@ public class MyPlugin extends BasePlugin {
         PlayerData data = playerDataCache.get(uuid);
 
         if (data != null) {
-            sql.executeAsync(
+            sql.executeStrictAsync(
                 "INSERT INTO players (uuid, name, coins, level) "
                 + "VALUES (?, ?, ?, ?) "
                 + "ON DUPLICATE KEY UPDATE name=?, coins=?, level=?",
@@ -304,6 +408,9 @@ public class MyPlugin extends BasePlugin {
                     ps.setString(5, player.getName());
                     ps.setInt(6, data.getCoins());
                     ps.setInt(7, data.getLevel());
+                }).exceptionallyAsync(ex -> {
+                    getLogger().log(Level.SEVERE, "Failed to save data for " + uuid, ex);
+                    return null;
                 });
         }
     }
