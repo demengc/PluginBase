@@ -4,7 +4,7 @@ description: MongoDB database integration for document-based storage.
 
 # MongoDB
 
-The `pluginbase-mongo` module provides a thin wrapper around the MongoDB Java driver (v5.6.1, shaded and relocated) for use in Spigot plugins.
+The `pluginbase-mongo` module provides a thin wrapper around the MongoDB Java driver (v5.16.0, shaded and relocated) for use in Spigot plugins.
 
 ## Dependency
 
