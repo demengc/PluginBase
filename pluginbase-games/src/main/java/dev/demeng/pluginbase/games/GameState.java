@@ -48,10 +48,10 @@ import lombok.RequiredArgsConstructor;
 public abstract class GameState implements Terminable {
 
   /** If this state has begun. */
-  @Getter private boolean started;
+  @Getter private volatile boolean started;
 
   /** If this state has ended. */
-  @Getter private boolean ended;
+  @Getter private volatile boolean ended;
 
   /**
    * The timestamp in milliseconds since Unix epoch of when the state started, or 0 if not started.
