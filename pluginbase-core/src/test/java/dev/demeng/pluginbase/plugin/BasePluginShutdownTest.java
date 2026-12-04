@@ -12,9 +12,9 @@ import dev.demeng.pluginbase.ServerProperties;
 import dev.demeng.pluginbase.exceptions.BaseException;
 import dev.demeng.pluginbase.scheduler.BaseExecutors;
 import dev.demeng.pluginbase.scheduler.Task;
-import java.util.concurrent.ScheduledFuture;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,27 +23,32 @@ import org.mockito.MockedStatic;
 class BasePluginShutdownTest {
 
   private TestPlugin plugin;
-  private AtomicInteger resourceCloses;
+  private List<String> shutdownSteps;
   private Task boundTask;
-  private ScheduledFuture<?> unboundRepeatingTask;
+  private MockedStatic<BaseExecutors> executors;
 
   @BeforeEach
   void setUp() {
     plugin = TestPlugin.create();
     plugin.onLoad();
 
-    resourceCloses = new AtomicInteger();
-    plugin.bind(resourceCloses::incrementAndGet);
+    shutdownSteps = new ArrayList<>();
+    plugin.bind(() -> shutdownSteps.add("close resource"));
     boundTask = Schedulers.async().runRepeating(task -> {}, 1, TimeUnit.HOURS, 1, TimeUnit.HOURS);
     plugin.bind(boundTask);
-    unboundRepeatingTask =
-        BaseExecutors.asyncBase().scheduleAtFixedRate(() -> {}, 1, 1, TimeUnit.HOURS);
+
+    // The shared async executor cannot be restarted once it is shut down.
+    executors = mockStatic(BaseExecutors.class);
+    executors.when(BaseExecutors::shutdown).thenAnswer(inv -> shutdownSteps.add("stop executor"));
+    executors
+        .when(BaseExecutors::awaitTermination)
+        .thenAnswer(inv -> shutdownSteps.add("await executor"));
   }
 
   @AfterEach
   void tearDown() {
+    executors.close();
     boundTask.stop();
-    unboundRepeatingTask.cancel(false);
     BaseManager.setPlugin(null);
   }
 
@@ -89,9 +94,8 @@ class BasePluginShutdownTest {
   }
 
   private void assertFrameworkTornDown() {
-    assertThat(resourceCloses).hasValue(1);
+    assertThat(shutdownSteps).containsExactly("stop executor", "close resource", "await executor");
     assertThat(boundTask.isClosed()).isTrue();
-    assertThat(unboundRepeatingTask.isCancelled()).isTrue();
     assertThatThrownBy(BaseManager::getPlugin).isInstanceOf(BaseException.class);
   }
 

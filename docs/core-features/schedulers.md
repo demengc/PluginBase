@@ -92,6 +92,14 @@ Schedulers.async().supply(() -> {
 
 When the plugin is disabled, any promise whose task is still waiting to run (for example, a delayed task or a sync task queued from another thread) is cancelled, because the server drops those tasks. Callbacks that are already running finish normally. Code that blocks on `join()` or `get()` therefore gets a `CancellationException` instead of hanging.
 
+The async thread pool shuts down during disable, in this order:
+
+1. After your `disable()` method returns, the pool stops accepting work. Delayed and repeating async tasks that have not started are cancelled. Anything submitted from then on, including async work started from a bound terminable's `close()` method, is rejected with a `RejectedExecutionException`, and a promise whose async task is rejected completes exceptionally with it.
+2. The terminables bound to your plugin are closed.
+3. Tasks that are still running get up to 3 seconds to finish before they are interrupted.
+
+A task that is still running when step 2 happens may find its resource (such as a database connection) already closed, so finish any async work you depend on, such as saving data, inside `disable()`.
+
 ## TaskBuilder API
 
 `Schedulers.builder()` provides a fluent builder for constructing tasks with explicit thread context and timing.
