@@ -32,6 +32,7 @@ Public control methods:
 | `start()` | `void` | Starts the state. No-op if already started or ended. |
 | `update()` | `void` | Ticks the state. Calls `end()` automatically if `isReadyToEnd()` returns true, otherwise calls `onUpdate()`. |
 | `end()` | `void` | Ends the state: closes bound resources, then calls `onEnd()`. No-op if not started or already ended. |
+| `close()` | `void` | Same as `end()`. `GameState` implements `Terminable`, so a state can be passed to `bind(...)`. |
 | `isStarted()` | `boolean` | Whether `start()` has been called. |
 | `isEnded()` | `boolean` | Whether `end()` has been called. |
 | `getStartTime()` | `long` | Epoch millis when the state started, or 0 if not started. |
@@ -176,7 +177,7 @@ public class SpleefPlugin extends BasePlugin {
         ActiveGameState active = new ActiveGameState(arena, players);
         PostGameState postGame = new PostGameState();
 
-        ScheduledStateSeries series = new ScheduledStateSeries(lobby, active, postGame);
+        ScheduledStateSeries series = bind(new ScheduledStateSeries(lobby, active, postGame));
         series.start();
     }
 }
@@ -206,6 +207,8 @@ public class LobbyState extends GameState {
     }
 }
 ```
+
+Binding the series to the plugin ends it when the plugin disables. Without the binding, the plugin's scheduler still cancels the series' update task, but `onEnd()` never runs for the series or its current state, and resources bound to them are never closed.
 
 ### Manual state management (without ScheduledStateSeries)
 

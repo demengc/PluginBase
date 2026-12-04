@@ -14,6 +14,7 @@ import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.exceptions.PluginErrorException;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.terminable.composite.CompositeClosingException;
+import dev.demeng.pluginbase.terminable.composite.CompositeTerminable;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.PluginDescriptionFile;
@@ -79,6 +80,55 @@ class GameStateTest {
         .isInstanceOfSatisfying(
             CompositeClosingException.class,
             ex -> assertThat(ex.getCauses()).singleElement().isSameAs(closeFailure));
+  }
+
+  @Test
+  void close_whenBoundToClosedParent_endsStateOnce() throws Exception {
+    final CountingState state = new CountingState();
+    final AtomicInteger closes = new AtomicInteger();
+    state.bind(closes::incrementAndGet);
+    final CompositeTerminable parent = CompositeTerminable.create();
+    parent.bind(state);
+
+    state.start();
+    parent.close();
+    state.close();
+
+    assertThat(state.isEnded()).isTrue();
+    assertThat(state.isClosed()).isTrue();
+    assertThat(state.endCalls).isEqualTo(1);
+    assertThat(closes).hasValue(1);
+  }
+
+  @Test
+  void close_whenNeverStarted_doesNothing() {
+    final CountingState state = new CountingState();
+
+    state.close();
+
+    assertThat(state.isEnded()).isFalse();
+    assertThat(state.endCalls).isZero();
+  }
+
+  private static final class CountingState extends GameState {
+
+    private int endCalls;
+
+    @Override
+    protected void onStart() {}
+
+    @Override
+    protected void onUpdate() {}
+
+    @Override
+    protected void onEnd() {
+      endCalls++;
+    }
+
+    @Override
+    protected long getDuration() {
+      return 0;
+    }
   }
 
   private static final class FailingState extends GameState {
