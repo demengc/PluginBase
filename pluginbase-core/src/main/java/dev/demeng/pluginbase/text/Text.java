@@ -43,7 +43,9 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import net.kyori.adventure.audience.Audience;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -66,7 +68,8 @@ import org.jetbrains.annotations.Nullable;
  *   <li>{@link #legacySerialize(Component)}
  *   <li>{@link #tellComponent(Player, Component)}
  *   <li>{@link #tell(CommandSender, String)} (and its {@code tellRaw}/{@code tellLocalized}
- *       siblings) <i>only</i> when the message starts with the {@code "mini:"} prefix
+ *       siblings, including the {@link TagResolver} overloads) <i>only</i> when the message starts
+ *       with the {@code "mini:"} prefix
  * </ul>
  *
  * <p>Plugins that target both Paper and Spigot should guard these calls with {@link
@@ -686,6 +689,12 @@ public final class Text {
    * Sends a colored and prefixed message to the command sender. Any message equaling null or {@link
    * #IGNORE_MESSAGE_VALUE} (ignore case) will be ignored.
    *
+   * <p>Messages starting with {@code "mini:"} are parsed with MiniMessage when sent to a player.
+   * The prefix is still applied, parsed from its legacy color codes. Text concatenated into a
+   * {@code "mini:"} message is parsed as MiniMessage too, so values from untrusted sources (such as
+   * player names or chat) can inject tags. Pass those values through {@link #tell(CommandSender,
+   * String, TagResolver...)} instead.
+   *
    * @param sender The command sender that will receive the message
    * @param str The message to send
    */
@@ -695,7 +704,35 @@ public final class Text {
       return;
     }
 
-    if (!attemptTellMini(sender, str)) {
+    if (!attemptTellMini(sender, str, true)) {
+      sender.sendMessage(format(str));
+    }
+  }
+
+  /**
+   * Sends a colored and prefixed message to the command sender, resolving MiniMessage tags in
+   * {@code "mini:"} messages with the given resolvers. Any message equaling null or {@link
+   * #IGNORE_MESSAGE_VALUE} (ignore case) will be ignored.
+   *
+   * <p>Use {@code Placeholder.unparsed(name, value)} for values from untrusted sources so that they
+   * are inserted as plain text rather than parsed as tags. Messages without the {@code "mini:"}
+   * prefix, and messages sent to non-player senders, are sent as in {@link #tell(CommandSender,
+   * String)} and the resolvers are not applied.
+   *
+   * @param sender The command sender that will receive the message
+   * @param str The message to send
+   * @param resolvers The tag resolvers to use when parsing a {@code "mini:"} message
+   */
+  public static void tell(
+      @NotNull final CommandSender sender,
+      @Nullable final String str,
+      @NotNull final TagResolver... resolvers) {
+
+    if (str == null || str.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
+      return;
+    }
+
+    if (!attemptTellMini(sender, str, true, resolvers)) {
       sender.sendMessage(format(str));
     }
   }
@@ -706,7 +743,9 @@ public final class Text {
    * #IGNORE_MESSAGE_VALUE} (ignore case) will be ignored.
    *
    * <p>Uses {@link MessageFormat} internally for argument substitution. Single quotes in
-   * translation values must be doubled ({@code ''}) to appear literally.
+   * translation values must be doubled ({@code ''}) to appear literally. Arguments are substituted
+   * before a {@code "mini:"} translation is parsed, so they must not contain untrusted text. Use
+   * {@link #tellLocalized(CommandSender, String, TagResolver, Object...)} for those values.
    *
    * @param sender The command sender that will receive the message
    * @param key The key of the localized string
@@ -726,7 +765,45 @@ public final class Text {
       return;
     }
 
-    if (!attemptTellMini(sender, message)) {
+    if (!attemptTellMini(sender, message, true)) {
+      sender.sendMessage(format(message));
+    }
+  }
+
+  /**
+   * Sends a {@link #localized(String, CommandSender, Object...)}, colored, and prefixed message to
+   * the command sender, resolving MiniMessage tags in {@code "mini:"} translations with the given
+   * resolver. Any key equaling null or any message equaling to {@link #IGNORE_MESSAGE_VALUE}
+   * (ignore case) will be ignored.
+   *
+   * <p>Combine several resolvers with {@code TagResolver.resolver(...)}. Use {@code
+   * Placeholder.unparsed(name, value)} for values from untrusted sources so that they are inserted
+   * as plain text rather than parsed as tags. The resolver is not applied to translations without
+   * the {@code "mini:"} prefix or to non-player senders.
+   *
+   * @param sender The command sender that will receive the message
+   * @param key The key of the localized string
+   * @param resolver The tag resolver to use when parsing a {@code "mini:"} translation
+   * @param args Arguments to replace in the localized string
+   * @see #tell(CommandSender, String, TagResolver...)
+   */
+  public static void tellLocalized(
+      @NotNull final CommandSender sender,
+      @Nullable final String key,
+      @NotNull final TagResolver resolver,
+      final Object... args) {
+
+    if (key == null) {
+      return;
+    }
+
+    final String message = localized(key, sender, args);
+
+    if (message.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
+      return;
+    }
+
+    if (!attemptTellMini(sender, message, true, resolver)) {
       sender.sendMessage(format(message));
     }
   }
@@ -745,7 +822,31 @@ public final class Text {
       return;
     }
 
-    if (!attemptTellMini(sender, str)) {
+    if (!attemptTellMini(sender, str, false)) {
+      sender.sendMessage(colorize(str));
+    }
+  }
+
+  /**
+   * Sends a colorized message without the prefix, resolving MiniMessage tags in {@code "mini:"}
+   * messages with the given resolvers. Any message equaling null or {@link #IGNORE_MESSAGE_VALUE}
+   * (ignore case) will be ignored.
+   *
+   * @param sender The command sender that will receive the message
+   * @param str The message to send
+   * @param resolvers The tag resolvers to use when parsing a {@code "mini:"} message
+   * @see #tell(CommandSender, String, TagResolver...)
+   */
+  public static void tellRaw(
+      @NotNull final CommandSender sender,
+      @Nullable final String str,
+      @NotNull final TagResolver... resolvers) {
+
+    if (str == null || str.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
+      return;
+    }
+
+    if (!attemptTellMini(sender, str, false, resolvers)) {
       sender.sendMessage(colorize(str));
     }
   }
@@ -755,7 +856,9 @@ public final class Text {
    * equaling to {@link #IGNORE_MESSAGE_VALUE} (ignore case) will be ignored.
    *
    * <p>Uses {@link MessageFormat} internally for argument substitution. Single quotes in
-   * translation values must be doubled ({@code ''}) to appear literally.
+   * translation values must be doubled ({@code ''}) to appear literally. Arguments are substituted
+   * before a {@code "mini:"} translation is parsed, so they must not contain untrusted text. Use
+   * {@link #tellLocalizedRaw(CommandSender, String, TagResolver, Object...)} for those values.
    *
    * @param sender The command sender that will receive the message
    * @param key The key of the localized string
@@ -775,7 +878,39 @@ public final class Text {
       return;
     }
 
-    if (!attemptTellMini(sender, message)) {
+    if (!attemptTellMini(sender, message, false)) {
+      sender.sendMessage(colorize(message));
+    }
+  }
+
+  /**
+   * Sends a localized, colorized message without the prefix, resolving MiniMessage tags in {@code
+   * "mini:"} translations with the given resolver. Any key equaling null or any message equaling to
+   * {@link #IGNORE_MESSAGE_VALUE} (ignore case) will be ignored.
+   *
+   * @param sender The command sender that will receive the message
+   * @param key The key of the localized string
+   * @param resolver The tag resolver to use when parsing a {@code "mini:"} translation
+   * @param args Arguments to replace in the localized string
+   * @see #tellLocalized(CommandSender, String, TagResolver, Object...)
+   */
+  public static void tellLocalizedRaw(
+      @NotNull final CommandSender sender,
+      @Nullable final String key,
+      @NotNull final TagResolver resolver,
+      final Object... args) {
+
+    if (key == null) {
+      return;
+    }
+
+    final String message = localized(key, sender, args);
+
+    if (message.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
+      return;
+    }
+
+    if (!attemptTellMini(sender, message, false, resolver)) {
       sender.sendMessage(colorize(message));
     }
   }
@@ -953,25 +1088,44 @@ public final class Text {
   // ---------------------------------------------------------------------------------
 
   @SuppressWarnings("BooleanMethodIsAlwaysInverted")
-  private static boolean attemptTellMini(final CommandSender sender, final String str) {
+  private static boolean attemptTellMini(
+      final CommandSender sender, final String str, final boolean prefixed) {
 
-    if (!(sender instanceof Player player)) {
-      return false;
-    }
-
-    if (!str.startsWith(MINI_PREFIX)) {
+    if (!(sender instanceof Player player) || !str.startsWith(MINI_PREFIX)) {
       return false;
     }
 
     try {
-      AdventureBridge.routeMini(player, str.replaceFirst(MINI_PREFIX, ""));
+      AdventureBridge.sendMini(player, str.substring(MINI_PREFIX.length()), prefixed);
     } catch (final LinkageError e) {
-      throw new UnsupportedOperationException(
-          "Text.tell(...) with 'mini:' prefix requires Paper"
-              + " (Adventure is not available on Spigot)",
-          e);
+      throw miniUnsupported(e);
     }
     return true;
+  }
+
+  @SuppressWarnings("BooleanMethodIsAlwaysInverted")
+  private static boolean attemptTellMini(
+      final CommandSender sender,
+      final String str,
+      final boolean prefixed,
+      final TagResolver... resolvers) {
+
+    if (!(sender instanceof Player player) || !str.startsWith(MINI_PREFIX)) {
+      return false;
+    }
+
+    try {
+      AdventureBridge.sendMini(player, str.substring(MINI_PREFIX.length()), prefixed, resolvers);
+    } catch (final LinkageError e) {
+      throw miniUnsupported(e);
+    }
+    return true;
+  }
+
+  private static UnsupportedOperationException miniUnsupported(final LinkageError e) {
+    return new UnsupportedOperationException(
+        "Text.tell(...) with 'mini:' prefix requires Paper (Adventure is not available on Spigot)",
+        e);
   }
 
   private static final class AdventureBridge {
@@ -1000,8 +1154,34 @@ public final class Text {
       ((Audience) player).sendMessage(component);
     }
 
-    static void routeMini(@NotNull final Player player, @NotNull final String stripped) {
-      tell(player, parseMini(stripped));
+    static void sendMini(
+        @NotNull final Player player,
+        @NotNull final String mini,
+        final boolean prefixed,
+        @NotNull final TagResolver... resolvers) {
+      tell(player, prefixed ? prefixMini(mini, resolvers) : MINI.deserialize(mini, resolvers));
+    }
+
+    /**
+     * Parses the MiniMessage string and puts the legacy-formatted prefix in front of it. When the
+     * prefix goes on each line, every line is parsed on its own, so tags do not carry over line
+     * breaks and cannot restyle the prefix.
+     */
+    @NotNull
+    private static Component prefixMini(
+        @NotNull final String mini, @NotNull final TagResolver... resolvers) {
+      final Component prefix =
+          LegacyComponentSerializer.legacySection().deserialize(colorize(getPrefix()));
+
+      if (!BaseManager.getBaseSettings().includePrefixOnEachLine()) {
+        return Component.textOfChildren(prefix, MINI.deserialize(mini, resolvers));
+      }
+
+      return Component.join(
+          JoinConfiguration.newlines(),
+          Arrays.stream(mini.split("\n", -1))
+              .map(line -> Component.textOfChildren(prefix, MINI.deserialize(line, resolvers)))
+              .toList());
     }
   }
 }

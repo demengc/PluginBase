@@ -120,6 +120,29 @@ Text.tell(player, "mini:<click:run_command:/help>Click for help!</click>");
 Text.tell(player, "mini:<hover:show_text:'More info'>Hover me!</hover>");
 ```
 
+`tell` and `tellLocalized` still add the plugin prefix to `mini:` messages. The prefix keeps its legacy format (`&` codes and `<#RRGGBB>`) and is placed in front of the parsed message, so the two formats don't mix. With `includePrefixOnEachLine()` enabled, each literal `\n` line gets the prefix and is parsed on its own, so tags don't carry over to the next line. Use `<newline>` instead of `\n` if a tag needs to span lines.
+
+### Placeholders in MiniMessage
+
+Text that you concatenate into a `mini:` message, or pass as a `{0}` argument to `tellLocalized`, is parsed as MiniMessage along with the rest of the message. A player named `<red>Steve` would show up red, and anything from chat or other untrusted sources can inject click or hover tags. Pass those values as Adventure `TagResolver`s instead, using `Placeholder.unparsed` so they are inserted as plain text:
+
+```java
+Text.tell(player, "mini:<green>Welcome, <name>!", Placeholder.unparsed("name", player.getName()));
+Text.tellRaw(player, "mini:<gray><message>", Placeholder.unparsed("message", chatMessage));
+
+// welcome=mini:<green>Welcome, <name>! You have {0} coins.
+Text.tellLocalized(player, "welcome", Placeholder.unparsed("name", player.getName()), coins);
+```
+
+| Method | Prefix |
+|---|---|
+| `tell(CommandSender, String, TagResolver...)` | Yes |
+| `tellRaw(CommandSender, String, TagResolver...)` | No |
+| `tellLocalized(CommandSender, String key, TagResolver, Object... args)` | Yes |
+| `tellLocalizedRaw(CommandSender, String key, TagResolver, Object... args)` | No |
+
+The localized variants take a single resolver; combine several with `TagResolver.resolver(...)`. Resolvers only apply to `mini:` messages sent to players. Other messages are sent exactly as the overloads without resolvers would send them.
+
 To parse MiniMessage directly to a `Component`:
 
 ```java
@@ -130,9 +153,10 @@ Text.tellComponent(player, comp);
 Call `Text.miniMessage()` to access the underlying `MiniMessage` instance directly.
 
 > **Paper required.** `parseMini`, `legacyParseMini`, `legacySerialize`, `tellComponent`,
-> `miniMessage()`, and the `mini:` prefix in `tell`/`tellRaw`/`tellLocalized`/`tellLocalizedRaw`
-> all require a Paper-derived server (Paper, Folia, Pufferfish, Purpur). They throw
-> `UnsupportedOperationException` on vanilla Spigot, where Adventure is not provided. Use
+> `miniMessage()`, the `TagResolver` overloads, and the `mini:` prefix in
+> `tell`/`tellRaw`/`tellLocalized`/`tellLocalizedRaw` all require a Paper-derived server (Paper,
+> Folia, Pufferfish, Purpur). They throw `UnsupportedOperationException` on vanilla Spigot, where
+> Adventure is not provided. Use
 > `BasePlugin#isPaper()` to gate calls if you target both platforms.
 
 ## Formatting Utilities
