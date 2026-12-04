@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -267,6 +268,19 @@ public interface Promise<V> extends Future<V>, Terminable {
   static <U> Promise<U> supplyingExceptionallyAsync(final Callable<U> callable) {
     final Promise<U> p = empty();
     return p.supplyExceptionallyAsync(callable);
+  }
+
+  /**
+   * Same as {@link #supplyingExceptionallyAsync(Callable)}, but a failure only completes the
+   * promise and is not reported to the console. For callers whose own callers handle every failure.
+   *
+   * @param callable the value callable
+   * @param <U> the result type
+   * @return the promise
+   */
+  @ApiStatus.Internal
+  static <U> Promise<U> supplyingExceptionallyAsyncUnreported(final Callable<U> callable) {
+    return BasePromise.<U>empty().supplyExceptionallyAsyncUnreported(callable);
   }
 
   /**

@@ -216,6 +216,33 @@ class BasePromiseTest {
   }
 
   @Test
+  void supplyingExceptionallyAsyncUnreported_failure_failsWithoutReporting() {
+    IllegalStateException boom = new IllegalStateException("boom");
+
+    Promise<Integer> result =
+        Promise.supplyingExceptionallyAsyncUnreported(() -> {
+          throw boom;
+        });
+    runtime.runPending();
+
+    assertFailedWith(result, boom);
+    assertThat(runtime.reported).isEmpty();
+  }
+
+  @Test
+  void cancelAll_unreportedTaskNotStarted_cancelsPromise() {
+    AtomicInteger calls = new AtomicInteger();
+
+    Promise<Integer> result =
+        Promise.supplyingExceptionallyAsyncUnreported(() -> calls.incrementAndGet());
+    PendingPromises.cancelAll();
+    runtime.runPending();
+
+    assertThat(result.isCancelled()).isTrue();
+    assertThat(calls).hasValue(0);
+  }
+
+  @Test
   void cleanup_releasesDonePromisesAndKeepsPendingOnes() throws Exception {
     Promise<Integer> cancelled = Promise.empty();
     cancelled.cancel();
