@@ -176,7 +176,7 @@ Duration parsing, formatting, and timestamp utilities.
 
 ### Duration parsing
 
-`Time.parse(String)` accepts human-readable duration strings. Supported units: `y` (years), `mo` (months), `w` (weeks), `d` (days), `h` (hours), `m` (minutes), `s` (seconds). Throws `IllegalArgumentException` on invalid input.
+`Time.parse(String)` accepts human-readable duration strings. Supported units: `y` (years), `mo` (months), `w` (weeks), `d` (days), `h` (hours), `m` (minutes), `s` (seconds). A number without a unit counts as seconds. The whole string must be a duration: each unit can appear once, from largest to smallest, so `30m 1h`, `-1h`, and `1h later` are all rejected. Throws `IllegalArgumentException` on invalid input.
 
 ```java
 Duration d1 = Time.parse("1h 30m");
