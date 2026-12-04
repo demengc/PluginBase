@@ -171,25 +171,37 @@ public class Redis implements IRedis {
   }
 
   /**
-   * Publishes the object to the provided channel. For simple strings, use {@link
-   * #publishString(String, String)} instead.
+   * Serializes the object to JSON and publishes it to the provided channel asynchronously.
+   * Receivers get the JSON as the message. For simple strings, use {@link #publishString(String,
+   * String)} instead.
    *
    * @param channel Channel to be published into
    * @param obj Object to be published
-   * @return True if successful, false if in closing state or failed to serialize
+   * @return True if the message was queued for publishing, false if this instance is closing or the
+   *     object failed to serialize. Failures while sending are logged, not reported here.
    */
   public boolean publishObject(@NotNull final String channel, @NotNull final Object obj) {
-    return this.executePublish(
-        channel, MessageTransferObject.of(this.serverId, obj, System.currentTimeMillis()));
+
+    final MessageTransferObject mto;
+
+    try {
+      mto = MessageTransferObject.of(this.serverId, obj, System.currentTimeMillis());
+    } catch (final RuntimeException ex) {
+      return false;
+    }
+
+    return this.executePublish(channel, mto);
   }
 
   /**
-   * Publishes the object to the provided channel. To publish objects, use {@link
-   * #publishObject(String, Object)} instead.
+   * Publishes the string to the provided channel asynchronously. Receivers get the string itself as
+   * the message, without JSON encoding. To publish objects, use {@link #publishObject(String,
+   * Object)} instead.
    *
    * @param channel Channel to be published into
    * @param str String to be published
-   * @return True if successful, false if in closing state or failed to serialize
+   * @return True if the message was queued for publishing, false if this instance is closing.
+   *     Failures while sending are logged, not reported here.
    */
   public boolean publishString(@NotNull final String channel, @NotNull final String str) {
     return this.executePublish(

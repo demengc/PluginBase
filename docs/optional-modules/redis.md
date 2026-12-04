@@ -80,11 +80,11 @@ redis.subscribe("chat", "alerts");
 | `subscribe(String... channels)`                 | `boolean`   | Subscribes to channels not already subscribed. Returns true if at least one new channel was added. |
 | `unsubscribe(String... channels)`               | `void`      | Unsubscribes from the given channels                               |
 | `isSubscribed(String channel)`                  | `boolean`   | Whether the given channel is currently subscribed                  |
-| `publishObject(String channel, Object obj)`     | `boolean`   | Publishes an object (serialized to JSON). Returns false if closing or serialization fails. |
-| `publishString(String channel, String str)`     | `boolean`   | Publishes a plain string. Returns false if closing or serialization fails. |
+| `publishObject(String channel, Object obj)`     | `boolean`   | Publishes an object (serialized to JSON). Returns true once queued, false if closing or serialization fails. |
+| `publishString(String channel, String str)`     | `boolean`   | Publishes a plain string as is. Returns true once queued, false if closing. |
 | `close()`                                       | `void`      | Unsubscribes from all channels and destroys the connection pool    |
 
-Publishing happens asynchronously on the PluginBase async scheduler.
+Publishing happens asynchronously on the PluginBase async scheduler. A `true` return only means the message was queued: connection or network failures happen later and are logged, not returned.
 
 ## Receiving Messages
 
@@ -101,8 +101,8 @@ Both events implement `IRedisMessageReceiveEvent` and expose the same properties
 |-------------------------------------------|--------------|----------------------------------------------------------|
 | `getChannel()`                            | `String`     | The channel the message arrived on                       |
 | `getSenderId()`                           | `String`     | The server ID of the sender                              |
-| `getMessage()`                            | `String`     | The raw JSON string payload                              |
-| `getMessageObject(Class<T> objectClass)`  | `Optional<T>`| The payload deserialized to the given type, or empty if parsing fails |
+| `getMessage()`                            | `String`     | The payload: the string itself from `publishString`, or the JSON from `publishObject` |
+| `getMessageObject(Class<T> objectClass)`  | `Optional<T>`| The JSON payload deserialized to the given type, or empty if parsing fails |
 | `getTimestamp()`                          | `long`       | Epoch millis when the message was published              |
 
 Use the async event when you do not need to interact with the Bukkit API (file I/O, logging, forwarding). Use the sync event when you need to modify world state, send packets, or call Bukkit methods that require the main thread.
@@ -115,8 +115,7 @@ import dev.demeng.pluginbase.redis.event.RedisMessageReceiveEvent;
 Events.subscribe(AsyncRedisMessageReceiveEvent.class)
     .filter(e -> e.getChannel().equals("chat"))
     .handler(e -> {
-        String message = e.getMessageObject(String.class).orElse("");
-        getLogger().info("[Network] " + message);
+        getLogger().info("[Network] " + e.getMessage());
     })
     .bindWith(this);
 
@@ -124,8 +123,7 @@ Events.subscribe(AsyncRedisMessageReceiveEvent.class)
 Events.subscribe(RedisMessageReceiveEvent.class)
     .filter(e -> e.getChannel().equals("chat"))
     .handler(e -> {
-        String message = e.getMessageObject(String.class).orElse("");
-        Bukkit.broadcastMessage("§7[Network] " + message);
+        Bukkit.broadcastMessage("§7[Network] " + e.getMessage());
     })
     .bindWith(this);
 ```
@@ -141,7 +139,16 @@ PlayerData data = new PlayerData(uuid, name, coins);
 redis.publishObject("player-data", data);
 ```
 
-Both methods return `boolean`: `true` if the message was queued for publishing, `false` if the connection is closing or serialization failed.
+Both methods return `boolean`: `true` if the message was queued for publishing, `false` if the connection is closing or (for `publishObject`) serialization failed. The message is sent later on an async thread, so `true` does not mean it reached Redis. Send failures are logged to the console.
+
+On the receiving side, `getMessage()` returns a `publishString` payload unchanged. Use `getMessageObject(Class)` only for payloads sent with `publishObject`:
+
+```java
+Events.subscribe(RedisMessageReceiveEvent.class)
+    .filter(e -> e.getChannel().equals("player-data"))
+    .handler(e -> e.getMessageObject(PlayerData.class).ifPresent(this::apply))
+    .bindWith(this);
+```
 
 ## Complete Example
 
@@ -174,16 +181,14 @@ public class CrossServerPlugin extends BasePlugin {
         Events.subscribe(RedisMessageReceiveEvent.class)
             .filter(e -> e.getChannel().equals("global-chat"))
             .handler(e -> {
-                String message = e.getMessageObject(String.class).orElse("");
-                Bukkit.broadcastMessage("§7[Global] " + message);
+                Bukkit.broadcastMessage("§7[Global] " + e.getMessage());
             })
             .bindWith(this);
 
         Events.subscribe(RedisMessageReceiveEvent.class)
             .filter(e -> e.getChannel().equals("player-join"))
             .handler(e -> {
-                String playerName = e.getMessageObject(String.class).orElse("");
-                Bukkit.broadcastMessage("§e" + playerName + " joined the network!");
+                Bukkit.broadcastMessage("§e" + e.getMessage() + " joined the network!");
             })
             .bindWith(this);
 

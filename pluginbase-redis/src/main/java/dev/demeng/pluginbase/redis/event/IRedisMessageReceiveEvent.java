@@ -48,9 +48,10 @@ public interface IRedisMessageReceiveEvent {
   String getChannel();
 
   /**
-   * Gets the raw string message.
+   * Gets the message payload: the string itself if it was sent with {@code publishString}, or the
+   * object's JSON if it was sent with {@code publishObject}.
    *
-   * @return The raw string message
+   * @return The message payload
    */
   @NotNull
   String getMessage();

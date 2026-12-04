@@ -43,7 +43,8 @@ public class MessageTransferObject {
   private final long timestamp;
 
   /**
-   * Wraps the given object to a {@link MessageTransferObject} object.
+   * Serializes the given object to JSON and wraps it in a {@link MessageTransferObject}. Exceptions
+   * thrown while serializing propagate to the caller.
    *
    * @param serverId Identifier of the sending server
    * @param obj Object that should be wrapped
