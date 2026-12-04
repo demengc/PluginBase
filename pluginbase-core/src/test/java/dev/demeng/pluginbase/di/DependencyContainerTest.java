@@ -8,7 +8,13 @@ import dev.demeng.pluginbase.di.container.DependencyContainer;
 import dev.demeng.pluginbase.di.exception.DependencyException;
 import dev.demeng.pluginbase.di.exception.MissingDependencyException;
 import dev.demeng.pluginbase.di.exception.TypeMismatchException;
+import dev.demeng.pluginbase.terminable.composite.CompositeClosingException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class DependencyContainerTest {
@@ -69,6 +75,26 @@ class DependencyContainerTest {
     @Override
     public void close() {
       closed.set(true);
+    }
+  }
+
+  static class FailingCloseable implements AutoCloseable {
+    @Override
+    public void close() {
+      throw new IllegalStateException("boom");
+    }
+  }
+
+  @Component
+  static class SlowComponent {
+    static final AtomicInteger constructions = new AtomicInteger();
+    static volatile CountDownLatch entered;
+    static volatile CountDownLatch release;
+
+    SlowComponent() throws InterruptedException {
+      constructions.incrementAndGet();
+      entered.countDown();
+      release.await(5, TimeUnit.SECONDS);
     }
   }
 
@@ -187,6 +213,44 @@ class DependencyContainerTest {
     DependencyContainer container = DependencyContainer.builder().register(service).build();
     container.close();
     assertThat(service.closed.get()).isTrue();
+  }
+
+  @Test
+  void close_whenInstanceFailsToClose_stillClearsCache() {
+    DependencyContainer container =
+        DependencyContainer.builder().register(new FailingCloseable()).build();
+
+    assertThatThrownBy(container::close).isInstanceOf(CompositeClosingException.class);
+    assertThat(container.hasInstance(FailingCloseable.class)).isFalse();
+  }
+
+  @Test
+  void getInstance_concurrentFirstLookups_constructComponentOnce() throws Exception {
+    DependencyContainer container = DependencyContainer.builder().build();
+    SlowComponent.constructions.set(0);
+    SlowComponent.entered = new CountDownLatch(1);
+    SlowComponent.release = new CountDownLatch(1);
+
+    CompletableFuture<SlowComponent> first =
+        CompletableFuture.supplyAsync(() -> container.getInstance(SlowComponent.class));
+    assertThat(SlowComponent.entered.await(5, TimeUnit.SECONDS)).isTrue();
+
+    AtomicReference<SlowComponent> secondResult = new AtomicReference<>();
+    Thread second = new Thread(() -> secondResult.set(container.getInstance(SlowComponent.class)));
+    second.start();
+
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+    while (second.getState() != Thread.State.BLOCKED
+        && SlowComponent.constructions.get() < 2
+        && System.nanoTime() < deadline) {
+      Thread.onSpinWait();
+    }
+
+    SlowComponent.release.countDown();
+    second.join(5000);
+
+    assertThat(SlowComponent.constructions).hasValue(1);
+    assertThat(secondResult.get()).isSameAs(first.get(5, TimeUnit.SECONDS));
   }
 
   @Test
