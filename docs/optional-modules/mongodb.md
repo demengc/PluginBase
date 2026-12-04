@@ -18,6 +18,12 @@ Add `pluginbase-mongo` as a dependency. The MongoDB driver is shaded into the mo
 </dependency>
 ```
 
+> **Imports use the relocated packages.** The driver is relocated from `com.mongodb` to
+> `dev.demeng.pluginbase.mongo.lib.driver`, and BSON from `org.bson` to
+> `dev.demeng.pluginbase.mongo.lib.bson`. Import driver and BSON classes from the relocated
+> packages, for example `dev.demeng.pluginbase.mongo.lib.bson.Document`. Adjust imports the same
+> way when copying examples from the MongoDB documentation.
+
 ## Credentials
 
 `MongoCredentials` holds the connection URI and database name.
@@ -72,8 +78,8 @@ Mongo mongo = new Mongo(credentials);
 ### Insert Document
 
 ```java
-import com.mongodb.client.MongoCollection;
-import org.bson.Document;
+import dev.demeng.pluginbase.mongo.lib.bson.Document;
+import dev.demeng.pluginbase.mongo.lib.driver.client.MongoCollection;
 
 MongoCollection<Document> players = mongo.getDatabase().getCollection("players");
 
@@ -89,7 +95,7 @@ players.insertOne(player);
 ### Find Document
 
 ```java
-import com.mongodb.client.model.Filters;
+import dev.demeng.pluginbase.mongo.lib.driver.client.model.Filters;
 
 // Find one
 Document player = players.find(
@@ -111,7 +117,7 @@ for (Document doc : players.find(Filters.gte("level", 10))) {
 ### Update Document
 
 ```java
-import com.mongodb.client.model.Updates;
+import dev.demeng.pluginbase.mongo.lib.driver.client.model.Updates;
 
 // Update single field
 players.updateOne(
@@ -144,7 +150,7 @@ players.deleteOne(Filters.eq("uuid", uuid.toString()));
 ## Queries
 
 ```java
-import com.mongodb.client.model.Sorts;
+import dev.demeng.pluginbase.mongo.lib.driver.client.model.Sorts;
 
 // Top players by coins
 List<Document> top = players
@@ -170,7 +176,7 @@ List<Document> results = players
 ## Indexes
 
 ```java
-import com.mongodb.client.model.Indexes;
+import dev.demeng.pluginbase.mongo.lib.driver.client.model.Indexes;
 
 players.createIndex(Indexes.ascending("uuid"));
 players.createIndex(Indexes.descending("coins"));
@@ -248,7 +254,7 @@ public class MyPlugin extends BasePlugin {
                 players.replaceOne(
                     Filters.eq("uuid", uuid.toString()),
                     doc,
-                    new com.mongodb.client.model.ReplaceOptions().upsert(true)
+                    new dev.demeng.pluginbase.mongo.lib.driver.client.model.ReplaceOptions().upsert(true)
                 );
             });
         }
