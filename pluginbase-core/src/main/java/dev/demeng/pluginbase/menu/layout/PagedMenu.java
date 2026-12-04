@@ -162,22 +162,23 @@ public abstract class PagedMenu implements IMenu {
 
   @Override
   public void open(final Player... players) {
-    for (final Player player : players) {
-      pages.get(0).open(player);
-      MenuManager.getOpenedPages().put(player.getUniqueId(), 0);
-    }
+    open(0, players);
   }
 
   /**
-   * Opens a specific page of the menu to the players.
+   * Opens a specific page of the menu to the players. The current page is recorded only for players
+   * who end up viewing the page.
    *
    * @param index The index of the page (starts at 0)
    * @param players THe players to open the page to
    */
   public void open(final int index, final Player... players) {
+    final Menu page = pages.get(index);
     for (final Player player : players) {
-      pages.get(index).open(player);
-      MenuManager.getOpenedPages().put(player.getUniqueId(), index);
+      page.open(player);
+      if (page.getUuid().equals(MenuManager.getOpenedMenus().get(player.getUniqueId()))) {
+        MenuManager.getOpenedPages().put(player.getUniqueId(), index);
+      }
     }
   }
 
@@ -194,8 +195,8 @@ public abstract class PagedMenu implements IMenu {
               settings.getPreviousButton().getStack(),
               event -> {
                 final Player p = (Player) event.getWhoClicked();
-                final int playerCurrentPage = MenuManager.getOpenedPages().get(p.getUniqueId());
-                if (playerCurrentPage - 1 >= 0 && pages.get(playerCurrentPage - 1) != null) {
+                final Integer playerCurrentPage = MenuManager.getOpenedPages().get(p.getUniqueId());
+                if (playerCurrentPage != null && playerCurrentPage > 0) {
                   PagedMenu.this.open(playerCurrentPage - 1, p);
                 }
               }));
@@ -206,9 +207,8 @@ public abstract class PagedMenu implements IMenu {
               settings.getNextButton().getStack(),
               event -> {
                 final Player p = (Player) event.getWhoClicked();
-                final int playerCurrentPage = MenuManager.getOpenedPages().get(p.getUniqueId());
-                if (playerCurrentPage + 1 < pages.size()
-                    && pages.get(playerCurrentPage + 1) != null) {
+                final Integer playerCurrentPage = MenuManager.getOpenedPages().get(p.getUniqueId());
+                if (playerCurrentPage != null && playerCurrentPage + 1 < pages.size()) {
                   PagedMenu.this.open(playerCurrentPage + 1, p);
                 }
               }));

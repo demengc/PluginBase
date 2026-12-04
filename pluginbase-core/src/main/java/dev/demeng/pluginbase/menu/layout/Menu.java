@@ -84,7 +84,8 @@ public abstract class Menu implements IMenu {
   }
 
   /**
-   * Adds a new button to the menu.
+   * Adds a new button to the menu, replacing the item and action of any button already in that
+   * slot. A button without a consumer leaves the slot with no action.
    *
    * @param button The button to add
    */
@@ -96,7 +97,9 @@ public abstract class Menu implements IMenu {
 
     inventory.setItem(button.getSlot(), hideFlags(button.getStack()));
 
-    if (button.getConsumer() != null) {
+    if (button.getConsumer() == null) {
+      actions.remove(button.getSlot());
+    } else {
       actions.put(button.getSlot(), button.getConsumer());
     }
   }
@@ -349,10 +352,8 @@ public abstract class Menu implements IMenu {
 
   @Override
   public void open(final Player... players) {
-    MenuManager.getMenus().put(getUuid(), this);
     for (final Player player : players) {
-      player.openInventory(inventory);
-      MenuManager.getOpenedMenus().put(player.getUniqueId(), uuid);
+      MenuManager.open(this, player);
     }
   }
 }
