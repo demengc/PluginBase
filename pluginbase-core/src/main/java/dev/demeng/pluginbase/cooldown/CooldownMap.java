@@ -144,8 +144,8 @@ public class CooldownMap<T> {
   }
 
   /**
-   * Resets the cooldown for the given key so that it behaves as if it was never tested. Delegates
-   * to {@link Cooldown#reset()}.
+   * Resets the cooldown for the given key to the current time, starting a new cooldown period.
+   * Delegates to {@link Cooldown#reset()}.
    *
    * @param key The key whose cooldown should be reset
    */
