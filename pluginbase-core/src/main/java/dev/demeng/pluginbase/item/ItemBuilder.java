@@ -26,11 +26,12 @@ package dev.demeng.pluginbase.item;
 
 import com.cryptomorin.xseries.XEnchantment;
 import com.cryptomorin.xseries.XMaterial;
-import com.mojang.authlib.GameProfile;
-import com.mojang.authlib.properties.Property;
+import com.cryptomorin.xseries.profiles.builder.XSkull;
+import com.cryptomorin.xseries.profiles.exceptions.ProfileException;
+import com.cryptomorin.xseries.profiles.objects.ProfileInputType;
+import com.cryptomorin.xseries.profiles.objects.Profileable;
 import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.text.Text;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -271,13 +272,18 @@ public class ItemBuilder {
   }
 
   /**
-   * Sets if the item should be unbreakable.
+   * Sets if the item should be unbreakable, which is only supported in 1.11+. If the server version
+   * does not support the unbreakable item meta option, this option is simply ignored.
    *
    * @param unbreakable If the item should be unbreakable
    * @return this
    */
   public ItemBuilder unbreakable(final boolean unbreakable) {
-    updateMeta(meta -> meta.setUnbreakable(unbreakable));
+
+    if (Common.isServerVersionAtLeast(1, 11)) {
+      updateMeta(meta -> meta.setUnbreakable(unbreakable));
+    }
+
     return this;
   }
 
@@ -411,33 +417,29 @@ public class ItemBuilder {
   }
 
   /**
-   * Sets the skull texture to the provided base64 encoded string. Ignored if the item type is not a
-   * player skull.
+   * Sets the skull texture to the provided base64 encoded texture value. Ignored if the item type
+   * is not a player skull. If the texture cannot be applied, such as when the value is not a valid
+   * base64 encoded texture, an error is logged and the item is left unchanged.
    *
    * @param texture The base64 encoded texture
    * @return this
    */
   public ItemBuilder skullTexture(@NotNull final String texture) {
 
-    try {
-      final SkullMeta skullMeta = Objects.requireNonNull((SkullMeta) stack.getItemMeta());
-      final GameProfile profile = new GameProfile(UUID.randomUUID(), null);
-      profile.getProperties().put("textures", new Property("textures", texture));
+    final ItemMeta meta = stack.getItemMeta();
 
-      try {
-        final Field profileField = skullMeta.getClass().getDeclaredField("profile");
-        profileField.setAccessible(true);
-        profileField.set(skullMeta, profile);
-      } catch (final NoSuchFieldException | IllegalAccessException ex) {
-        ex.printStackTrace();
-      }
-
-      stack.setItemMeta(skullMeta);
-
-    } catch (final ClassCastException ignored) {
-      // Ignore if not skull.
+    if (!(meta instanceof SkullMeta)) {
+      return this;
     }
 
+    try {
+      XSkull.of(meta).profile(Profileable.of(ProfileInputType.BASE64, texture)).apply();
+    } catch (final ProfileException ex) {
+      Common.error(ex, "Failed to apply skull texture.", false);
+      return this;
+    }
+
+    stack.setItemMeta(meta);
     return this;
   }
 
