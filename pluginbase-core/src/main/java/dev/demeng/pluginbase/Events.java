@@ -140,7 +140,7 @@ public final class Events {
    * @param event the event to call
    */
   public static void callAsync(@NotNull final Event event) {
-    Schedulers.async().run(() -> call(event));
+    var _ = Schedulers.async().run(() -> call(event));
   }
 
   /**
@@ -149,7 +149,7 @@ public final class Events {
    * @param event the event to call
    */
   public static void callSync(@NotNull final Event event) {
-    Schedulers.sync().run(() -> call(event));
+    var _ = Schedulers.sync().run(() -> call(event));
   }
 
   /**

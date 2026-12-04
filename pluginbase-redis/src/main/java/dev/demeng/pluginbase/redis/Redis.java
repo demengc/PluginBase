@@ -209,19 +209,21 @@ public class Redis implements IRedis {
       return false;
     }
 
-    Schedulers.async()
-        .run(() -> {
-          try (final Jedis jedis = this.jedisPool.getResource()) {
-            jedis.publish(channel, messageJson);
-          } catch (final Exception ex) {
-            Common.error(ex, "Failed to publish Redis message.", false);
-          }
-        });
+    var _ =
+        Schedulers.async()
+            .run(() -> {
+              try (final Jedis jedis = this.jedisPool.getResource()) {
+                jedis.publish(channel, messageJson);
+              } catch (final Exception ex) {
+                Common.error(ex, "Failed to publish Redis message.", false);
+              }
+            });
 
     return true;
   }
 
   /** Closes the Redis connection and unsubscribes to all channels. */
+  @Override
   public void close() {
 
     synchronized (this.lock) {
@@ -422,10 +424,11 @@ public class Redis implements IRedis {
       }
 
       Bukkit.getPluginManager().callEvent(new AsyncRedisMessageReceiveEvent(channel, mto.get()));
-      Schedulers.sync()
-          .run(() ->
-              Bukkit.getPluginManager()
-                  .callEvent(new RedisMessageReceiveEvent(channel, mto.get())));
+      var _ =
+          Schedulers.sync()
+              .run(() ->
+                  Bukkit.getPluginManager()
+                      .callEvent(new RedisMessageReceiveEvent(channel, mto.get())));
     }
   }
 }

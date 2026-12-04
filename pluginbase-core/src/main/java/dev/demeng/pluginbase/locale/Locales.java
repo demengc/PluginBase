@@ -135,7 +135,7 @@ public final class Locales {
           locales.putIfAbsent(locale.getLanguage(), locale);
           locales.put(locale.toString(), locale);
         } catch (final IllegalAccessException e) {
-          e.printStackTrace();
+          throw new AssertionError(e);
         }
       }
     }

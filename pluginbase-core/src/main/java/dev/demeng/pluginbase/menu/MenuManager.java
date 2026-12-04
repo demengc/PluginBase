@@ -190,7 +190,7 @@ public class MenuManager implements TerminableModule {
       final Menu menu = menus.get(inventoryUuid);
 
       if (menu != null && menu.onClose(event)) {
-        Schedulers.sync().runLater(() -> menu.open(p), 1L);
+        var _ = Schedulers.sync().runLater(() -> menu.open(p), 1L);
         return;
       }
     }

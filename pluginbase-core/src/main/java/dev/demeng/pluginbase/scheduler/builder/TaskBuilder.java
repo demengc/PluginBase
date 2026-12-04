@@ -53,14 +53,10 @@ public interface TaskBuilder {
    */
   @NotNull
   default TaskBuilder.ThreadContextual on(@NotNull final ThreadContext context) {
-    switch (context) {
-      case SYNC:
-        return sync();
-      case ASYNC:
-        return async();
-      default:
-        throw new AssertionError();
-    }
+    return switch (context) {
+      case SYNC -> sync();
+      case ASYNC -> async();
+    };
   }
 
   /**

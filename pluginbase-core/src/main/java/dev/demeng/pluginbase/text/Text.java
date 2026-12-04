@@ -112,8 +112,7 @@ public final class Text {
   @NotNull
   public static Locale getLocale(@Nullable final CommandSender sender) {
 
-    if (sender instanceof Player) {
-      final Player player = (Player) sender;
+    if (sender instanceof Player player) {
       String playerLocale;
 
       try {
@@ -951,7 +950,7 @@ public final class Text {
   @SuppressWarnings("BooleanMethodIsAlwaysInverted")
   private static boolean attemptTellMini(final CommandSender sender, final String str) {
 
-    if (!(sender instanceof Player)) {
+    if (!(sender instanceof Player player)) {
       return false;
     }
 
@@ -960,7 +959,7 @@ public final class Text {
     }
 
     try {
-      AdventureBridge.routeMini((Player) sender, str.replaceFirst(MINI_PREFIX, ""));
+      AdventureBridge.routeMini(player, str.replaceFirst(MINI_PREFIX, ""));
     } catch (final LinkageError e) {
       throw new UnsupportedOperationException(
           "Text.tell(...) with 'mini:' prefix requires Paper"

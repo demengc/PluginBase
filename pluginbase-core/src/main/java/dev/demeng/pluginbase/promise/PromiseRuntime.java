@@ -71,7 +71,8 @@ interface PromiseRuntime {
         @Override
         public void executeDelayedAsync(
             @NotNull final Runnable task, final long delay, @NotNull final TimeUnit unit) {
-          BaseExecutors.asyncBase().schedule(SchedulerTaskException.wrap(task), delay, unit);
+          var _ =
+              BaseExecutors.asyncBase().schedule(SchedulerTaskException.wrap(task), delay, unit);
         }
 
         @Override

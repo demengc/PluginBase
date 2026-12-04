@@ -27,6 +27,8 @@ package dev.demeng.pluginbase.terminable.composite;
 
 import dev.demeng.pluginbase.terminable.Terminable;
 import dev.demeng.pluginbase.terminable.TerminableConsumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -85,9 +87,13 @@ public interface CompositeTerminable extends Terminable, TerminableConsumer {
     try {
       close();
     } catch (final CompositeClosingException e) {
-      e.printAllStackTraces();
+      final Logger logger = Logger.getLogger("PluginBase");
+      logger.log(Level.SEVERE, "Failed to close composite terminable", e);
+      for (final Throwable cause : e.getCauses()) {
+        logger.log(Level.SEVERE, "Cause of composite close failure", cause);
+      }
     } catch (final Exception e) {
-      e.printStackTrace();
+      Logger.getLogger("PluginBase").log(Level.SEVERE, "Failed to close composite terminable", e);
     }
   }
 

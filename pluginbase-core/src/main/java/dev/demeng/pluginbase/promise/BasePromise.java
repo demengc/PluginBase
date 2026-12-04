@@ -28,7 +28,6 @@ package dev.demeng.pluginbase.promise;
 import dev.demeng.pluginbase.delegate.Delegate;
 import dev.demeng.pluginbase.exceptions.PromiseChainException;
 import dev.demeng.pluginbase.scheduler.Ticks;
-import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -92,12 +91,8 @@ final class BasePromise<V> implements Promise<V> {
   }
 
   private BasePromise(@NotNull final Throwable t) {
-    (this.fut = new CompletableFuture<>()).completeExceptionally(t);
-    this.supplied.set(true);
-  }
-
-  private BasePromise(@NotNull final CompletableFuture<V> fut) {
-    this.fut = Objects.requireNonNull(fut, "future");
+    this.fut = new CompletableFuture<>();
+    this.fut.completeExceptionally(t);
     this.supplied.set(true);
   }
 
@@ -210,13 +205,14 @@ final class BasePromise<V> implements Promise<V> {
       @NotNull final Consumer<Runnable> executor,
       @NotNull final BiFunction<BasePromise<U>, V, Runnable> task) {
     final BasePromise<U> promise = empty();
-    this.fut.whenComplete((value, t) -> {
-      if (t != null) {
-        promise.completeExceptionally(t);
-      } else {
-        promise.dispatch(executor, task.apply(promise, value));
-      }
-    });
+    var _ =
+        this.fut.whenComplete((value, t) -> {
+          if (t != null) {
+            promise.completeExceptionally(t);
+          } else {
+            promise.dispatch(executor, task.apply(promise, value));
+          }
+        });
     return promise;
   }
 
@@ -229,13 +225,14 @@ final class BasePromise<V> implements Promise<V> {
       @NotNull final Consumer<Runnable> executor,
       @NotNull final Function<Throwable, ? extends V> fn) {
     final BasePromise<V> promise = empty();
-    this.fut.whenComplete((value, t) -> {
-      if (t == null) {
-        promise.complete(value);
-      } else {
-        promise.dispatch(executor, new ExceptionallyRunnable<>(promise, fn, t));
-      }
-    });
+    var _ =
+        this.fut.whenComplete((value, t) -> {
+          if (t == null) {
+            promise.complete(value);
+          } else {
+            promise.dispatch(executor, new ExceptionallyRunnable<>(promise, fn, t));
+          }
+        });
     return promise;
   }
 
@@ -699,7 +696,7 @@ final class BasePromise<V> implements Promise<V> {
         if (p == null) {
           this.promise.complete(null);
         } else {
-          p.toCompletableFuture().whenComplete(this.promise::completeWith);
+          var _ = p.toCompletableFuture().whenComplete(this.promise::completeWith);
         }
       } catch (final Throwable t) {
         this.promise.fail(t);

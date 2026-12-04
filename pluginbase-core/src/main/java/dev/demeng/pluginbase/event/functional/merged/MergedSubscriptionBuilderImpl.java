@@ -88,17 +88,10 @@ class MergedSubscriptionBuilderImpl<T> implements MergedSubscriptionBuilder<T> {
     Objects.requireNonNull(predicate, "predicate");
     for (final ExpiryTestStage testPoint : testPoints) {
       switch (testPoint) {
-        case PRE:
-          this.preExpiryTests.add(predicate);
-          break;
-        case POST_FILTER:
-          this.midExpiryTests.add(predicate);
-          break;
-        case POST_HANDLE:
-          this.postExpiryTests.add(predicate);
-          break;
-        default:
-          throw new IllegalArgumentException("Unknown ExpiryTestPoint: " + testPoint);
+        case PRE -> this.preExpiryTests.add(predicate);
+        case POST_FILTER -> this.midExpiryTests.add(predicate);
+        case POST_HANDLE -> this.postExpiryTests.add(predicate);
+        default -> throw new IllegalArgumentException("Unknown ExpiryTestPoint: " + testPoint);
       }
     }
     return this;

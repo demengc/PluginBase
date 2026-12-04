@@ -32,12 +32,8 @@ import org.bukkit.event.Cancellable;
 import org.jetbrains.annotations.NotNull;
 
 /** Defines standard event predicates for use in functional event handlers. */
-@SuppressWarnings("unchecked")
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class EventHandlers {
-
-  private static final Consumer<? extends Cancellable> SET_CANCELLED = e -> e.setCancelled(true);
-  private static final Consumer<? extends Cancellable> UNSET_CANCELLED = e -> e.setCancelled(false);
 
   /**
    * Returns a consumer which cancels the event
@@ -47,7 +43,7 @@ public final class EventHandlers {
    */
   @NotNull
   public static <T extends Cancellable> Consumer<T> cancel() {
-    return (Consumer<T>) SET_CANCELLED;
+    return e -> e.setCancelled(true);
   }
 
   /**
@@ -58,6 +54,6 @@ public final class EventHandlers {
    */
   @NotNull
   public static <T extends Cancellable> Consumer<T> uncancel() {
-    return (Consumer<T>) UNSET_CANCELLED;
+    return e -> e.setCancelled(false);
   }
 }

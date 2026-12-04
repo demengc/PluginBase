@@ -71,13 +71,13 @@ public class AbstractCompositeTerminable implements CompositeTerminable {
   @Override
   public void cleanup() {
     this.closeables.removeIf(ac -> {
-      if (!(ac instanceof Terminable)) {
+      if (!(ac instanceof Terminable terminable)) {
         return false;
       }
-      if (ac instanceof CompositeTerminable) {
-        ((CompositeTerminable) ac).cleanup();
+      if (ac instanceof CompositeTerminable compositeTerminable) {
+        compositeTerminable.cleanup();
       }
-      return ((Terminable) ac).isClosed();
+      return terminable.isClosed();
     });
   }
 }

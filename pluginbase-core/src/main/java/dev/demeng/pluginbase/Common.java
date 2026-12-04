@@ -347,7 +347,7 @@ public final class Common {
     }
 
     // List of integers.
-    final String[] listArr = str.split(",");
+    final String[] listArr = str.split(",", -1);
 
     if (listArr.length > 1) {
       for (final String s : listArr) {
@@ -358,7 +358,7 @@ public final class Common {
     }
 
     // Range of integers.
-    final String[] rangeArr = str.split("-");
+    final String[] rangeArr = str.split("-", -1);
 
     if (rangeArr.length == 2) {
       final Integer start = Ints.tryParse(rangeArr[0]);

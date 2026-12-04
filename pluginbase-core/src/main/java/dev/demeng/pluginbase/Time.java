@@ -192,11 +192,9 @@ public final class Time {
 
     final DateFormat dateFormat = formatHolder.get();
 
-    if (!(dateFormat instanceof SimpleDateFormat)) {
+    if (!(dateFormat instanceof SimpleDateFormat format)) {
       throw new IllegalStateException("Expected ThreadLocal to hold SimpleDateFormat");
     }
-
-    final SimpleDateFormat format = (SimpleDateFormat) dateFormat;
 
     if (!format.toPattern().equals(pattern)) {
       format.applyPattern(pattern);
@@ -316,7 +314,7 @@ public final class Time {
         this.conciseString = CONCISE_LABELS.get(unit);
       }
 
-      public String toString(final boolean concise, final long n) {
+      String toString(final boolean concise, final long n) {
         if (concise) {
           return this.conciseString;
         }
