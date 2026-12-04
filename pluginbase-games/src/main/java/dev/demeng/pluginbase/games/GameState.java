@@ -69,7 +69,14 @@ public abstract class GameState {
   /** The duration of the state, in milliseconds. */
   protected abstract long getDuration();
 
-  /** Starts the state. */
+  /**
+   * Starts the state. Does nothing if the state has already started or ended.
+   *
+   * <p>If {@link #onStart()} throws, the state is marked as ended and its registry is closed
+   * without calling {@link #onEnd()}. Exceptions thrown while closing the registry are added as
+   * suppressed exceptions to the one thrown by {@link #onStart()}, which is then reported and
+   * rethrown as a {@link PluginErrorException}.
+   */
   public void start() {
 
     synchronized (lock) {
@@ -92,6 +99,16 @@ public abstract class GameState {
     try {
       onStart();
     } catch (final Exception ex) {
+      synchronized (lock) {
+        ended = true;
+      }
+
+      try {
+        registry.close();
+      } catch (final Exception closeEx) {
+        ex.addSuppressed(closeEx);
+      }
+
       throw new PluginErrorException(ex, "Exception during state start.", false);
     }
   }

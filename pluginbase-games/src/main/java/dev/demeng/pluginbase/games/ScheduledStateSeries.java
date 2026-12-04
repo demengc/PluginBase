@@ -170,7 +170,9 @@ public class ScheduledStateSeries extends GameState {
       states.get(currentIndex).end();
     }
 
-    scheduledTask.stop();
+    if (scheduledTask != null) {
+      scheduledTask.stop();
+    }
   }
 
   @Override
