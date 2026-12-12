@@ -5,7 +5,7 @@ errorprone-plugin = "5.2.0"
 errorprone-core = "2.53.0"
 nullaway = "0.14.4"
 
-spigot-api = "26.3-R0.1-SNAPSHOT"
+spigot-api = "26.4-R0.1-SNAPSHOT"
 annotations = "26.1.0"
 jspecify = "1.0.1"
 lombok = "1.18.48"
