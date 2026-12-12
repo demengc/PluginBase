@@ -21,7 +21,7 @@ expiringmap = "0.5.11"
 hikaricp = "7.1.0"
 sqlstreams = "1.0.0"
 
-mongodb-driver = "5.16.0"
+mongodb-driver = "5.17.0"
 
 jedis = "8.1.0"
 commons-pool2 = "2.13.1"
