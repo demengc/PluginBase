@@ -1,5 +1,5 @@
 ---
-description: YAML configuration with automatic saving and type-safe getters.
+description: Load bundled YAML defaults, save changes, and reload server edits.
 ---
 
 # Configuration
@@ -8,16 +8,15 @@ description: YAML configuration with automatic saving and type-safe getters.
 
 ### Create Config
 
-```java
-// Creates config.yml in plugin data folder
-// Throws IOException and InvalidConfigurationException
-try {
-    YamlConfig config = new YamlConfig("config.yml");
-} catch (IOException | InvalidConfigurationException e) {
-    e.printStackTrace();
-}
+`YamlConfig` copies the bundled file into the plugin data folder only if the file is missing. It doesn't merge new defaults into an existing file. Call `save()` to persist changes; `reload()` replaces unsaved edits with the contents on disk.
 
-// Loads existing or creates from resources/config.yml
+```java
+YamlConfig config;
+try {
+    config = new YamlConfig("config.yml");
+} catch (IOException | InvalidConfigurationException e) {
+    throw new IllegalStateException("Could not load config.yml", e);
+}
 ```
 
 ### Reading Values
@@ -61,7 +60,7 @@ try {
 
 ## Default Config File
 
-Create `resources/config.yml`:
+Create `src/main/resources/config.yml`:
 
 ```yaml
 # Server settings
@@ -88,7 +87,7 @@ database:
   host: localhost
   port: 3306
   database: minecraft
-  username: root
+  user: root
   password: password
 ```
 
@@ -197,7 +196,7 @@ database:
     host: localhost
     port: 3306
     database: minecraft
-    username: root
+    user: root
     password: password
 ```
 

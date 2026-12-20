@@ -4,11 +4,11 @@ description: Redis pub/sub for cross-server messaging.
 
 # Redis
 
-The `pluginbase-redis` module wraps Jedis (v8.1.0, shaded and relocated) to provide pub/sub messaging between Spigot servers. Messages are wrapped in a `MessageTransferObject` that carries a server ID, a JSON payload, and a timestamp.
+`pluginbase-redis` uses Jedis for pub/sub messaging between Spigot servers. Each `MessageTransferObject` carries a sender ID, a string or JSON payload, and a timestamp.
 
 ## Dependency
 
-Add `pluginbase-redis` as a dependency. Jedis and the libraries it needs (commons-pool2, org.json and redis-authx-core) are shaded into the module jar. Gson and SLF4J are provided by the server.
+Add `pluginbase-redis` alongside [`pluginbase-core`](../overview/getting-started.md) at the same version. The module bundles Jedis and expects Gson and SLF4J at runtime.
 
 ```xml
 <dependency>
@@ -79,12 +79,10 @@ redis.subscribe("chat", "alerts");
 | `getJedisPool()`                                | `JedisPool` | The underlying Jedis connection pool                               |
 | `subscribe(String... channels)`                 | `boolean`   | Subscribes to channels not already subscribed. Returns true if at least one new channel was added. |
 | `unsubscribe(String... channels)`               | `void`      | Unsubscribes from the given channels                               |
-| `isSubscribed(String channel)`                  | `boolean`   | Whether the given channel is currently subscribed                  |
-| `publishObject(String channel, Object obj)`     | `boolean`   | Publishes an object (serialized to JSON). Returns true once queued, false if closing, serialization fails, or the plugin is shutting down. |
-| `publishString(String channel, String str)`     | `boolean`   | Publishes a plain string as is. Returns true once queued, false if closing or the plugin is shutting down. |
+| `isSubscribed(String channel)`                  | `boolean`   | Checks the local subscription set, not Redis confirmation |
+| `publishObject(String channel, Object obj)`     | `boolean`   | Serializes to JSON and [queues the message](#publishing-messages) |
+| `publishString(String channel, String str)`     | `boolean`   | [Queues the message](#publishing-messages) with the string payload unchanged |
 | `close()`                                       | `void`      | Unsubscribes from all channels and destroys the connection pool    |
-
-Publishing happens asynchronously on the PluginBase async scheduler. A `true` return only means the message was queued: connection or network failures happen later and are logged, not returned. Once the plugin starts tearing down after `disable()`, the scheduler stops accepting work and both methods return false, so publish any final messages from `disable()` itself.
 
 ## Receiving Messages
 
@@ -141,7 +139,7 @@ PlayerData data = new PlayerData(uuid, name, coins);
 redis.publishObject("player-data", data);
 ```
 
-Both methods return `boolean`: `true` if the message was queued for publishing, `false` if the connection is closing or (for `publishObject`) serialization failed. The message is sent later on an async thread, so `true` does not mean it reached Redis. Send failures are logged to the console.
+`true` means queued, not delivered. Both methods return `false` if the instance is closing, serialization fails, or the executor rejects the work. Network failures happen later and are logged. Don't rely on a final publish from `disable()`: [shutdown](../core-features/schedulers.md#promises) can close the pool before the queued send runs.
 
 On the receiving side, `getMessage()` returns a `publishString` payload unchanged. Use `getMessageObject(Class)` only for payloads sent with `publishObject`:
 
@@ -153,6 +151,8 @@ Events.subscribe(RedisMessageReceiveEvent.class)
 ```
 
 ## Complete Example
+
+Give each server a unique `server-id`. Redis also delivers messages to the publishing server if it's subscribed. This example skips its own messages because Bukkit already handles local chat and joins.
 
 ```java
 public class CrossServerPlugin extends BasePlugin {
@@ -167,8 +167,7 @@ public class CrossServerPlugin extends BasePlugin {
 
         this.redis = new Redis(
             getConfig().getString("server-id", "server-1"),
-            credentials,
-            "global-chat", "player-join"
+            credentials
         );
 
         return DependencyInjection.builder()
@@ -181,6 +180,7 @@ public class CrossServerPlugin extends BasePlugin {
     protected void enable() {
         // Sync event: broadcasts to online players (requires main thread)
         Events.subscribe(RedisMessageReceiveEvent.class)
+            .filter(e -> !e.getSenderId().equals(redis.getServerId()))
             .filter(e -> e.getChannel().equals("global-chat"))
             .handler(e -> {
                 Bukkit.broadcastMessage("§7[Global] " + e.getMessage());
@@ -188,11 +188,14 @@ public class CrossServerPlugin extends BasePlugin {
             .bindWith(this);
 
         Events.subscribe(RedisMessageReceiveEvent.class)
+            .filter(e -> !e.getSenderId().equals(redis.getServerId()))
             .filter(e -> e.getChannel().equals("player-join"))
             .handler(e -> {
                 Bukkit.broadcastMessage("§e" + e.getMessage() + " joined the network!");
             })
             .bindWith(this);
+
+        redis.subscribe("global-chat", "player-join");
 
         // Publish local events to the network
         Events.subscribe(AsyncPlayerChatEvent.class)

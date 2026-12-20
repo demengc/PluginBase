@@ -53,7 +53,7 @@ if (cooldowns.test(playerId)) {
 }
 ```
 
-Use `testSilently()` when you need to check the cooldown state without consuming it (for example, to grey out a UI button).
+Use `testSilently()` when you need to check the cooldown state without consuming it (for example, to grey out a UI button). `remainingTime(key, TimeUnit.SECONDS)` rounds down, so it can return `0` while the cooldown is still active.
 
 ## Querying remaining and elapsed time
 
@@ -87,7 +87,7 @@ Cooldown restored = Cooldown.of(30, TimeUnit.SECONDS);
 restored.setLastTested(savedTimestamp);
 cooldowns.put(playerId, restored);
 
-// Get all active cooldowns
+// The backing map can also contain inactive timers until eviction.
 Map<UUID, Cooldown> all = cooldowns.getAll();
 ```
 

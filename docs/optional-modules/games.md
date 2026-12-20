@@ -221,7 +221,7 @@ public class SpleefPlugin extends BasePlugin {
 
     @Override
     protected void enable() {
-        currentState = new LobbyState(players);
+        currentState = bind(new LobbyState(players));
         currentState.start();
 
         Schedulers.sync().runRepeating(() -> {
@@ -235,10 +235,10 @@ public class SpleefPlugin extends BasePlugin {
         if (currentState != null) {
             currentState.end();
         }
-        currentState = next;
+        currentState = bind(next);
         currentState.start();
     }
 }
 ```
 
-Note: `.bindWith(this)` is valid here because `BasePlugin` implements `TerminableConsumer`. Inside a `GameState` subclass, use `bind()` instead.
+Bind both the repeating task and each new state to the plugin. Stopping the task alone won't call `onEnd()` on the active state. Inside a `GameState` subclass, use `bind()` instead of `.bindWith(this)`.

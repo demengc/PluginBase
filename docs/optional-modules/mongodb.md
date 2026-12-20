@@ -4,11 +4,11 @@ description: MongoDB database integration for document-based storage.
 
 # MongoDB
 
-The `pluginbase-mongo` module provides a thin wrapper around the MongoDB Java driver (v5.16.0, shaded and relocated) for use in Spigot plugins.
+`pluginbase-mongo` bundles the synchronous MongoDB Java driver. Run queries, writes, and cursor iteration [off the server thread](../core-features/schedulers.md#thread-safety).
 
 ## Dependency
 
-Add `pluginbase-mongo` as a dependency. The MongoDB driver is shaded into the module jar, so no additional runtime dependencies are needed.
+Add `pluginbase-mongo` alongside [`pluginbase-core`](../overview/getting-started.md) at the same version.
 
 ```xml
 <dependency>
@@ -54,7 +54,7 @@ The `ConfigurationSection` overload reads `uri` (default `mongodb://localhost:27
 
 ## Creating a Connection
 
-Pass credentials to the `Mongo` constructor. This immediately opens a connection and selects the default database. Bind it to your plugin so it closes when the plugin disables (see [Cleanup](#cleanup)).
+The `Mongo` constructor creates a client and selects a database. It doesn't verify that the server is reachable. Reuse the client and bind it to the plugin for [cleanup](#cleanup).
 
 ```java
 import dev.demeng.pluginbase.mongo.Mongo;
@@ -182,7 +182,9 @@ players.createIndex(Indexes.ascending("uuid"));
 players.createIndex(Indexes.descending("coins"));
 ```
 
-## Complete Example
+## Loading and saving player data
+
+This example assumes a plugin-defined `PlayerData` class and a `cache` keyed by UUID. Capture player and cache values on the main thread before scheduling database work.
 
 ```java
 public class MyPlugin extends BasePlugin {
@@ -221,7 +223,8 @@ public class MyPlugin extends BasePlugin {
 
         Schedulers.async().supply(() -> {
             return players.find(Filters.eq("uuid", uuid.toString())).first();
-        }).thenApplySync(doc -> {
+        }).thenAcceptSync(doc -> {
+            if (!player.isOnline()) return;
             if (doc != null) {
                 PlayerData data = new PlayerData(
                     uuid,
@@ -232,9 +235,8 @@ public class MyPlugin extends BasePlugin {
                 cache.put(uuid, data);
                 Text.tell(player, "&aData loaded!");
             } else {
-                createPlayer(uuid, player.getName());
+                createPlayer(player);
             }
-            return doc;
         });
     }
 
@@ -243,14 +245,14 @@ public class MyPlugin extends BasePlugin {
         PlayerData data = cache.get(uuid);
 
         if (data != null) {
-            Schedulers.async().run(() -> {
-                Document doc = new Document()
-                    .append("uuid", uuid.toString())
-                    .append("name", player.getName())
-                    .append("coins", data.getCoins())
-                    .append("level", data.getLevel())
-                    .append("lastLogin", System.currentTimeMillis());
+            Document doc = new Document()
+                .append("uuid", uuid.toString())
+                .append("name", player.getName())
+                .append("coins", data.getCoins())
+                .append("level", data.getLevel())
+                .append("lastLogin", System.currentTimeMillis());
 
+            Schedulers.async().run(() -> {
                 players.replaceOne(
                     Filters.eq("uuid", uuid.toString()),
                     doc,
@@ -260,19 +262,23 @@ public class MyPlugin extends BasePlugin {
         }
     }
 
-    private void createPlayer(UUID uuid, String name) {
+    private void createPlayer(Player player) {
+        UUID uuid = player.getUniqueId();
+        String name = player.getName();
         Document doc = new Document()
             .append("uuid", uuid.toString())
             .append("name", name)
             .append("coins", 0)
             .append("level", 1);
 
-        players.insertOne(doc);
-        cache.put(uuid, new PlayerData(uuid, name, 0, 1));
+        Schedulers.async().run(() -> players.insertOne(doc))
+            .thenRunSync(() -> {
+                if (player.isOnline()) cache.put(uuid, new PlayerData(uuid, name, 0, 1));
+            });
     }
 }
 ```
 
 ## Cleanup
 
-`Mongo` implements `Terminable`. Calling `close()` closes the client connection. This happens automatically on plugin disable only if the instance is bound to the plugin with `bind(...)` or registered in its `DependencyContainer`, as in the complete example above. An unbound instance stays open until you call `close()` yourself.
+Finish pending writes before the client closes. `BasePlugin` closes a `Mongo` instance on disable if you bind it with `bind(...)` or register it in the dependency container, as above. Otherwise, call `close()` yourself.

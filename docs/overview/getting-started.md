@@ -6,7 +6,7 @@ description: Add PluginBase to your project, shade it, and create your first plu
 
 ## Add the Dependency
 
-PluginBase is published to [Maven Central](https://central.sonatype.com/namespace/dev.demeng.pluginbase). Check there for the latest version.
+Start with a [Java 25 Spigot or Paper project](../README.md#version-compatibility). Keep the server API `compileOnly` in Gradle or `provided` in Maven. Replace `VERSION` with a [Maven Central release](https://central.sonatype.com/namespace/dev.demeng.pluginbase). Keep `pluginbase-core` and only the optional modules you use, all at the same version.
 
 {% tabs %}
 {% tab title="Maven (pom.xml)" %}
@@ -137,6 +137,8 @@ tasks.shadowJar {
 {% endtab %}
 {% endtabs %}
 
+Deploy the shaded JAR: the `-all.jar` in `build/libs/` from `./gradlew shadowJar`, or the JAR without the `original-` prefix in `target/` from `mvn package`. Don't install PluginBase separately.
+
 ## Preserve Parameter Names for Lamp Commands
 
 Lamp uses method parameter names to derive command argument names. Java does not retain these by default, so you need the `-parameters` compiler flag. Without it, Lamp falls back to generic names like `arg0`.
@@ -210,9 +212,10 @@ public class MyPlugin extends BasePlugin {
 
 | Method | When it runs | Purpose |
 |--------|-------------|---------|
-| `load()` | `onLoad` (before enable) | Early initialization, dependency container setup |
+| `configureDependencies()` | `onLoad`, before `load()` | Register [dependencies](../core-features/dependency-injection.md) |
+| `load()` | `onLoad`, after the container is installed | Early initialization that doesn't need the translator or menu manager |
 | `enable()` | `onEnable` | Register commands, listeners, load configs |
-| `disable()` | `onDisable` | Cleanup (most resources auto-cleanup via `bindWith`) |
+| `disable()` | `onDisable`, before bound resources close | Finish work that needs those [resources](../core-features/terminables.md) |
 
 ## Create plugin.yml
 

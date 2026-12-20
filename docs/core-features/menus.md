@@ -8,11 +8,11 @@ PluginBase provides `Menu` for single-page inventories and `PagedMenu` for pagin
 
 ## Single-page menu
 
-Extend `Menu`, call `super(size, title)`, and populate buttons in the constructor or a helper method.
+Extend `Menu`, call `super(size, title)`, and populate buttons in the constructor or a helper method. Button actions run inside `InventoryClickEvent`. To open or close an inventory from a click, [schedule the change for the next tick](schedulers.md#sync-and-async-task-execution).
 
 ```java
+import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.menu.layout.Menu;
-import dev.demeng.pluginbase.menu.model.MenuButton;
 import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.text.Text;
 import org.bukkit.Material;
@@ -32,7 +32,7 @@ public class ShopMenu extends Menu {
             .get(), click -> {
                 Player player = (Player) click.getWhoClicked();
                 Text.tell(player, "&aPurchased diamonds!");
-                player.closeInventory();
+                Schedulers.sync().runLater(player::closeInventory, 1L);
             });
 
         addButton(12, ItemBuilder.create(Material.GOLD_INGOT)
@@ -41,7 +41,7 @@ public class ShopMenu extends Menu {
             .get(), click -> {
                 Player player = (Player) click.getWhoClicked();
                 Text.tell(player, "&aPurchased gold!");
-                player.closeInventory();
+                Schedulers.sync().runLater(player::closeInventory, 1L);
             });
 
         setBackground(ItemBuilder.create(Material.GRAY_STAINED_GLASS_PANE)
@@ -94,8 +94,10 @@ public class PlayerListMenu extends PagedMenu {
                     .get(),
                 click -> {
                     Player viewer = (Player) click.getWhoClicked();
-                    viewer.teleport(player.getLocation());
-                    viewer.closeInventory();
+                    Schedulers.sync().runLater(() -> {
+                        viewer.closeInventory();
+                        viewer.teleport(player.getLocation());
+                    }, 1L);
                 }
             ));
         }
@@ -217,7 +219,7 @@ Row 6:  [45][46][47][48][49][50][51][52][53]
 
 ## `onClose` callback
 
-Override `onClose(InventoryCloseEvent)` in your menu subclass. Return `true` to re-open the menu (cancels close), `false` to allow it to close normally.
+Override `onClose(InventoryCloseEvent)` in your menu subclass. Return `true` to reopen the menu on the next tick, or `false` to leave it closed.
 
 For a `PagedMenu`, `onClose` is called when the player leaves the menu, not when they move between its pages.
 
@@ -266,7 +268,7 @@ public class ShopMenu extends Menu {
 
         addButton(31, ItemBuilder.create(Material.BARRIER)
             .name("&cClose")
-            .get(), click -> ((Player) click.getWhoClicked()).closeInventory());
+            .get(), click -> Schedulers.sync().runLater(click.getWhoClicked()::closeInventory, 1L));
 
         setBorder(ItemBuilder.create(Material.BLACK_STAINED_GLASS_PANE)
             .name(" ")
@@ -277,7 +279,7 @@ public class ShopMenu extends Menu {
         Player player = (Player) click.getWhoClicked();
         player.getInventory().addItem(new ItemStack(Material.DIAMOND_SWORD));
         Text.tell(player, "&aPurchased Diamond Sword!");
-        player.closeInventory();
+        Schedulers.sync().runLater(player::closeInventory, 1L);
     }
 
     private void purchaseArmor(InventoryClickEvent click) {

@@ -52,7 +52,7 @@ public class DatabaseConnection implements Terminable {
     }
 
     @Override
-    public void close() {
+    public void close() throws SQLException {
         if (connection != null) {
             connection.close();
         }
@@ -83,10 +83,12 @@ public class GameArena {
     }
 
     public void stop() {
-        terminables.close();
+        terminables.closeAndReportException();
     }
 }
 ```
+
+`close()` closes members in reverse binding order and throws `CompositeClosingException` if any failed. Use `closeAndReportException()` to log those failures instead.
 
 `CompositeTerminable` also provides:
 
@@ -163,7 +165,7 @@ public class MyPlugin extends BasePlugin {
 Without terminables, you must track and cancel every resource individually:
 
 ```java
-private Task task;
+private BukkitTask task;
 private Listener listener;
 
 @Override

@@ -8,6 +8,8 @@ description: Simple DI system for managing class dependencies with constructor i
 
 ### Registration
 
+`BasePlugin` calls `configureDependencies()` before `load()`. Registration uses the exact type: `register(this)` makes the concrete plugin class available, not `BasePlugin`. For an interface, register the instance under that interface as shown below.
+
 ```java
 @Override
 protected DependencyContainer configureDependencies() {
@@ -38,7 +40,9 @@ public class PlayerManager {
 }
 ```
 
-Components are automatically created when first requested and reused (singleton).
+The first lookup constructs the component and caches it for this container. If there are several constructors, the container chooses the one with the most parameters. It doesn't try shorter ones if a dependency is missing.
+
+The container closes registered and auto-created `AutoCloseable` instances on plugin disable. Don't also bind those instances to the plugin.
 
 ### Getting Dependencies Manually
 
@@ -52,7 +56,9 @@ PlayerManager manager = plugin.getDependency(PlayerManager.class);
 PlayerManager manager = plugin.getDependencyContainer().getInstance(PlayerManager.class);
 ```
 
-## Complete Example
+## Example with SQL storage
+
+The storage methods below use synchronous, [best-effort SQL](../optional-modules/sql.md#best-effort-and-strict-modes). Run them [off the server thread](schedulers.md). For player data, prefer strict queries so a database error can't be mistaken for a missing player.
 
 ```java
 // Interface

@@ -263,6 +263,8 @@ A key is looked up in the requested locale first (the player's client locale, or
 
 ### Sending Localized Messages
 
+If `javac` reports `cannot access TagResolver` with the Spigot API, add `net.kyori:adventure-text-minimessage` as `compileOnly` (Gradle) or `provided` (Maven). Java needs that type to resolve overloads even when you pass plain text.
+
 | Method | Prefix | Description |
 |---|---|---|
 | `tellLocalized(CommandSender, String key, Object... args)` | Yes | Sends a localized, formatted message |
@@ -287,10 +289,12 @@ Text.tellLocalizedRaw(player, "goodbye", player.getName());
 ```java
 String msg = Text.localized("welcome", player, player.getName());
 String def = Text.localizedDef("welcome", "Steve");
-String safe = Text.localizedOrDefault(player, "missing.key", "&cDefault message");
+String safe = Text.localizedOrDefault(player, "welcome.back", "It''s good to see you, {0}!", player.getName());
 ```
 
 Placeholders use `java.text.MessageFormat` syntax: `{0}`, `{1}`, etc. Arguments are formatted for the requested locale, so `{0,number}` renders `1234.5` as `1,234.5` for an English player and `1 234,5` for a French one.
+
+The fallback in `localizedOrDefault` is also a `MessageFormat` pattern. In both Java defaults and translations, write `''` for a literal apostrophe and `'{example}'` for literal braces. The fallback above displays `It's good to see you, Steve!` for Steve.
 
 ### Inline Localization Placeholders
 
@@ -373,7 +377,9 @@ public class MyPlugin extends BasePlugin {
                 Player player = e.getPlayer();
                 Text.tellLocalized(player, "welcome.message", player.getName());
                 Text.sendTitle(player, "&pWelcome!", "&s" + player.getName(), 10, 70, 20);
-                Text.tell(player, "mini:<gradient:gold:yellow>Enjoy your stay!</gradient>");
+                Text.tell(player, isPaper()
+                    ? "mini:<gradient:gold:yellow>Enjoy your stay!</gradient>"
+                    : "&6Enjoy your stay!");
                 Text.broadcast(null, "&a" + player.getName() + " joined the server!");
             })
             .bindWith(this);

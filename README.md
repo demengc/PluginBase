@@ -67,8 +67,9 @@ of handling objects.
 
 ## Documentation
 
-For installation instructions, feature guides, and examples, visit
-the **[PluginBase Documentation](https://demeng.gitbook.io/pluginbase)**.
+[Getting started](docs/overview/getting-started.md) covers installation, shading, and your first
+plugin. Browse the [guides for this checkout](docs/SUMMARY.md) or read them on
+[GitBook](https://demeng.gitbook.io/pluginbase).
 
 ## Contributing
 

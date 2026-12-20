@@ -67,7 +67,7 @@ Sql sql = new Sql(Sql.MYSQL_DRIVER, Sql.DEFAULT_JDBC_URL, credentials);
 
 ### JDBC driver
 
-`pluginbase-sql` does not ship a JDBC driver. Spigot and Paper bundle MySQL Connector/J, so the default `Sql.MYSQL_DRIVER` works on those servers without extra setup. Any other driver (MariaDB, PostgreSQL, and so on) has to be provided by your plugin, either shaded into its jar or declared under `libraries` in `plugin.yml`.
+`pluginbase-sql` does not ship a JDBC driver. The default requires MySQL Connector/J (`com.mysql.cj.jdbc.Driver`). If your server doesn't supply the driver you need, shade it into your plugin or declare it under `libraries` in `plugin.yml` where supported.
 
 ## Best-effort and strict modes
 
@@ -255,13 +255,15 @@ Use `BatchBuilder` when you need to execute the same statement many times with d
 BatchBuilder batch = sql.batch("INSERT INTO players (uuid, name) VALUES (?, ?)");
 
 for (Player player : Bukkit.getOnlinePlayers()) {
+    String uuid = player.getUniqueId().toString();
+    String name = player.getName();
     batch.batch(ps -> {
-        ps.setString(1, player.getUniqueId().toString());
-        ps.setString(2, player.getName());
+        ps.setString(1, uuid);
+        ps.setString(2, name);
     });
 }
 
-sql.executeBatch(batch);
+sql.executeBatchAsync(batch);
 ```
 
 `executeBatch` is best-effort. It runs with auto-commit on, so it is not atomic: if one entry fails, the failure is logged and entries the driver already applied stay applied. Update counts are discarded. If the batch contains only one handler, `executeBatch` optimizes by calling `execute` instead.
@@ -328,7 +330,9 @@ HikariDataSource hikari = sql.getHikari();
 
 `Sql` implements `ISql`, which extends `Terminable` (which extends `AutoCloseable`). Calling `close()` shuts down the HikariCP connection pool. If the `Sql` instance is bound to a `TerminableConsumer` (such as the plugin itself), it will be closed automatically when the plugin disables.
 
-## Complete example
+## Player data example
+
+`PlayerData` and `playerDataCache` belong to your plugin. Capture values on the main thread before passing them to async statement handlers. Finish any required saves before [shutdown](../core-features/schedulers.md#promises) closes the pool.
 
 ```java
 public class MyPlugin extends BasePlugin {
@@ -413,18 +417,21 @@ public class MyPlugin extends BasePlugin {
         PlayerData data = playerDataCache.get(uuid);
 
         if (data != null) {
+            String name = player.getName();
+            int coins = data.getCoins();
+            int level = data.getLevel();
             sql.executeStrictAsync(
                 "INSERT INTO players (uuid, name, coins, level) "
                 + "VALUES (?, ?, ?, ?) "
                 + "ON DUPLICATE KEY UPDATE name=?, coins=?, level=?",
                 ps -> {
                     ps.setString(1, uuid.toString());
-                    ps.setString(2, player.getName());
-                    ps.setInt(3, data.getCoins());
-                    ps.setInt(4, data.getLevel());
-                    ps.setString(5, player.getName());
-                    ps.setInt(6, data.getCoins());
-                    ps.setInt(7, data.getLevel());
+                    ps.setString(2, name);
+                    ps.setInt(3, coins);
+                    ps.setInt(4, level);
+                    ps.setString(5, name);
+                    ps.setInt(6, coins);
+                    ps.setInt(7, level);
                 }).exceptionallyAsync(ex -> {
                     getLogger().log(Level.SEVERE, "Failed to save data for " + uuid, ex);
                     return null;

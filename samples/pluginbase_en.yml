@@ -41,7 +41,7 @@ commands:
 
   input-parse:
     # Invalid escape character in input
-    invalid-escape: "&cInvalid input. Use &e\\\\\\\\ &cto include a backslash."
+    invalid-escape: "&cInvalid input. Use &e\\\\ &cto include a backslash."
 
     # Unclosed quote in input
     unclosed-quote: "&cUnclosed quote. Make sure to close all quotes."
