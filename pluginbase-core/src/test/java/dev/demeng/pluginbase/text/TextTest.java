@@ -1,6 +1,8 @@
 package dev.demeng.pluginbase.text;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import dev.demeng.pluginbase.BaseSettings;
 import dev.demeng.pluginbase.plugin.BaseManager;
@@ -9,6 +11,7 @@ import dev.demeng.pluginbase.testing.TestPlayerMock;
 import dev.demeng.pluginbase.testing.TestPlugin;
 import dev.demeng.pluginbase.testing.TestServerMock;
 import net.kyori.adventure.text.Component;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -19,11 +22,25 @@ class TextTest {
   @ParameterizedTest
   @CsvSource({
     "&cHi, §cHi",
+    "<#123abc>A<#ABC321>B, §x§1§2§3§a§b§cA§x§A§B§C§3§2§1B",
     "<#ff0000>Red, §x§f§f§0§0§0§0Red",
     "&l<#00FF00>Bold &rplain, §l§x§0§0§F§F§0§0Bold §rplain",
   })
   void colorize_translatesLegacyAndHexCodes(final String input, final String expected) {
     assertThat(Text.colorize(input)).isEqualTo(expected);
+  }
+
+  @Test
+  void sendTitle_colorizesTextAndUsesDefaultOrExplicitTimings() {
+    final Player player = mock(Player.class);
+
+    Text.sendTitle(player, "&6Hello", null);
+    Text.sendTitle(player, null, "&aWelcome", 5, 30, 15);
+    Text.clearTitle(player);
+
+    verify(player).sendTitle("§6Hello", "", 10, 20, 10);
+    verify(player).sendTitle("", "§aWelcome", 5, 30, 15);
+    verify(player).resetTitle();
   }
 
   @Test

@@ -18,12 +18,12 @@ class SoundsTest {
 
   @ParameterizedTest
   @CsvSource({
-    "NOTE_PLING, block.note_block.pling",
     "BLOCK_NOTE_BLOCK_PLING, block.note_block.pling",
-    "LEVEL_UP, entity.player.levelup",
+    "block.note_block.pling, block.note_block.pling",
+    "minecraft:block.note_block.pling, block.note_block.pling",
     "entity_player_levelup, entity.player.levelup",
   })
-  void playToPlayer_resolvesLegacyAndModernNames(
+  void playToPlayer_resolvesConstantNamesAndRegistryKeys(
       final String name, final String key, final TestServerMock server) {
     final TestPlayerMock player = server.addPlayer();
 
@@ -55,6 +55,8 @@ class SoundsTest {
     final TestPlayerMock player = server.addPlayer();
 
     Sounds.playToPlayer(player, "none", 1f, 1f);
+    Sounds.playToPlayer(player, "", 1f, 1f);
+    Sounds.playToPlayer(player, "NOTE_PLING", 1f, 1f);
     Sounds.playToPlayer(player, "NOT_A_SOUND", 1f, 1f);
 
     assertThat(player.getHeardSounds()).isEmpty();
@@ -65,7 +67,7 @@ class SoundsTest {
   void playToPlayer_readsSoundFromConfigSection(final TestServerMock server) {
     final TestPlayerMock player = server.addPlayer();
     final YamlConfiguration config = new YamlConfiguration();
-    config.set("sound", "ORB_PICKUP");
+    config.set("sound", "ENTITY_EXPERIENCE_ORB_PICKUP");
     config.set("volume", 0.25);
     config.set("pitch", 1.5);
 
@@ -88,7 +90,7 @@ class SoundsTest {
     final TestPlayerMock elsewhere = server.addPlayer();
     elsewhere.setLocation(new Location(server.addSimpleWorld("lobby"), 0, 64, 0));
 
-    Sounds.playToLocation(new Location(world, 10, 64, 10), "ORB_PICKUP", 1f, 1f);
+    Sounds.playToLocation(new Location(world, 10, 64, 10), "ENTITY_EXPERIENCE_ORB_PICKUP", 1f, 1f);
 
     assertThat(inWorld.getHeardSounds())
         .extracting(AudioExperience::getSound)

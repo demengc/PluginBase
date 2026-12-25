@@ -24,7 +24,6 @@
 
 package dev.demeng.pluginbase;
 
-import com.cryptomorin.xseries.reflection.XReflection;
 import com.google.common.primitives.Doubles;
 import com.google.common.primitives.Floats;
 import com.google.common.primitives.Ints;
@@ -53,12 +52,6 @@ import org.jspecify.annotations.Nullable;
 /** Commonly used methods and utilities. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Common {
-
-  /**
-   * If the server software the plugin is running on is Spigot or a fork of Spigot. Used internally
-   * for some Spigot-only features or optimizations.
-   */
-  public static final boolean SPIGOT = checkClass("net.md_5.bungee.api.ChatColor") != null;
 
   // ---------------------------------------------------------------------------------
   // PLUGIN INFORMATION
@@ -91,21 +84,6 @@ public final class Common {
     return "&6An internal error has occurred in "
         + getName()
         + ". Check the console for more information.";
-  }
-
-  // ---------------------------------------------------------------------------------
-  // SERVER INFORMATION
-  // ---------------------------------------------------------------------------------
-
-  /**
-   * Checks whether the server's Minecraft version is at least the specified version.
-   *
-   * @param major The minimum major version
-   * @param minor The minimum minor version
-   * @return True if the server version is equal to or newer than the provided version
-   */
-  public static boolean isServerVersionAtLeast(final int major, final int minor) {
-    return XReflection.supports(major, minor);
   }
 
   // ---------------------------------------------------------------------------------

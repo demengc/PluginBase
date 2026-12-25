@@ -24,7 +24,6 @@
 
 package dev.demeng.pluginbase.menu;
 
-import com.cryptomorin.xseries.messages.Titles;
 import dev.demeng.pluginbase.Events;
 import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.menu.layout.Menu;
@@ -98,7 +97,7 @@ public class MenuManager implements TerminableModule {
         .bindWith(consumer);
 
     Events.subscribe(PlayerJoinEvent.class, EventPriority.MONITOR)
-        .handler(event -> Titles.clearTitle(event.getPlayer()))
+        .handler(event -> event.getPlayer().resetTitle())
         .bindWith(consumer);
 
     Events.subscribe(PlayerQuitEvent.class, EventPriority.MONITOR)

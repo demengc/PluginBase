@@ -24,13 +24,17 @@
 
 package dev.demeng.pluginbase;
 
-import com.cryptomorin.xseries.XSound;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.bukkit.Keyed;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.Sound;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
@@ -39,10 +43,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * Various utilities for playing sound effects.
  *
- * <p>Vanilla sound names are resolved through XSeries' {@link XSound}, so the names are
- * case-insensitive and both legacy (1.8) and modern names are accepted on every supported server
- * version, such as {@code NOTE_PLING} and {@code BLOCK_NOTE_BLOCK_PLING}. If a name does not match
- * a sound available on the running server, an error is logged and nothing is played.
+ * <p>Vanilla sounds accept case-insensitive {@link Sound} constant names and registry keys, such as
+ * {@code BLOCK_NOTE_BLOCK_PLING} and {@code minecraft:block.note_block.pling}. Unknown names are
+ * logged and play nothing.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Sounds {
@@ -52,6 +55,15 @@ public final class Sounds {
    * sound or a custom sound (such as one in a resource pack).
    */
   public static final String CUSTOM_PREFIX = "custom:";
+
+  // Derive constant names from keys because underscores in keys like "note_block" are significant.
+  private static final Map<String, NamespacedKey> SOUND_KEYS_BY_NAME =
+      Registry.SOUNDS.stream()
+          .map(Keyed::getKey)
+          .filter(key -> NamespacedKey.MINECRAFT.equals(key.getNamespace()))
+          .collect(
+              Collectors.toUnmodifiableMap(
+                  key -> key.getKey().replace('.', '_'), Function.identity()));
 
   /**
    * Play a sound to a player.
@@ -75,18 +87,14 @@ public final class Sounds {
     final String lowerName = soundName.toLowerCase(Locale.ROOT);
 
     if (lowerName.startsWith(CUSTOM_PREFIX)) {
-      playCustomToPlayer(player, lowerName.replace(CUSTOM_PREFIX, ""), volume, pitch);
+      playCustomToPlayer(player, lowerName.substring(CUSTOM_PREFIX.length()), volume, pitch);
       return;
     }
 
-    final Optional<Sound> sound = resolveVanilla(soundName);
-
-    if (sound.isEmpty()) {
-      Common.error(null, "Invalid sound: " + soundName, false);
-      return;
+    final Sound sound = resolveVanilla(soundName, lowerName);
+    if (sound != null) {
+      playVanillaToPlayer(player, sound, volume, pitch);
     }
-
-    playVanillaToPlayer(player, sound.get(), volume, pitch);
   }
 
   /**
@@ -124,18 +132,14 @@ public final class Sounds {
     final String lowerName = soundName.toLowerCase(Locale.ROOT);
 
     if (lowerName.startsWith(CUSTOM_PREFIX)) {
-      playCustomToLocation(loc, lowerName.replace(CUSTOM_PREFIX, ""), volume, pitch);
+      playCustomToLocation(loc, lowerName.substring(CUSTOM_PREFIX.length()), volume, pitch);
       return;
     }
 
-    final Optional<Sound> sound = resolveVanilla(soundName);
-
-    if (sound.isEmpty()) {
-      Common.error(null, "Invalid sound: " + soundName, false);
-      return;
+    final Sound sound = resolveVanilla(soundName, lowerName);
+    if (sound != null) {
+      playVanillaToLocation(loc, sound, volume, pitch);
     }
-
-    playVanillaToLocation(loc, sound.get(), volume, pitch);
   }
 
   /**
@@ -206,7 +210,16 @@ public final class Sounds {
     Objects.requireNonNull(loc.getWorld(), "World is null").playSound(loc, sound, volume, pitch);
   }
 
-  private static Optional<Sound> resolveVanilla(final String soundName) {
-    return XSound.of(soundName).map(XSound::get);
+  private static @Nullable Sound resolveVanilla(final String soundName, final String lowerName) {
+    NamespacedKey key = SOUND_KEYS_BY_NAME.get(lowerName);
+    if (key == null && !lowerName.isEmpty()) {
+      key = NamespacedKey.fromString(lowerName);
+    }
+
+    final Sound sound = key == null ? null : Registry.SOUNDS.get(key);
+    if (sound == null) {
+      Common.error(null, "Invalid sound: " + soundName, false);
+    }
+    return sound;
   }
 }
