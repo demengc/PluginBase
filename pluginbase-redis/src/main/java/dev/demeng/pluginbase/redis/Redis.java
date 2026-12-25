@@ -36,8 +36,12 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import lombok.Getter;
 import org.bukkit.Bukkit;
@@ -45,10 +49,13 @@ import org.jspecify.annotations.Nullable;
 import redis.clients.jedis.Connection;
 import redis.clients.jedis.ConnectionPoolConfig;
 import redis.clients.jedis.DefaultJedisClientConfig;
+import redis.clients.jedis.DefaultJedisSocketFactory;
 import redis.clients.jedis.HostAndPort;
 import redis.clients.jedis.JedisClientConfig;
 import redis.clients.jedis.JedisPubSub;
+import redis.clients.jedis.JedisSocketFactory;
 import redis.clients.jedis.RedisClient;
+import redis.clients.jedis.exceptions.JedisConnectionException;
 import redis.clients.jedis.exceptions.JedisException;
 import redis.clients.jedis.providers.PooledConnectionProvider;
 
@@ -65,6 +72,7 @@ public class Redis implements IRedis {
   @Getter private final String serverId;
   @Getter private final RedisClient client;
 
+  private final Supplier<Connection> subscriptionConnections;
   private final Executor executor;
   private final Object lock = new Object();
 
@@ -86,6 +94,7 @@ public class Redis implements IRedis {
   private final Set<String> requested = new LinkedHashSet<>();
 
   private volatile boolean closing;
+  private final CountDownLatch closeSignal = new CountDownLatch(1);
 
   /**
    * Creates a new Redis manager.
@@ -96,16 +105,23 @@ public class Redis implements IRedis {
    */
   public Redis(
       final String serverId, final RedisCredentials credentials, final String... channels) {
-    this(serverId, createClient(credentials), Schedulers.async(), channels);
+    this(
+        serverId,
+        createClient(credentials),
+        () -> openSubscriptionConnection(credentials),
+        Schedulers.async(),
+        channels);
   }
 
   Redis(
       final String serverId,
       final RedisClient client,
+      final Supplier<Connection> subscriptionConnections,
       final Executor executor,
       final String... channels) {
     this.serverId = serverId;
     this.client = client;
+    this.subscriptionConnections = subscriptionConnections;
     this.executor = executor;
     this.addChannels(channels);
   }
@@ -113,16 +129,42 @@ public class Redis implements IRedis {
   // sslOptions(), which replaces ssl(), ignores the JVM's default SSL context, and with it a client
   // certificate set through the javax.net.ssl.keyStore property.
   @SuppressWarnings("deprecation")
+  private static JedisClientConfig createConnectionConfig(final RedisCredentials credentials) {
+    return DefaultJedisClientConfig.builder()
+        .serverDefaultProtocol()
+        .user(credentials.getUser())
+        .password(credentials.getPassword())
+        .ssl(credentials.isSsl())
+        .build();
+  }
+
+  /**
+   * Opens a connection that the pub/sub worker does not share with the pool, because it is left in
+   * subscribe mode if the subscribe loop fails or is interrupted.
+   */
+  private static Connection openSubscriptionConnection(final RedisCredentials credentials) {
+    final JedisClientConfig config = createConnectionConfig(credentials);
+    final JedisSocketFactory sockets =
+        new DefaultJedisSocketFactory(
+            new HostAndPort(credentials.getHost(), credentials.getPort()), config);
+    final AtomicBoolean opened = new AtomicBoolean();
+
+    // Jedis opens a new socket if it finds the connection closed before it sends a command. That
+    // would undo a close that comes just before the subscription is sent.
+    return new Connection(
+        () -> {
+          if (opened.getAndSet(true)) {
+            throw new JedisConnectionException("The pub/sub connection has been closed");
+          }
+          return sockets.createSocket();
+        },
+        config);
+  }
+
   private static RedisClient createClient(final RedisCredentials credentials) {
 
     final HostAndPort address = new HostAndPort(credentials.getHost(), credentials.getPort());
-    final JedisClientConfig connectionConfig =
-        DefaultJedisClientConfig.builder()
-            .serverDefaultProtocol()
-            .user(credentials.getUser())
-            .password(credentials.getPassword())
-            .ssl(credentials.isSsl())
-            .build();
+    final JedisClientConfig connectionConfig = createConnectionConfig(credentials);
 
     // The client opens a connection in its constructor unless its own config names a protocol, but
     // a connection whose config names one sends HELLO, which requires Redis 6. Naming RESP2 only on
@@ -254,17 +296,11 @@ public class Redis implements IRedis {
       }
 
       this.closing = true;
+      this.closeSignal.countDown();
+      this.disconnectSubscription();
     }
 
-    // An open pool replaces a broken connection that is returned to it, and the replacement would
-    // outlive the pool if it closed in the meantime. The pool is therefore closed first.
-    try {
-      this.client.close();
-    } finally {
-      synchronized (this.lock) {
-        this.disconnectSubscription();
-      }
-    }
+    this.client.close();
   }
 
   /**
@@ -321,8 +357,8 @@ public class Redis implements IRedis {
 
   /**
    * Drops the pub/sub connection so that the worker's subscribe loop ends. The loop reads without a
-   * timeout and closing the pool leaves borrowed connections open, so unsubscribing instead would
-   * keep the worker alive for as long as the server does not reply.
+   * timeout, so unsubscribing instead would keep the worker alive for as long as the server does
+   * not reply.
    */
   @GuardedBy("lock")
   private void disconnectSubscription() {
@@ -345,10 +381,7 @@ public class Redis implements IRedis {
       final String[] initialChannels;
 
       synchronized (this.lock) {
-        if (this.closing
-            || Thread.interrupted()
-            || this.client.getPool().isClosed()
-            || this.channels.isEmpty()) {
+        if (this.closing || Thread.interrupted() || this.channels.isEmpty()) {
           this.workerRunning = false;
           return;
         }
@@ -359,14 +392,13 @@ public class Redis implements IRedis {
         this.subscription = sub;
       }
 
-      // client.subscribe() can return a connection to the pool while it is still in subscribe mode.
-      try (final Connection borrowed = this.client.getPool().getResource()) {
+      try (final Connection opened = this.subscriptionConnections.get()) {
         synchronized (this.lock) {
           if (this.closing) {
             return;
           }
 
-          this.connection = borrowed;
+          this.connection = opened;
         }
 
         if (firstTry) {
@@ -377,13 +409,9 @@ public class Redis implements IRedis {
         }
 
         try {
-          sub.proceed(borrowed, initialChannels);
+          sub.proceed(opened, initialChannels);
         } finally {
-          // The loop also ends on an error or an interrupt, which leaves the connection in
-          // subscribe mode. Marking it as broken discards it instead of letting publish reuse it.
-          borrowed.setBroken();
-
-          // Detach before the connection returns to the pool so no other thread writes to it.
+          // Detach before the connection closes so no other thread writes to it.
           synchronized (this.lock) {
             this.subscription = null;
             this.connection = null;
@@ -403,7 +431,9 @@ public class Redis implements IRedis {
         // same way again, so wait before retrying to avoid flooding the console.
         if (!sub.isConfirmed()) {
           try {
-            Thread.sleep(RETRY_DELAY_MILLIS);
+            if (this.closeSignal.await(RETRY_DELAY_MILLIS, TimeUnit.MILLISECONDS)) {
+              return;
+            }
           } catch (final InterruptedException ie) {
             Thread.currentThread().interrupt();
           }
@@ -439,12 +469,7 @@ public class Redis implements IRedis {
       Text.log("Subscribed to Redis channel: " + channel);
 
       synchronized (Redis.this.lock) {
-        if (Redis.this.closing) {
-          // Jedis reconnects if the connection was dropped just before it sent the subscription.
-          Redis.this.disconnectSubscription();
-        } else {
-          Redis.this.syncSubscription();
-        }
+        Redis.this.syncSubscription();
       }
     }
 
