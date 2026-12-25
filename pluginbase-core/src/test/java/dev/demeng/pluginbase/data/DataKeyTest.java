@@ -110,4 +110,22 @@ class DataKeyTest {
   }
 
   private record Home(String name, int x) {}
+
+  @Test
+  void json_rejectsValuesThatTheTypeRejects() {
+    final ItemStack stack = new ItemStack(Material.STICK);
+    DataKey.of("price", PersistentDataType.STRING).set(stack, "{\"amount\":-1}");
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> DataKey.of("price", DataTypes.json(Price.class)).get(stack));
+  }
+
+  private record Price(int amount) {
+
+    private Price {
+      if (amount < 0) {
+        throw new IllegalArgumentException("Negative price");
+      }
+    }
+  }
 }

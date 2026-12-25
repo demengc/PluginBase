@@ -249,4 +249,4 @@ String encoded = ItemSerializer.encode(player.getInventory().getContents());
 player.getInventory().setContents(ItemSerializer.decode(encoded));
 ```
 
-Call both on the main thread, then pass the string to your async query. Use a large text column such as `MEDIUMTEXT`, since a full inventory can exceed 64 KB. `decode` throws an `IllegalArgumentException` if the string is malformed or any item cannot be read, so a damaged item is never mistaken for an empty slot. Data written on Paper may not be readable on Spigot.
+Call both on the main thread, then pass the string to your async query. Use a large text column such as `MEDIUMTEXT`, since a full inventory can exceed 64 KB. `decode` throws an `IllegalArgumentException` if the string is malformed, was cut off, or contains an item that cannot be read, so lost items are never mistaken for empty slots. Data written on Paper may not be readable on Spigot.

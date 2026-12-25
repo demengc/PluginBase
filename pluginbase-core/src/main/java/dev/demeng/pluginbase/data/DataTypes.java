@@ -24,7 +24,6 @@
 
 package dev.demeng.pluginbase.data;
 
-import com.google.gson.JsonParseException;
 import dev.demeng.pluginbase.gson.GsonProvider;
 import java.util.UUID;
 import java.util.function.Function;
@@ -66,8 +65,8 @@ public final class DataTypes {
   }
 
   /**
-   * Stores an object as JSON, converted by {@link GsonProvider#standard()}. Reading JSON that does
-   * not match the type throws an {@link IllegalArgumentException}.
+   * Stores an object as JSON, converted by {@link GsonProvider#standard()}. Reading JSON that Gson
+   * cannot convert, or that the type itself rejects, throws an {@link IllegalArgumentException}.
    *
    * @param <T> The object type
    * @param type The object type, which cannot have type parameters
@@ -82,7 +81,8 @@ public final class DataTypes {
           final T value;
           try {
             value = GsonProvider.standard().fromJson(json, type);
-          } catch (final JsonParseException ex) {
+          } catch (final RuntimeException ex) {
+            // Gson wraps an exception from a record's constructor in a plain RuntimeException.
             throw new IllegalArgumentException(
                 "Stored JSON is not a valid " + type.getSimpleName(), ex);
           }

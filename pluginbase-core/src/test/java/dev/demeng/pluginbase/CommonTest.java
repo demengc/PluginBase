@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -174,5 +175,20 @@ class CommonTest {
     final ItemStack replaced = Common.applyOperator(original, str -> str.replace("%a%", "b"));
 
     assertThat(replaced.getItemMeta().displayName()).isEqualTo(name);
+  }
+
+  @Test
+  void applyOperator_changedLoreLineKeepsComponentsOfOtherLines() {
+    final Component rich = Component.text("Rich").font(Key.key("demo", "font"));
+    final ItemStack original =
+        ItemBuilder.create(Material.PAPER)
+            .meta(meta -> meta.lore(List.of(rich, Component.text("By %name%"))))
+            .get();
+
+    final ItemMeta replaced =
+        Common.applyOperator(original, str -> str.replace("%name%", "&aSteve")).getItemMeta();
+
+    assertThat(replaced.lore().getFirst()).isEqualTo(rich);
+    assertThat(replaced.getLore()).last().isEqualTo("By §aSteve");
   }
 }

@@ -32,6 +32,7 @@ import dev.demeng.pluginbase.exceptions.BaseException;
 import dev.demeng.pluginbase.exceptions.PluginErrorException;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.text.Text;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -174,7 +175,9 @@ public final class Common {
 
   /**
    * Applies the operator to the display name, item name and lore of a copy of the item stack. Text
-   * that the operator changes is colorized, and any other text is left untouched.
+   * that the operator changes is colorized, and any other text is left untouched. On Spigot, which
+   * can only replace the lore as a whole, a change to one line removes details that color codes
+   * cannot represent, such as custom fonts, from the other lines.
    *
    * @param stack The item stack
    * @param operator The operator, or null to return the stack as is
@@ -223,13 +226,41 @@ public final class Common {
     if (lore != null) {
       final List<String> newLore = applyOperator(lore, replacer);
       if (!newLore.equals(lore)) {
+        final ItemMeta original = meta.clone();
         meta.setLore(newLore);
+        restoreUnchangedLore(original, meta, lore, newLore);
       }
     }
 
     replaced.setItemMeta(meta);
 
     return replaced;
+  }
+
+  /** Copies the components of the lore lines whose text did not change. */
+  @SuppressWarnings("unchecked")
+  private static void restoreUnchangedLore(
+      final ItemMeta from,
+      final ItemMeta to,
+      final List<String> oldLore,
+      final List<String> newLore) {
+    try {
+      // Paper only, so missing from the API this is compiled against.
+      final Method getter = ItemMeta.class.getMethod("lore");
+      final Method setter = ItemMeta.class.getMethod("lore", List.class);
+      final List<Object> oldLines = (List<Object>) getter.invoke(from);
+      final List<Object> lines = new ArrayList<>((List<Object>) getter.invoke(to));
+      for (int i = 0; i < lines.size(); i++) {
+        if (oldLore.get(i).equals(newLore.get(i))) {
+          lines.set(i, oldLines.get(i));
+        }
+      }
+      setter.invoke(to, lines);
+    } catch (final NoSuchMethodException ignored) {
+      // Spigot has no way to set a single line without converting the others.
+    } catch (final ReflectiveOperationException ex) {
+      throw new IllegalStateException("Could not restore lore", ex);
+    }
   }
 
   /**

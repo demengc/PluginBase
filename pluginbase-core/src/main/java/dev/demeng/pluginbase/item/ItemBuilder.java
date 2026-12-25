@@ -52,6 +52,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemFlag;
@@ -560,8 +561,10 @@ public class ItemBuilder {
     if (strMaterial == null || strMaterial.isBlank()) {
       return Optional.empty();
     }
-    return Optional.ofNullable(Material.matchMaterial(strMaterial.strip().toLowerCase(Locale.ROOT)))
-        .filter(material -> !material.isLegacy() && material.isItem())
+    final String name = strMaterial.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", "_");
+    return Optional.ofNullable(NamespacedKey.fromString(name))
+        .map(Registry.MATERIAL::get)
+        .filter(Material::isItem)
         .map(ItemStack::new);
   }
 
