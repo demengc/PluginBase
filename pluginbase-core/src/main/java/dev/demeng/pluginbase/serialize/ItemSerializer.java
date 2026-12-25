@@ -27,6 +27,10 @@ package dev.demeng.pluginbase.serialize;
 import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.text.Text;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,6 +42,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.bukkit.Bukkit;
@@ -290,27 +296,35 @@ public class ItemSerializer {
       meta.setItemModel(key);
     }
     applyModelData(section, meta);
-    final ConfigurationSection enchants = section.getConfigurationSection("enchants");
-    if (enchants != null) {
+    if (section.contains("enchants")) {
+      final ConfigurationSection enchants = section.getConfigurationSection("enchants");
+      if (enchants == null) {
+        throw new IllegalArgumentException("Enchantments must be a section of names and levels");
+      }
       for (final String name : enchants.getKeys(false)) {
         final NamespacedKey key = parseKey(name);
         final Enchantment enchant = key == null ? null : Registry.ENCHANTMENT.get(key);
         if (enchant == null) {
           throw new IllegalArgumentException("Invalid enchantment: " + name);
         }
-        meta.addEnchant(enchant, enchants.getInt(name), true);
+        if (!(enchants.get(name) instanceof Number level)) {
+          throw new IllegalArgumentException("Invalid level of enchantment: " + name);
+        }
+        meta.addEnchant(enchant, level.intValue(), true);
       }
     }
-    final List<String> flags =
-        section.get("flags") instanceof String flag
-            ? List.of(flag)
-            : section.getStringList("flags");
-    for (final String flag : flags) {
-      if (flag.equalsIgnoreCase("ALL")) {
-        meta.addItemFlags(ItemBuilder.getHideableFlags());
-        break;
-      }
-      meta.addItemFlags(ItemFlag.valueOf(flag.toUpperCase(Locale.ROOT)));
+    final List<?> flags =
+        switch (section.get("flags")) {
+          case null -> List.of();
+          case List<?> list -> list;
+          case Object flag -> List.of(flag);
+        };
+    for (final Object flag : flags) {
+      final String name = String.valueOf(flag).toUpperCase(Locale.ROOT);
+      meta.addItemFlags(
+          name.equals("ALL")
+              ? ItemBuilder.getHideableFlags()
+              : new ItemFlag[] {ItemFlag.valueOf(name)});
     }
   }
 
@@ -320,33 +334,38 @@ public class ItemSerializer {
       case Number number -> data.setFloats(List.of(number.floatValue()));
       case List<?> floats -> data.setFloats(parseModelData(floats, ItemSerializer::parseFloat));
       case ConfigurationSection lists -> {
-        if (lists.isList("floats")) {
-          data.setFloats(parseModelData(lists.getList("floats"), ItemSerializer::parseFloat));
+        if (lists.contains("floats")) {
+          data.setFloats(parseModelData(lists.get("floats"), ItemSerializer::parseFloat));
         }
-        if (lists.isList("flags")) {
+        if (lists.contains("flags")) {
           data.setFlags(
               parseModelData(
-                  lists.getList("flags"), flag -> flag instanceof Boolean bool ? bool : null));
+                  lists.get("flags"), flag -> flag instanceof Boolean bool ? bool : null));
         }
-        if (lists.isList("strings")) {
-          data.setStrings(parseModelData(lists.getList("strings"), Object::toString));
+        if (lists.contains("strings")) {
+          data.setStrings(parseModelData(lists.get("strings"), Object::toString));
         }
-        if (lists.isList("colors")) {
-          data.setColors(parseModelData(lists.getList("colors"), ItemSerializer::parseColor));
+        if (lists.contains("colors")) {
+          data.setColors(parseModelData(lists.get("colors"), ItemSerializer::parseColor));
         }
       }
-      case null, default -> {
+      case null -> {
         return;
       }
+      case Object invalid ->
+          throw new IllegalArgumentException("Invalid custom model data: " + invalid);
     }
     meta.setCustomModelDataComponent(data);
   }
 
   // Item models refer to these values by index, so an invalid value cannot be skipped.
   private static <T> List<T> parseModelData(
-      @Nullable final List<?> values, final Function<Object, @Nullable T> parser) {
+      @Nullable final Object values, final Function<Object, @Nullable T> parser) {
+    if (!(values instanceof List<?> list)) {
+      throw new IllegalArgumentException("Custom model data must be a list: " + values);
+    }
     final List<T> parsed = new ArrayList<>();
-    for (final Object value : Common.<List<?>>getOrDefault(values, List.of())) {
+    for (final Object value : list) {
       final T result = value == null ? null : parser.apply(value);
       if (result == null) {
         throw new IllegalArgumentException("Invalid custom model data: " + value);
@@ -373,8 +392,8 @@ public class ItemSerializer {
 
   /**
    * Encodes item stacks, such as the contents of an inventory, into a string that can be stored in
-   * a database column. The string is the Base64 form of a YAML document in which Bukkit serializes
-   * each item natively, so it contains only ASCII characters and no line breaks.
+   * a database column. The string is the Base64 form of a compressed YAML document in which Bukkit
+   * serializes each item natively, so it contains only ASCII characters and no line breaks.
    *
    * <p>Data written on Paper may not be readable on Spigot, as the platforms serialize items
    * differently.
@@ -389,7 +408,15 @@ public class ItemSerializer {
     }
     final YamlConfiguration yaml = new YamlConfiguration();
     yaml.set(ENCODED_ITEMS_KEY, slots);
-    return Base64.getEncoder().encodeToString(yaml.saveToString().getBytes(StandardCharsets.UTF_8));
+    // The start of a YAML list is a valid, shorter list. The length and checksum that GZIP stores
+    // reveal a string that was cut off, for example by a column that is too small.
+    final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (final GZIPOutputStream gzip = new GZIPOutputStream(bytes)) {
+      gzip.write(yaml.saveToString().getBytes(StandardCharsets.UTF_8));
+    } catch (final IOException ex) {
+      throw new UncheckedIOException(ex);
+    }
+    return Base64.getEncoder().encodeToString(bytes.toByteArray());
   }
 
   /**
@@ -397,13 +424,15 @@ public class ItemSerializer {
    *
    * @param encoded The encoded item stacks
    * @return The item stacks in an array of the original length, where empty slots are null
-   * @throws IllegalArgumentException If the string is malformed or any of its items cannot be read
+   * @throws IllegalArgumentException If the string is malformed or incomplete, or any of its items
+   *     cannot be read
    */
   public static @Nullable ItemStack[] decode(final String encoded) {
     final YamlConfiguration yaml = new YamlConfiguration();
-    try {
-      yaml.loadFromString(new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8));
-    } catch (final InvalidConfigurationException | RuntimeException ex) {
+    try (final GZIPInputStream gzip =
+        new GZIPInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(encoded)))) {
+      yaml.loadFromString(new String(gzip.readAllBytes(), StandardCharsets.UTF_8));
+    } catch (final IOException | InvalidConfigurationException | RuntimeException ex) {
       // Bukkit does not wrap the exceptions that YAML objects cause while they are constructed.
       throw new IllegalArgumentException("Malformed encoded items", ex);
     }

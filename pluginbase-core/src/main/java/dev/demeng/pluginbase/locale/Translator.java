@@ -73,8 +73,9 @@ public interface Translator {
 
   /**
    * Returns the message that corresponds to the given key, using the given locale. Falls back to
-   * the default {@link #getLocale()} and then to {@link Locale#ROOT}. If no such message is found,
-   * the key will be returned.
+   * the parents of that locale, such as {@code fr} for {@code fr_CA}, then to the default {@link
+   * #getLocale()} and then to {@link Locale#ROOT}. If no such message is found, the key will be
+   * returned.
    *
    * @param key Message key to fetch with
    * @param locale Locale to get with
@@ -97,9 +98,9 @@ public interface Translator {
 
   /**
    * Returns the message array that corresponds to the given key, using the given locale. Falls back
-   * to the default {@link #getLocale()} and then to {@link Locale#ROOT}. Useful for multi-line
-   * translations such as item lore. If no such message is found, a single-element array containing
-   * the key will be returned.
+   * to the parents of that locale, such as {@code fr} for {@code fr_CA}, then to the default {@link
+   * #getLocale()} and then to {@link Locale#ROOT}. Useful for multi-line translations such as item
+   * lore. If no such message is found, a single-element array containing the key will be returned.
    *
    * @param key Message key to fetch with
    * @param locale Locale to get with

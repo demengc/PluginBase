@@ -269,7 +269,7 @@ BaseManager.getTranslator().addResourceBundle("messages", Locales.ENGLISH, Local
 
 ### Lookup Order
 
-A key is looked up in the requested locale first (the player's client locale, or the locale you pass in), then in the translator's default locale, and finally in the root bundle (`messages.properties`, with no locale suffix). If none of them has the key, the key itself is returned.
+A key is looked up in the requested locale first (the player's client locale, or the locale you pass in), then in its parents (such as `fr` for `fr_CA`), then in the translator's default locale, and finally in the root bundle (`messages.properties`, with no locale suffix). If none of them has the key, the key itself is returned.
 
 ### Sending Localized Messages
 
@@ -340,7 +340,7 @@ BaseManager.getTranslator().addResourceBundleFromFolder("messages");
 | `get(String key)` | Gets message for key using default locale |
 | `get(String key, Locale)` | Gets message for key using specified locale |
 | `containsKey(String key)` | Checks if `get(key)` would find a message (default locale, then root) |
-| `containsKey(String key, Locale)` | Checks if `get(key, locale)` would find a message (specified locale, then default locale, then root) |
+| `containsKey(String key, Locale)` | Checks if `get(key, locale)` would find a message (specified locale and its parents, then default locale, then root) |
 | `setLocale(Locale)` | Changes the default locale |
 | `getLocale()` | Returns the current default locale |
 | `add(LocaleReader)` | Registers a custom `LocaleReader` |

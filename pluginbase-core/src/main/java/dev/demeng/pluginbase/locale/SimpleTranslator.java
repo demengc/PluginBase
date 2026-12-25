@@ -32,6 +32,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.MissingResourceException;
@@ -137,7 +138,18 @@ final class SimpleTranslator implements Translator {
   }
 
   private @Nullable LocaleReader findReader(final String key, final Locale requested) {
-    for (final Locale candidate : List.of(requested, this.locale, Locale.ROOT)) {
+    final Set<Locale> candidates = new LinkedHashSet<>();
+    for (final Locale base : List.of(requested, this.locale)) {
+      candidates.add(base);
+      candidates.addAll(BUNDLE_CONTROL.getCandidateLocales("", base));
+      if (!base.equals(Locale.ROOT)) {
+        // Every locale has the root as a parent, but the default locale comes before it.
+        candidates.remove(Locale.ROOT);
+      }
+    }
+    candidates.add(Locale.ROOT);
+
+    for (final Locale candidate : candidates) {
       for (final LocaleReader reader : registeredBundles.getOrDefault(candidate, EMPTY_LIST)) {
         if (reader.containsKey(key)) {
           return reader;

@@ -11,12 +11,16 @@ import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestPlayerMock;
 import dev.demeng.pluginbase.testing.TestServerMock;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import java.util.zip.GZIPOutputStream;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -144,7 +148,12 @@ class ItemSerializerTest {
         "item-model: 'not a key!'",
         "custom-model-data: [1, two]",
         "custom-model-data: {colors: [red]}",
+        "custom-model-data: {colors: '#FF8000'}",
+        "custom-model-data: one",
         "flags: [NOT_A_FLAG]",
+        "flags: [ALL, NOT_A_FLAG]",
+        "enchants: {sharpness: high}",
+        "enchants: [sharpness]",
       })
   void deserialize_rejectsInvalidOptions(final String option) {
     final YamlConfiguration section = yaml("material: STICK\n" + option);
@@ -281,9 +290,12 @@ class ItemSerializerTest {
         "items: [{==: org.bukkit.util.Vector, x: 1, y: 1, z: 1}]",
         "items: [",
       })
-  void decode_rejectsMalformedItems(final String yaml) {
-    final String encoded =
-        Base64.getEncoder().encodeToString(yaml.getBytes(StandardCharsets.UTF_8));
+  void decode_rejectsMalformedItems(final String yaml) throws IOException {
+    final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (final GZIPOutputStream gzip = new GZIPOutputStream(bytes)) {
+      gzip.write(yaml.getBytes(StandardCharsets.UTF_8));
+    }
+    final String encoded = Base64.getEncoder().encodeToString(bytes.toByteArray());
 
     assertThatIllegalArgumentException().isThrownBy(() -> ItemSerializer.decode(encoded));
   }
@@ -291,6 +303,18 @@ class ItemSerializerTest {
   @Test
   void decode_rejectsInvalidBase64() {
     assertThatIllegalArgumentException().isThrownBy(() -> ItemSerializer.decode("not base64!"));
+  }
+
+  @Test
+  void decode_rejectsStringCutOffAtAnyPoint() {
+    final String encoded =
+        ItemSerializer.encode(
+            null, new ItemStack(Material.DIAMOND), null, new ItemStack(Material.STONE, 5));
+
+    // The last two characters can be padding, without which the data is still complete.
+    assertThat(IntStream.range(0, encoded.length() - 2).mapToObj(end -> encoded.substring(0, end)))
+        .allSatisfy(cutOff ->
+            assertThatIllegalArgumentException().isThrownBy(() -> ItemSerializer.decode(cutOff)));
   }
 
   @Test

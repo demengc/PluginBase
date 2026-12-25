@@ -88,6 +88,17 @@ class SimpleTranslatorTest {
   }
 
   @Test
+  void get_missingCountryUsesLanguageBeforeDefault() {
+    translator.add(reader(Locale.ENGLISH, "greeting: Hello\nfarewell: Bye"));
+    translator.add(reader(Locale.FRENCH, "greeting: Bonjour"));
+    translator.add(reader(Locale.CHINESE, "greeting: Ni hao"));
+
+    assertThat(translator.get("greeting", Locale.CANADA_FRENCH)).isEqualTo("Bonjour");
+    assertThat(translator.get("greeting", Locale.SIMPLIFIED_CHINESE)).isEqualTo("Ni hao");
+    assertThat(translator.get("farewell", Locale.CANADA_FRENCH)).isEqualTo("Bye");
+  }
+
+  @Test
   void addResourceBundle_missingLocaleDoesNotUseJvmLocale(@TempDir final Path dir)
       throws IOException {
     Files.writeString(dir.resolve("jvmlocale_de.properties"), "greeting=Hallo");

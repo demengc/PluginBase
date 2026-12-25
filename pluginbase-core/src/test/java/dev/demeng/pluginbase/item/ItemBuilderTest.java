@@ -280,7 +280,8 @@ class ItemBuilderTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"", "  ", "WOOL:11", "SKULL_ITEM:3", "LEGACY_STONE", "WATER"})
+  @ValueSource(
+      strings = {"", "  ", "WOOL:11", "SKULL_ITEM:3", "LEGACY_STONE", "WATER", "red:stone"})
   void getMaterialSafe_rejectsBlankLegacyAndNonItemNames(final String input) {
     assertThat(ItemBuilder.getMaterialSafe(input)).isEmpty();
   }
