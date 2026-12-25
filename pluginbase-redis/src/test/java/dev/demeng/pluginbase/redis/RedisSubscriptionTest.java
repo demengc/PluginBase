@@ -37,9 +37,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import redis.clients.jedis.CommandArguments;
 import redis.clients.jedis.Connection;
-import redis.clients.jedis.Jedis;
-import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.RedisClient;
 import redis.clients.jedis.exceptions.JedisConnectionException;
+import redis.clients.jedis.util.Pool;
 
 @PluginBaseTest
 class RedisSubscriptionTest {
@@ -55,12 +55,16 @@ class RedisSubscriptionTest {
         thread.start();
       };
 
-  private JedisPool pool;
+  private RedisClient client;
+  private Pool<Connection> pool;
   private Redis redis;
 
   @BeforeEach
+  @SuppressWarnings("unchecked")
   void setUp() {
-    this.pool = mock(JedisPool.class);
+    this.pool = mock(Pool.class);
+    this.client = mock(RedisClient.class);
+    when(this.client.getPool()).thenReturn(this.pool);
   }
 
   @AfterEach
@@ -77,7 +81,7 @@ class RedisSubscriptionTest {
   @Test
   void message_firesAsyncEventThenSyncEventOnMainThread(final TestServerMock server) {
     final FakeServerConnection connection = new FakeServerConnection();
-    when(this.pool.getResource()).thenReturn(new Jedis(connection.mock));
+    when(this.pool.getResource()).thenReturn(connection.mock);
     final List<String> received = new CopyOnWriteArrayList<>();
     Events.subscribe(AsyncRedisMessageReceiveEvent.class)
         .handler(event -> received.add("async " + event.getSenderId() + " " + event.getMessage()));
@@ -85,7 +89,7 @@ class RedisSubscriptionTest {
         .handler(
             event -> received.add("sync " + event.getMessage() + " " + Bukkit.isPrimaryThread()));
 
-    this.redis = new Redis("server", this.pool, this.executor, "a");
+    this.redis = new Redis("server", this.client, this.executor, "a");
     awaitUntil(() -> connection.subscribed().equals(Set.of("a")));
     connection.deliver("a", MessageTransferObject.of("other", "hello", 42L).toJson());
     connection.deliver("a", "not json");
@@ -102,9 +106,9 @@ class RedisSubscriptionTest {
   @Test
   void unsubscribe_allChannels_stopsWorkerWithoutResubscribing() throws InterruptedException {
     final FakeServerConnection connection = new FakeServerConnection();
-    when(this.pool.getResource()).thenReturn(new Jedis(connection.mock));
+    when(this.pool.getResource()).thenReturn(connection.mock);
 
-    this.redis = new Redis("server", this.pool, this.executor, "a", "b");
+    this.redis = new Redis("server", this.client, this.executor, "a", "b");
     awaitUntil(() -> connection.subscribed().equals(Set.of("a", "b")));
 
     this.redis.unsubscribe("a", "b");
@@ -123,9 +127,9 @@ class RedisSubscriptionTest {
   void subscribe_afterWorkerStopped_startsNewWorker() throws InterruptedException {
     final FakeServerConnection first = new FakeServerConnection();
     final FakeServerConnection second = new FakeServerConnection();
-    when(this.pool.getResource()).thenReturn(new Jedis(first.mock), new Jedis(second.mock));
+    when(this.pool.getResource()).thenReturn(first.mock, second.mock);
 
-    this.redis = new Redis("server", this.pool, this.executor, "a");
+    this.redis = new Redis("server", this.client, this.executor, "a");
     awaitUntil(() -> first.subscribed().equals(Set.of("a")));
     this.redis.unsubscribe("a");
     this.workers.get(0).join(TIMEOUT_MILLIS);
@@ -142,9 +146,9 @@ class RedisSubscriptionTest {
   void reconnect_afterPartialChanges_resubscribesOnlyCurrentChannels() {
     final FakeServerConnection first = new FakeServerConnection();
     final FakeServerConnection second = new FakeServerConnection();
-    when(this.pool.getResource()).thenReturn(new Jedis(first.mock), new Jedis(second.mock));
+    when(this.pool.getResource()).thenReturn(first.mock, second.mock);
 
-    this.redis = new Redis("server", this.pool, this.executor, "a", "b");
+    this.redis = new Redis("server", this.client, this.executor, "a", "b");
     awaitUntil(() -> first.subscribed().equals(Set.of("a", "b")));
 
     this.redis.subscribe("c");
@@ -165,9 +169,9 @@ class RedisSubscriptionTest {
   void subscribeError_otherThanDrop_discardsConnectionAndResubscribes() {
     final FakeServerConnection first = new FakeServerConnection();
     final FakeServerConnection second = new FakeServerConnection();
-    when(this.pool.getResource()).thenReturn(new Jedis(first.mock), new Jedis(second.mock));
+    when(this.pool.getResource()).thenReturn(first.mock, second.mock);
 
-    this.redis = new Redis("server", this.pool, this.executor, "a");
+    this.redis = new Redis("server", this.client, this.executor, "a");
     awaitUntil(() -> first.subscribed().equals(Set.of("a")));
 
     first.sendUnknownReply();
@@ -181,9 +185,9 @@ class RedisSubscriptionTest {
   void close_beforeSubscriptionConfirmed_unsubscribesOnConfirmation() throws InterruptedException {
     final FakeServerConnection connection = new FakeServerConnection();
     connection.holdReplies();
-    when(this.pool.getResource()).thenReturn(new Jedis(connection.mock));
+    when(this.pool.getResource()).thenReturn(connection.mock);
 
-    this.redis = new Redis("server", this.pool, this.executor, "a");
+    this.redis = new Redis("server", this.client, this.executor, "a");
     awaitUntil(() -> connection.commands().equals(List.of("SUBSCRIBE [a]")));
 
     this.redis.close();
@@ -217,8 +221,8 @@ class RedisSubscriptionTest {
 
     try {
       final FakeServerConnection connection = new FakeServerConnection();
-      when(this.pool.getResource()).thenReturn(new Jedis(connection.mock));
-      this.redis = new Redis("server", this.pool, this.executor, "a");
+      when(this.pool.getResource()).thenReturn(connection.mock);
+      this.redis = new Redis("server", this.client, this.executor, "a");
       awaitUntil(() -> connection.subscribed().equals(Set.of("a")));
 
       final String payload = "{\"serverId\":\"s\",\"padding\":\"" + "x".repeat(1000) + "\"}";

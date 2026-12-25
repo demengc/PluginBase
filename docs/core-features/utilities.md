@@ -199,6 +199,8 @@ String formatted = Time.formatDuration(Time.DurationFormatter.LONG, millis);
 | `toSqlTimestamp(long)` | Converts epoch millis to `java.sql.Timestamp`. |
 | `fromSqlTimestamp(String)` | Parses an SQL timestamp string to epoch millis. |
 
+The patterns come from `dateTimeFormat()` and `dateFormat()` in your [`BaseSettings`](../overview/getting-started.md) and use [`DateTimeFormatter`](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/format/DateTimeFormatter.html#patterns) syntax. Square brackets, braces and `#` are reserved, so quote them to print them, such as `'['HH:mm']'`. Changes to the settings apply to the next call, and times are shown in the system time zone.
+
 ```java
 String dateTime = Time.formatDateTime(System.currentTimeMillis());
 Timestamp sqlTime = Time.toSqlTimestamp(System.currentTimeMillis());

@@ -76,13 +76,13 @@ redis.subscribe("chat", "alerts");
 | Method                                          | Return Type | Description                                                        |
 |-------------------------------------------------|-------------|--------------------------------------------------------------------|
 | `getServerId()`                                 | `String`    | The server ID passed to the constructor                            |
-| `getJedisPool()`                                | `JedisPool` | The underlying Jedis connection pool                               |
+| `getClient()`                                   | `RedisClient` | The underlying Jedis client, which owns the connection pool      |
 | `subscribe(String... channels)`                 | `boolean`   | Subscribes to channels not already subscribed. Returns true if at least one new channel was added. |
 | `unsubscribe(String... channels)`               | `void`      | Unsubscribes from the given channels                               |
 | `isSubscribed(String channel)`                  | `boolean`   | Checks the local subscription set, not Redis confirmation |
 | `publishObject(String channel, Object obj)`     | `boolean`   | Serializes to JSON and [queues the message](#publishing-messages) |
 | `publishString(String channel, String str)`     | `boolean`   | [Queues the message](#publishing-messages) with the string payload unchanged |
-| `close()`                                       | `void`      | Unsubscribes from all channels and destroys the connection pool    |
+| `close()`                                       | `void`      | Unsubscribes from all channels and closes the client               |
 
 ## Receiving Messages
 
@@ -216,4 +216,4 @@ public class CrossServerPlugin extends BasePlugin {
 
 ## Cleanup
 
-`Redis` implements `Terminable`. Calling `close()` cancels all subscriptions and destroys the Jedis pool. This happens automatically on plugin disable only if the instance is bound to the plugin with `bind(...)` or registered in its `DependencyContainer`, as in the complete example above. An unbound instance stays open until you call `close()` yourself.
+`Redis` implements `Terminable`. Calling `close()` cancels all subscriptions and closes the Jedis client. This happens automatically on plugin disable only if the instance is bound to the plugin with `bind(...)` or registered in its `DependencyContainer`, as in the complete example above. An unbound instance stays open until you call `close()` yourself.

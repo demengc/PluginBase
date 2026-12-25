@@ -25,6 +25,7 @@
 package dev.demeng.pluginbase;
 
 import dev.demeng.pluginbase.plugin.BasePlugin;
+import java.time.format.DateTimeFormatter;
 import java.util.Objects;
 import lombok.Data;
 import org.bukkit.configuration.ConfigurationSection;
@@ -71,7 +72,7 @@ public interface BaseSettings {
   // ---------------------------------------------------------------------------------
 
   /**
-   * The format for dates and times combined.
+   * The {@link DateTimeFormatter} pattern for dates and times combined.
    *
    * @return The date and time format
    */
@@ -80,7 +81,7 @@ public interface BaseSettings {
   }
 
   /**
-   * The format for dates.
+   * The {@link DateTimeFormatter} pattern for dates.
    *
    * @return The date format
    */

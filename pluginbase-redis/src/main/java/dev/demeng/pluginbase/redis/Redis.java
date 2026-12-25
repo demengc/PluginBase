@@ -41,12 +41,15 @@ import java.util.logging.Level;
 import lombok.Getter;
 import org.bukkit.Bukkit;
 import org.jspecify.annotations.Nullable;
-import redis.clients.jedis.Jedis;
-import redis.clients.jedis.JedisPool;
-import redis.clients.jedis.JedisPoolConfig;
+import redis.clients.jedis.Connection;
+import redis.clients.jedis.ConnectionPoolConfig;
+import redis.clients.jedis.DefaultJedisClientConfig;
+import redis.clients.jedis.HostAndPort;
+import redis.clients.jedis.JedisClientConfig;
 import redis.clients.jedis.JedisPubSub;
-import redis.clients.jedis.Protocol;
+import redis.clients.jedis.RedisClient;
 import redis.clients.jedis.exceptions.JedisException;
+import redis.clients.jedis.providers.PooledConnectionProvider;
 
 /**
  * Redis manager with a single pub/sub worker. The worker holds one connection subscribed to every
@@ -59,7 +62,7 @@ public class Redis implements IRedis {
   private static final int MAX_LOGGED_PAYLOAD_LENGTH = 256;
 
   @Getter private final String serverId;
-  @Getter private final JedisPool jedisPool;
+  @Getter private final RedisClient client;
 
   private final Executor executor;
   private final Object lock = new Object();
@@ -91,40 +94,43 @@ public class Redis implements IRedis {
    */
   public Redis(
       final String serverId, final RedisCredentials credentials, final String... channels) {
-    this(serverId, createPool(credentials), Schedulers.async(), channels);
+    this(serverId, createClient(credentials), Schedulers.async(), channels);
   }
 
   Redis(
       final String serverId,
-      final JedisPool jedisPool,
+      final RedisClient client,
       final Executor executor,
       final String... channels) {
     this.serverId = serverId;
-    this.jedisPool = jedisPool;
+    this.client = client;
     this.executor = executor;
     this.addChannels(channels);
   }
 
-  private static JedisPool createPool(final RedisCredentials credentials) {
+  // sslOptions(), which replaces ssl(), ignores the JVM's default SSL context, and with it a client
+  // certificate set through the javax.net.ssl.keyStore property.
+  @SuppressWarnings("deprecation")
+  private static RedisClient createClient(final RedisCredentials credentials) {
 
-    if (credentials.getUser() == null) {
-      return new JedisPool(
-          new JedisPoolConfig(),
-          credentials.getHost(),
-          credentials.getPort(),
-          Protocol.DEFAULT_TIMEOUT,
-          credentials.getPassword(),
-          credentials.isSsl());
-    }
+    final HostAndPort address = new HostAndPort(credentials.getHost(), credentials.getPort());
+    final JedisClientConfig connectionConfig =
+        DefaultJedisClientConfig.builder()
+            .serverDefaultProtocol()
+            .user(credentials.getUser())
+            .password(credentials.getPassword())
+            .ssl(credentials.isSsl())
+            .build();
 
-    return new JedisPool(
-        new JedisPoolConfig(),
-        credentials.getHost(),
-        credentials.getPort(),
-        Protocol.DEFAULT_TIMEOUT,
-        credentials.getUser(),
-        credentials.getPassword(),
-        credentials.isSsl());
+    // The client opens a connection in its constructor unless its own config names a protocol, but
+    // a connection whose config names one sends HELLO, which requires Redis 6. Naming RESP2 only on
+    // the client avoids both, and matches what connections use when no protocol is requested.
+    return RedisClient.builder()
+        .hostAndPort(address)
+        .clientConfig(DefaultJedisClientConfig.builder().from(connectionConfig).resp2().build())
+        .connectionProvider(
+            new PooledConnectionProvider(address, connectionConfig, new ConnectionPoolConfig()))
+        .build();
   }
 
   /**
@@ -223,8 +229,8 @@ public class Redis implements IRedis {
 
     try {
       this.executor.execute(() -> {
-        try (final Jedis jedis = this.jedisPool.getResource()) {
-          jedis.publish(channel, messageJson);
+        try {
+          this.client.publish(channel, messageJson);
         } catch (final Exception ex) {
           Common.error(ex, "Failed to publish Redis message.", false);
         }
@@ -250,11 +256,7 @@ public class Redis implements IRedis {
       this.releaseSubscription();
     }
 
-    if (this.jedisPool == null) {
-      return;
-    }
-
-    this.jedisPool.destroy();
+    this.client.close();
   }
 
   /**
@@ -341,7 +343,7 @@ public class Redis implements IRedis {
       synchronized (this.lock) {
         if (this.closing
             || Thread.interrupted()
-            || this.jedisPool.isClosed()
+            || this.client.getPool().isClosed()
             || this.channels.isEmpty()) {
           this.workerRunning = false;
           return;
@@ -354,7 +356,8 @@ public class Redis implements IRedis {
         this.subscriptionReleased = false;
       }
 
-      try (final Jedis jedis = this.jedisPool.getResource()) {
+      // client.subscribe() can return a connection to the pool while it is still in subscribe mode.
+      try (final Connection connection = this.client.getPool().getResource()) {
         if (firstTry) {
           Text.log("Redis pub/sub connection established.");
           firstTry = false;
@@ -363,11 +366,11 @@ public class Redis implements IRedis {
         }
 
         try {
-          jedis.subscribe(sub, initialChannels);
+          sub.proceed(connection, initialChannels);
         } catch (final RuntimeException ex) {
           // Only a dropped connection marks itself broken. After any other failure the connection
           // may still be in subscribe mode, so it must be discarded instead of reused by publish.
-          jedis.getConnection().setBroken();
+          connection.setBroken();
           throw ex;
         } finally {
           // Detach before the connection returns to the pool so no other thread writes to it.

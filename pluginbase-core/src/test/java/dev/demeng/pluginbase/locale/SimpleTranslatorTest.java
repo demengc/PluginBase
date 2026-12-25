@@ -76,6 +76,34 @@ class SimpleTranslatorTest {
   }
 
   @Test
+  void addResourceBundle_missingCountryFallsBackToLanguage(@TempDir final Path dir)
+      throws IOException {
+    Files.writeString(dir.resolve("langonly_en.properties"), "greeting=Hello \u00e9");
+
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toUri().toURL()}, null)) {
+      translator.addResourceBundle(loader, "langonly", Locale.US);
+    }
+
+    assertThat(translator.get("greeting", Locale.US)).isEqualTo("Hello \u00e9");
+  }
+
+  @Test
+  void addResourceBundle_missingLocaleDoesNotUseJvmLocale(@TempDir final Path dir)
+      throws IOException {
+    Files.writeString(dir.resolve("jvmlocale_de.properties"), "greeting=Hallo");
+    final Locale original = Locale.getDefault();
+    Locale.setDefault(Locale.GERMAN);
+
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toUri().toURL()}, null)) {
+      translator.addResourceBundle(loader, "jvmlocale", Locale.FRENCH);
+    } finally {
+      Locale.setDefault(original);
+    }
+
+    assertThat(translator.containsKey("greeting", Locale.GERMAN)).isFalse();
+  }
+
+  @Test
   void containsKey_followsSameFallbackAsGet() {
     translator.add(reader(Locale.FRENCH, "bonjour: Bonjour"));
     translator.add(reader(Locale.ENGLISH, "greeting: Hello"));

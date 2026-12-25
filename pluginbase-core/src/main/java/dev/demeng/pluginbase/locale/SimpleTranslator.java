@@ -27,14 +27,16 @@ package dev.demeng.pluginbase.locale;
 import dev.demeng.pluginbase.exceptions.BaseException;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import java.io.File;
-import java.net.MalformedURLException;
+import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Logger;
@@ -46,6 +48,10 @@ final class SimpleTranslator implements Translator {
   private static final List<LocaleReader> EMPTY_LIST = Collections.emptyList();
   private static final Logger LOGGER = Logger.getLogger(SimpleTranslator.class.getName());
 
+  // The default control resolves a missing locale to the bundle of the JVM's own locale.
+  private static final ResourceBundle.Control BUNDLE_CONTROL =
+      ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES);
+
   private final ConcurrentHashMap<Locale, List<LocaleReader>> registeredBundles =
       new ConcurrentHashMap<>();
   private volatile Locale locale = Locale.ENGLISH;
@@ -55,7 +61,7 @@ final class SimpleTranslator implements Translator {
   }
 
   public void loadDefault() {
-    addResourceBundleSilent(getClass().getClassLoader(), DEFAULT_RESOURCE_BUNDLE);
+    loadBundles(getClass().getClassLoader(), DEFAULT_RESOURCE_BUNDLE, Locales.getLocales());
   }
 
   @Override
@@ -68,16 +74,12 @@ final class SimpleTranslator implements Translator {
       return;
     }
 
-    final URL[] urls;
-
-    try {
-      urls = new URL[] {folder.toURI().toURL()};
-    } catch (final MalformedURLException ex) {
+    try (final URLClassLoader loader = new URLClassLoader(new URL[] {folder.toURI().toURL()})) {
+      addResourceBundle(loader, resourceBundle);
+    } catch (final IOException ex) {
       throw new BaseException(
           "Could not load resource bundle from filesystem: " + resourceBundle, ex);
     }
-
-    addResourceBundle(new URLClassLoader(urls), resourceBundle);
   }
 
   @Override
@@ -165,18 +167,7 @@ final class SimpleTranslator implements Translator {
   @Override
   public void addResourceBundle(
       final ClassLoader loader, final String resourceBundle, final Locale... locales) {
-    int loaded = 0;
-    for (final Locale l : locales) {
-      try {
-        final ResourceBundle bundle =
-            ResourceBundle.getBundle(resourceBundle, l, loader, UTF8Control.INSTANCE);
-        add(bundle);
-        loaded++;
-      } catch (final MissingResourceException ignored) {
-        // Not every locale has a bundle.
-      }
-    }
-    if (loaded == 0 && locales.length > 0) {
+    if (!loadBundles(loader, resourceBundle, List.of(locales)) && locales.length > 0) {
       LOGGER.warning(() ->
           "No resource bundles found for \""
               + resourceBundle
@@ -188,18 +179,7 @@ final class SimpleTranslator implements Translator {
 
   @Override
   public void addResourceBundle(final ClassLoader loader, final String resourceBundle) {
-    int loaded = 0;
-    for (final Locale l : Locales.getLocales()) {
-      try {
-        final ResourceBundle bundle =
-            ResourceBundle.getBundle(resourceBundle, l, loader, UTF8Control.INSTANCE);
-        add(bundle);
-        loaded++;
-      } catch (final MissingResourceException ignored) {
-        // Not every locale has a bundle.
-      }
-    }
-    if (loaded == 0) {
+    if (!loadBundles(loader, resourceBundle, Locales.getLocales())) {
       LOGGER.warning(() -> "No resource bundles found for \"" + resourceBundle + "\"");
     }
   }
@@ -214,15 +194,26 @@ final class SimpleTranslator implements Translator {
     add(LocaleReader.wrap(resourceBundle));
   }
 
-  private void addResourceBundleSilent(final ClassLoader loader, final String resourceBundle) {
-    for (final Locale l : Locales.getLocales()) {
+  /**
+   * Adds the bundle of each locale, falling back to the bundle of its parent locale. Locales that
+   * resolve to the same bundle add it once.
+   *
+   * @return Whether at least one bundle was found
+   */
+  private boolean loadBundles(
+      final ClassLoader loader, final String resourceBundle, final Iterable<Locale> locales) {
+    final Set<Locale> loaded = new HashSet<>();
+    for (final Locale l : locales) {
       try {
         final ResourceBundle bundle =
-            ResourceBundle.getBundle(resourceBundle, l, loader, UTF8Control.INSTANCE);
-        add(bundle);
+            ResourceBundle.getBundle(resourceBundle, l, loader, BUNDLE_CONTROL);
+        if (loaded.add(bundle.getLocale())) {
+          add(bundle);
+        }
       } catch (final MissingResourceException ignored) {
         // Not every locale has a bundle.
       }
     }
+    return !loaded.isEmpty();
   }
 }

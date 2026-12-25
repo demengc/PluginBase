@@ -54,16 +54,13 @@ import org.jspecify.annotations.Nullable;
 public class Sql implements ISql {
 
   public static final String MYSQL_DRIVER = "com.mysql.cj.jdbc.Driver";
-  public static final String MYSQL_LEGACY_DRIVER = "com.mysql.jdbc.Driver";
-
-  public static final String DEFAULT_JDBC_URL_HEAD = "jdbc:mysql://{host}:{port}/{database}";
-  public static final String DEFAULT_JDBC_URL_TAIL = "?autoReconnect=true&useSSL=false";
 
   /**
-   * The JDBC URL used when none is given. It sets {@code useSSL=false}, so the connection is
-   * unencrypted unless the {@code ssl} option of {@link SqlCredentials} is enabled.
+   * The JDBC URL used when none is given. It leaves TLS to the driver's default, which encrypts the
+   * connection if the server offers TLS but does not verify the server's identity. Enable the
+   * {@code ssl} option of {@link SqlCredentials} to require verified TLS.
    */
-  public static final String DEFAULT_JDBC_URL = DEFAULT_JDBC_URL_HEAD + DEFAULT_JDBC_URL_TAIL;
+  public static final String DEFAULT_JDBC_URL = "jdbc:mysql://{host}:{port}/{database}";
 
   private static final AtomicInteger POOL_COUNTER = new AtomicInteger(0);
 
@@ -80,10 +77,11 @@ public class Sql implements ISql {
    * Creates a new SQL database manager instance with the optimized settings. Initializes a new
    * Hikari data source and SQL stream.
    *
-   * <p>The default JDBC URL connects without TLS, which is only suitable for a database on the same
-   * machine or a trusted private network. For any other database, enable the {@code ssl} option of
-   * {@link SqlCredentials} so that the connection is encrypted and the server's certificate and
-   * host name are verified.
+   * <p>The default JDBC URL uses TLS only if the server offers it, and never verifies the server.
+   * That does not stop an attacker who can intercept the connection, so it is only suitable for a
+   * database on the same machine or a trusted private network. For any other database, enable the
+   * {@code ssl} option of {@link SqlCredentials} so that the connection is always encrypted and the
+   * server's certificate and host name are verified.
    *
    * @param driverClass The driver class name (ex. com.mysql.cj.jdbc.Driver)
    * @param jdbcUrl The JDBC URL, or null for the default URL
@@ -126,7 +124,6 @@ public class Sql implements ISql {
     hikari.setConnectionTimeout(CONNECTION_TIMEOUT);
 
     final Map<String, String> properties = new HashMap<>();
-    properties.put("useUnicode", "true");
     properties.put("characterEncoding", "utf8");
     properties.put("cachePrepStmts", "true");
     properties.put("prepStmtCacheSize", "250");

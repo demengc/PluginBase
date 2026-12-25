@@ -259,5 +259,5 @@ protected void enable() {
 | `prefix()` | `"&r"` | Prepended to `Text.tell()` and `Text.console()` messages |
 | `includePrefixOnEachLine()` | `true` | Adds the prefix to each `\n`-delimited line |
 | `colorScheme()` | `null` | 3-color scheme accessible as `&p`, `&s`, `&t` in any colorized text |
-| `dateTimeFormat()` | `"MMMM dd yyyy HH:mm z"` | Format for combined date/time strings |
-| `dateFormat()` | `"MMMM dd yyyy"` | Format for date-only strings |
+| `dateTimeFormat()` | `"MMMM dd yyyy HH:mm z"` | [`DateTimeFormatter`](../core-features/utilities.md#timestamp-formatting-and-conversion) pattern for combined date/time strings |
+| `dateFormat()` | `"MMMM dd yyyy"` | `DateTimeFormatter` pattern for date-only strings |

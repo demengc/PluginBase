@@ -249,6 +249,8 @@ public abstract class AbstractBucket<E> extends AbstractSet<E> implements Bucket
    * <p>This wrapping prevents add operations, and propagates calls with remove objects back to the
    * parent bucket.
    */
+  // BucketPartition deprecates the add methods because it does not support them.
+  @SuppressWarnings("deprecation")
   private final class SetView extends AbstractSet<E> implements BucketPartition<E> {
 
     private final Set<E> backing;

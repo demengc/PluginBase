@@ -30,6 +30,7 @@ import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.promise.ThreadContext;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 import org.bukkit.Bukkit;
 
 final class ServerThreadLockImpl implements ServerThreadLock {
@@ -96,7 +97,8 @@ final class ServerThreadLockImpl implements ServerThreadLock {
     try {
       this.doneSignal.await();
     } catch (final InterruptedException e) {
-      e.printStackTrace();
+      BaseManager.getLogger()
+          .log(Level.WARNING, "Interrupted while the server thread was locked", e);
       Thread.currentThread().interrupt();
     }
   }

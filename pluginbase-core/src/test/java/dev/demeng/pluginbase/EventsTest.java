@@ -86,13 +86,14 @@ class EventsTest {
   }
 
   @Test
-  void unregister_stopsHandlingAndReportsWhetherItWasActive() {
+  void unregister_stopsHandlingAndReportsWhetherItWasActive(final BasePlugin plugin) {
     final AtomicInteger calls = new AtomicInteger();
     final SingleSubscription<TestEvent> subscription =
         Events.subscribe(TestEvent.class).handler(event -> calls.incrementAndGet());
 
     assertThat(subscription.unregister()).isTrue();
     assertThat(subscription.unregister()).isFalse();
+    assertThat(listenersOf(plugin, TestEvent.getHandlerList())).isEmpty();
     Events.call(new TestEvent("a"));
 
     assertThat(calls).hasValue(0);
@@ -218,8 +219,7 @@ class EventsTest {
         .toList();
   }
 
-  /** Public, because merged subscriptions reach {@code getHandlerList} through reflection. */
-  public static class TestEvent extends Event implements Cancellable {
+  static class TestEvent extends Event implements Cancellable {
 
     private static final HandlerList HANDLERS = new HandlerList();
 
@@ -250,21 +250,21 @@ class EventsTest {
     }
   }
 
-  public static class ChildEvent extends TestEvent {
+  static class ChildEvent extends TestEvent {
 
     ChildEvent(final String value) {
       super(value);
     }
   }
 
-  public static class OtherChildEvent extends TestEvent {
+  static class OtherChildEvent extends TestEvent {
 
     OtherChildEvent(final String value) {
       super(value);
     }
   }
 
-  public static class UnrelatedEvent extends Event {
+  static class UnrelatedEvent extends Event {
 
     private static final HandlerList HANDLERS = new HandlerList();
 

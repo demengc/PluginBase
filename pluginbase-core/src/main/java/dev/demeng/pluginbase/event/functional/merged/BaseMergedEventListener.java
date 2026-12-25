@@ -28,7 +28,6 @@ package dev.demeng.pluginbase.event.functional.merged;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.reflect.TypeToken;
 import dev.demeng.pluginbase.event.MergedSubscription;
-import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -188,9 +187,7 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
   public boolean unregister() {
     final boolean wasActive = this.active.getAndSet(false);
 
-    for (final Class<? extends Event> clazz : this.mappings.keySet()) {
-      unregisterListener(clazz, this);
-    }
+    HandlerList.unregisterAll(this);
 
     return wasActive;
   }
@@ -203,22 +200,6 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
   @Override
   public Set<Class<? extends Event>> getEventClasses() {
     return this.mappings.keySet();
-  }
-
-  private static void unregisterListener(
-      final Class<? extends Event> eventClass, final Listener listener) {
-    try {
-      // unfortunately we can't cache this reflect call, as the method is static
-      final Method getHandlerListMethod = eventClass.getMethod("getHandlerList");
-      final HandlerList handlerList = (HandlerList) getHandlerListMethod.invoke(null);
-      handlerList.unregister(listener);
-    } catch (final Throwable t) {
-      java.util.logging.Logger.getLogger("PluginBase")
-          .log(
-              java.util.logging.Level.FINE,
-              "Failed to unregister listener for " + eventClass.getName(),
-              t);
-    }
   }
 
   @SuppressWarnings("ReturnValueIgnored")

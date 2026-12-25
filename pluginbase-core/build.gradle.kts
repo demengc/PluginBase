@@ -9,7 +9,6 @@ dependencies {
     compileOnly(libs.adventure.text.serializer.legacy)
 
     implementation(libs.bundles.lamp)
-    implementation(libs.expiringmap)
 
     testFixturesApi(libs.paper.api)
     testFixturesApi(libs.mockbukkit)
@@ -19,5 +18,4 @@ dependencies {
 
 tasks.shadowJar {
     relocate("revxrsal.commands", "dev.demeng.pluginbase.lib.lamp")
-    relocate("net.jodah.expiringmap", "dev.demeng.pluginbase.lib.expiringmap")
 }

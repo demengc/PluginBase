@@ -28,7 +28,10 @@ package dev.demeng.pluginbase.terminable.composite;
 import java.util.Collections;
 import java.util.List;
 
-/** Exception thrown to propagate exceptions thrown by {@link CompositeTerminable#close()}. */
+/**
+ * Exception thrown to propagate exceptions thrown by {@link CompositeTerminable#close()}. Each of
+ * them is also a {@linkplain #getSuppressed() suppressed} exception, so the stack trace shows all.
+ */
 public class CompositeClosingException extends Exception {
 
   private final List<? extends Throwable> causes;
@@ -39,16 +42,10 @@ public class CompositeClosingException extends Exception {
       throw new IllegalArgumentException("No causes");
     }
     this.causes = Collections.unmodifiableList(causes);
+    causes.forEach(this::addSuppressed);
   }
 
   public List<? extends Throwable> getCauses() {
     return this.causes;
-  }
-
-  public void printAllStackTraces() {
-    this.printStackTrace();
-    for (final Throwable cause : this.causes) {
-      cause.printStackTrace();
-    }
   }
 }
