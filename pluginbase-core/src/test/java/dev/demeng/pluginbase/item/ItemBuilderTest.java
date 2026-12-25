@@ -1,6 +1,7 @@
 package dev.demeng.pluginbase.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -10,6 +11,9 @@ import dev.demeng.pluginbase.testing.TestPlayerMock;
 import dev.demeng.pluginbase.testing.TestServerMock;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
@@ -18,6 +22,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.inventory.meta.components.CustomModelDataComponent;
 import org.bukkit.profile.PlayerProfile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -89,24 +94,72 @@ class ItemBuilderTest {
 
     assertThat(builder.get().getItemMeta().getEnchantmentGlintOverride()).isFalse();
     assertThat(builder.get().getEnchantmentLevel(Enchantment.UNBREAKING)).isEqualTo(3);
+
+    builder.glow(null);
+
+    assertThat(builder.get().getItemMeta().hasEnchantmentGlintOverride()).isFalse();
   }
 
   @Test
-  void durability_setsItemDamage() {
-    final ItemBuilder builder = ItemBuilder.create(Material.DIAMOND_SWORD, 1, (short) 12);
+  void damage_setsItemDamage() {
+    final ItemBuilder builder = ItemBuilder.create(Material.DIAMOND_SWORD).damage(12);
     assertThat(((Damageable) builder.get().getItemMeta()).getDamage()).isEqualTo(12);
 
-    builder.durability((short) 0);
+    builder.damage(0);
     assertThat(((Damageable) builder.get().getItemMeta()).getDamage()).isZero();
   }
 
   @Test
-  void modelData_setsAndClearsTheComponent() {
-    final ItemBuilder builder = ItemBuilder.create(Material.STICK).modelData(17);
-    assertThat(builder.get().getItemMeta().getCustomModelDataComponent().getFloats())
-        .containsExactly(17f);
+  void enchantMap_skipsUnsafeLevelsUnlessAllowed() {
+    final Map<Enchantment, Integer> enchants =
+        Map.of(Enchantment.SHARPNESS, 10, Enchantment.LOOTING, 1);
 
-    builder.modelData(null);
+    final ItemStack safe = ItemBuilder.create(Material.DIAMOND_SWORD).enchant(enchants).get();
+    final ItemStack unsafe =
+        ItemBuilder.create(Material.DIAMOND_SWORD).enchant(enchants, false).get();
+
+    assertThat(safe.getEnchantments()).containsOnlyKeys(Enchantment.LOOTING);
+    assertThat(unsafe.getEnchantments()).isEqualTo(enchants);
+  }
+
+  @Test
+  void meta_editsMatchingTypeAndIgnoresOthers() {
+    final ItemStack leather =
+        ItemBuilder.create(Material.LEATHER_CHESTPLATE)
+            .meta(meta -> meta.setMaxStackSize(16))
+            .meta(LeatherArmorMeta.class, meta -> meta.setColor(Color.RED))
+            .meta(SkullMeta.class, meta -> meta.setMaxStackSize(1))
+            .get();
+
+    assertThat(leather.getItemMeta().getMaxStackSize()).isEqualTo(16);
+    assertThat(((LeatherArmorMeta) leather.getItemMeta()).getColor()).isEqualTo(Color.RED);
+    assertThatNoException()
+        .isThrownBy(() -> ItemBuilder.create(Material.AIR).meta(meta -> meta.setMaxStackSize(1)));
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "HIDE_LORE, true",
+    "HIDE_CUSTOM_NAME, true",
+    "HIDE_ITEM_NAME, true",
+    "HIDE_ATTRIBUTES, false",
+    "HIDE_ITEM_MODEL, false",
+  })
+  void hidesText_isTrueOnlyForNameAndLoreFlags(final String flag, final boolean expected) {
+    assertThat(ItemBuilder.hidesText(flag)).isEqualTo(expected);
+  }
+
+  @Test
+  void modelData_setsAndClearsTheComponent() {
+    final ItemBuilder builder =
+        ItemBuilder.create(Material.STICK)
+            .modelData(data -> data.setStrings(List.of("ruby")))
+            .modelData(17, 0.5f);
+    final CustomModelDataComponent data = builder.get().getItemMeta().getCustomModelDataComponent();
+    assertThat(data.getFloats()).containsExactly(17f, 0.5f);
+    assertThat(data.getStrings()).containsExactly("ruby");
+
+    builder.clearModelData();
     assertThat(builder.get().getItemMeta().hasCustomModelDataComponent()).isFalse();
   }
 
@@ -120,6 +173,23 @@ class ItemBuilderTest {
     builder.skullOwner(player.getUniqueId());
     assertThat(((SkullMeta) builder.get().getItemMeta()).getOwnerProfile().getUniqueId())
         .isEqualTo(player.getUniqueId());
+  }
+
+  @Test
+  void skullOwner_leavesOfflineProfileUnresolved() {
+    // MockBukkit hides profiles without a name, so inspect it at assignment.
+    final ItemStack stack = mock(ItemStack.class);
+    final SkullMeta meta = mock(SkullMeta.class);
+    when(stack.clone()).thenReturn(stack);
+    when(stack.getItemMeta()).thenReturn(meta);
+    final UUID offline = UUID.randomUUID();
+
+    ItemBuilder.create(stack).skullOwner(offline);
+
+    final ArgumentCaptor<PlayerProfile> profile = ArgumentCaptor.forClass(PlayerProfile.class);
+    verify(meta).setOwnerProfile(profile.capture());
+    assertThat(profile.getValue().getUniqueId()).isEqualTo(offline);
+    assertThat(profile.getValue().getName()).isNull();
   }
 
   @Test
@@ -202,6 +272,7 @@ class ItemBuilderTest {
     "DIAMOND, DIAMOND",
     "red_stained_glass_pane, RED_STAINED_GLASS_PANE",
     "minecraft:blue_wool, BLUE_WOOL",
+    "MINECRAFT:BLUE_WOOL, BLUE_WOOL",
     "Player Head, PLAYER_HEAD",
   })
   void getMaterial_resolvesItemNamesAndKeys(final String input, final Material expected) {

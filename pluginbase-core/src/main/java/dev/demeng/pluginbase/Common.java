@@ -164,6 +164,14 @@ public final class Common {
     return applied;
   }
 
+  /**
+   * Applies the operator to the display name, item name and lore of a copy of the item stack. Text
+   * that the operator changes is colorized, and any other text is left untouched.
+   *
+   * @param stack The item stack
+   * @param operator The operator, or null to return the stack as is
+   * @return The replaced item stack, or air if the provided stack is null
+   */
   public static ItemStack applyOperator(
       @Nullable final ItemStack stack, @Nullable final UnaryOperator<String> operator) {
 
@@ -179,10 +187,36 @@ public final class Common {
     final ItemMeta meta = replaced.getItemMeta();
     Objects.requireNonNull(meta, "Item meta is null");
 
-    meta.setDisplayName(Text.colorize(applyOperator(meta.getDisplayName(), operator)));
+    // Setting text discards components that legacy strings cannot represent, such as fonts and
+    // translations, so only write the fields that changed.
+    final UnaryOperator<String> replacer =
+        str -> {
+          final String result = operator.apply(str);
+          return result.equals(str) ? str : Text.colorize(result);
+        };
 
-    if (meta.getLore() != null && !meta.getLore().isEmpty()) {
-      meta.setLore(Text.colorize(applyOperator(meta.getLore(), operator)));
+    if (meta.hasDisplayName()) {
+      final String name = meta.getDisplayName();
+      final String newName = replacer.apply(name);
+      if (!newName.equals(name)) {
+        meta.setDisplayName(newName);
+      }
+    }
+
+    if (meta.hasItemName()) {
+      final String name = meta.getItemName();
+      final String newName = replacer.apply(name);
+      if (!newName.equals(name)) {
+        meta.setItemName(newName);
+      }
+    }
+
+    final List<String> lore = meta.getLore();
+    if (lore != null) {
+      final List<String> newLore = applyOperator(lore, replacer);
+      if (!newLore.equals(lore)) {
+        meta.setLore(newLore);
+      }
     }
 
     replaced.setItemMeta(meta);

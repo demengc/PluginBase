@@ -24,15 +24,11 @@
 
 package dev.demeng.pluginbase;
 
-import dev.demeng.pluginbase.text.Text;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
-import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -86,31 +82,14 @@ public interface DynamicPlaceholders {
   }
 
   /**
-   * Sets the placeholders in an item stack. The placeholders will only be applied to the display
-   * name and lore.
+   * Sets the placeholders in the display name, item name and lore of an item stack. Text without
+   * placeholders is left untouched.
    *
    * @param stack The item stack to replace
    * @return The replaced item stack, or air if the provided stack is null
    */
   default ItemStack replace(@Nullable final ItemStack stack) {
-
-    if (stack == null || stack.getType() == Material.AIR) {
-      return new ItemStack(Material.AIR);
-    }
-
-    final ItemStack replaced = new ItemStack(stack);
-    final ItemMeta meta = replaced.getItemMeta();
-    Objects.requireNonNull(meta, "Item meta is null");
-
-    meta.setDisplayName(Text.colorize(setPlaceholders(meta.getDisplayName())));
-
-    if (meta.getLore() != null && !meta.getLore().isEmpty()) {
-      meta.setLore(Text.colorize(replace(meta.getLore())));
-    }
-
-    replaced.setItemMeta(meta);
-
-    return replaced;
+    return Common.applyOperator(stack, this::setPlaceholders);
   }
 
   /**
