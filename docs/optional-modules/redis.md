@@ -82,7 +82,7 @@ redis.subscribe("chat", "alerts");
 | `isSubscribed(String channel)`                  | `boolean`   | Checks the local subscription set, not Redis confirmation |
 | `publishObject(String channel, Object obj)`     | `boolean`   | Serializes to JSON and [queues the message](#publishing-messages) |
 | `publishString(String channel, String str)`     | `boolean`   | [Queues the message](#publishing-messages) with the string payload unchanged |
-| `close()`                                       | `void`      | Unsubscribes from all channels and closes the client               |
+| `close()`                                       | `void`      | Ends all subscriptions and closes the client                       |
 
 ## Receiving Messages
 

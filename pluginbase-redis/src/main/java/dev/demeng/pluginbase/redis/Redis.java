@@ -31,6 +31,7 @@ import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.redis.event.AsyncRedisMessageReceiveEvent;
 import dev.demeng.pluginbase.redis.event.RedisMessageReceiveEvent;
 import dev.demeng.pluginbase.text.Text;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Optional;
@@ -78,7 +79,8 @@ public class Redis implements IRedis {
   private Subscription subscription;
 
   @GuardedBy("lock")
-  private boolean subscriptionReleased;
+  @Nullable
+  private Connection connection;
 
   @GuardedBy("lock")
   private final Set<String> requested = new LinkedHashSet<>();
@@ -242,7 +244,7 @@ public class Redis implements IRedis {
     return true;
   }
 
-  /** Closes the Redis connection and unsubscribes to all channels. */
+  /** Closes all Redis connections, which ends every channel subscription. */
   @Override
   public void close() {
 
@@ -252,11 +254,17 @@ public class Redis implements IRedis {
       }
 
       this.closing = true;
-
-      this.releaseSubscription();
     }
 
-    this.client.close();
+    // An open pool replaces a broken connection that is returned to it, and the replacement would
+    // outlive the pool if it closed in the meantime. The pool is therefore closed first.
+    try {
+      this.client.close();
+    } finally {
+      synchronized (this.lock) {
+        this.disconnectSubscription();
+      }
+    }
   }
 
   /**
@@ -312,24 +320,20 @@ public class Redis implements IRedis {
   }
 
   /**
-   * Unsubscribes the current pub/sub connection from every channel so that the worker's subscribe
-   * loop ends. Before the server has confirmed a subscription this does nothing, and the worker
-   * calls it again on confirmation. Unsubscribes at most once per connection.
+   * Drops the pub/sub connection so that the worker's subscribe loop ends. The loop reads without a
+   * timeout and closing the pool leaves borrowed connections open, so unsubscribing instead would
+   * keep the worker alive for as long as the server does not reply.
    */
   @GuardedBy("lock")
-  private void releaseSubscription() {
-    if (this.subscription == null
-        || this.subscriptionReleased
-        || !this.subscription.isSubscribed()) {
+  private void disconnectSubscription() {
+    if (this.connection == null) {
       return;
     }
 
-    this.subscriptionReleased = true;
-
     try {
-      this.subscription.unsubscribe();
-    } catch (final JedisException ex) {
-      Text.log(Level.WARNING, "Failed to unsubscribe from Redis channels: " + ex.getMessage());
+      this.connection.forceDisconnect();
+    } catch (final IOException ex) {
+      Text.log(Level.WARNING, "Failed to close the Redis pub/sub connection: " + ex.getMessage());
     }
   }
 
@@ -353,11 +357,18 @@ public class Redis implements IRedis {
         this.requested.clear();
         this.requested.addAll(this.channels);
         this.subscription = sub;
-        this.subscriptionReleased = false;
       }
 
       // client.subscribe() can return a connection to the pool while it is still in subscribe mode.
-      try (final Connection connection = this.client.getPool().getResource()) {
+      try (final Connection borrowed = this.client.getPool().getResource()) {
+        synchronized (this.lock) {
+          if (this.closing) {
+            return;
+          }
+
+          this.connection = borrowed;
+        }
+
         if (firstTry) {
           Text.log("Redis pub/sub connection established.");
           firstTry = false;
@@ -366,16 +377,16 @@ public class Redis implements IRedis {
         }
 
         try {
-          sub.proceed(connection, initialChannels);
-        } catch (final RuntimeException ex) {
-          // Only a dropped connection marks itself broken. After any other failure the connection
-          // may still be in subscribe mode, so it must be discarded instead of reused by publish.
-          connection.setBroken();
-          throw ex;
+          sub.proceed(borrowed, initialChannels);
         } finally {
+          // The loop also ends on an error or an interrupt, which leaves the connection in
+          // subscribe mode. Marking it as broken discards it instead of letting publish reuse it.
+          borrowed.setBroken();
+
           // Detach before the connection returns to the pool so no other thread writes to it.
           synchronized (this.lock) {
             this.subscription = null;
+            this.connection = null;
           }
         }
 
@@ -429,7 +440,8 @@ public class Redis implements IRedis {
 
       synchronized (Redis.this.lock) {
         if (Redis.this.closing) {
-          Redis.this.releaseSubscription();
+          // Jedis reconnects if the connection was dropped just before it sent the subscription.
+          Redis.this.disconnectSubscription();
         } else {
           Redis.this.syncSubscription();
         }
