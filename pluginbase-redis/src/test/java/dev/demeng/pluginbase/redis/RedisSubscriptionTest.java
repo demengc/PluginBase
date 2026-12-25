@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -16,6 +17,8 @@ import dev.demeng.pluginbase.redis.event.AsyncRedisMessageReceiveEvent;
 import dev.demeng.pluginbase.redis.event.RedisMessageReceiveEvent;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestServerMock;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,6 +27,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -35,6 +39,7 @@ import org.bukkit.Bukkit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import redis.clients.jedis.CommandArguments;
 import redis.clients.jedis.Connection;
 import redis.clients.jedis.RedisClient;
@@ -182,7 +187,7 @@ class RedisSubscriptionTest {
   }
 
   @Test
-  void close_beforeSubscriptionConfirmed_unsubscribesOnConfirmation() throws InterruptedException {
+  void close_whenServerNeverReplies_dropsConnectionAndStopsWorker() throws Exception {
     final FakeServerConnection connection = new FakeServerConnection();
     connection.holdReplies();
     when(this.pool.getResource()).thenReturn(connection.mock);
@@ -191,12 +196,53 @@ class RedisSubscriptionTest {
     awaitUntil(() -> connection.commands().equals(List.of("SUBSCRIBE [a]")));
 
     this.redis.close();
-    connection.releaseReplies();
 
     this.workers.get(0).join(TIMEOUT_MILLIS);
     assertThat(this.workers.get(0).isAlive()).isFalse();
-    assertThat(connection.subscribed()).isEmpty();
-    assertThat(connection.commands()).containsExactly("SUBSCRIBE [a]", "UNSUBSCRIBE []");
+    final InOrder order = inOrder(this.client, connection.mock);
+    order.verify(this.client).close();
+    order.verify(connection.mock).forceDisconnect();
+  }
+
+  @Test
+  void close_whileBorrowingConnection_returnsItWithoutSubscribing() throws InterruptedException {
+    final FakeServerConnection connection = new FakeServerConnection();
+    final CountDownLatch borrowing = new CountDownLatch(1);
+    final CountDownLatch closed = new CountDownLatch(1);
+    when(this.pool.getResource())
+        .thenAnswer(invocation -> {
+          borrowing.countDown();
+          closed.await();
+          return connection.mock;
+        });
+
+    this.redis = new Redis("server", this.client, this.executor, "a");
+    borrowing.await();
+    this.redis.close();
+    closed.countDown();
+
+    this.workers.get(0).join(TIMEOUT_MILLIS);
+    assertThat(this.workers.get(0).isAlive()).isFalse();
+    assertThat(connection.commands()).isEmpty();
+    verify(connection.mock).close();
+  }
+
+  @Test
+  void interruptedWorker_discardsConnectionThatIsStillSubscribed() throws InterruptedException {
+    final FakeServerConnection connection = new FakeServerConnection();
+    when(this.pool.getResource()).thenReturn(connection.mock);
+    // Jedis checks for an interrupt between replies, and then ends the loop without an error.
+    Events.subscribe(AsyncRedisMessageReceiveEvent.class)
+        .handler(event -> Thread.currentThread().interrupt());
+
+    this.redis = new Redis("server", this.client, this.executor, "a");
+    awaitUntil(() -> connection.subscribed().equals(Set.of("a")));
+    connection.deliver("a", MessageTransferObject.of("other", "hello", 42L).toJson());
+
+    this.workers.get(0).join(TIMEOUT_MILLIS);
+    assertThat(this.workers.get(0).isAlive()).isFalse();
+    assertThat(connection.subscribed()).containsExactly("a");
+    verify(connection.mock).setBroken();
   }
 
   @Test
@@ -278,6 +324,18 @@ class RedisSubscriptionTest {
           .when(this.mock)
           .sendCommand(any(CommandArguments.class));
 
+      try {
+        doAnswer(
+                invocation -> {
+                  this.drop();
+                  return null;
+                })
+            .when(this.mock)
+            .forceDisconnect();
+      } catch (final IOException ex) {
+        throw new UncheckedIOException(ex);
+      }
+
       when(this.mock.getUnflushedObject())
           .thenAnswer(invocation -> {
             final Object reply = this.replies.take();
@@ -345,14 +403,9 @@ class RedisSubscriptionTest {
       this.replies.add(Arrays.asList(encode("bogus"), null, 0L));
     }
 
-    /** Queues replies instead of delivering them, until {@link #releaseReplies()}. */
+    /** Withholds the replies to all further commands. */
     private synchronized void holdReplies() {
       this.held = new ArrayList<>();
-    }
-
-    private synchronized void releaseReplies() {
-      this.replies.addAll(this.held);
-      this.held = null;
     }
 
     private synchronized Set<String> subscribed() {
