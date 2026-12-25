@@ -251,4 +251,43 @@ class ChatInputRequestTest {
     assertThat(accepted).containsExactly(1);
     assertThat(player.isConversing()).isFalse();
   }
+
+  @Test
+  void unparsableTitle_isReportedAndRequestContinues() {
+    final Terminable handle = request().withTitle("mini:\u00a74Title").start(player);
+    assertThat(server.drainConsole()).contains("Description: Failed to display chat input text.");
+    assertThat(player.nextPlainMessage()).isEqualTo("Enter a number");
+
+    server.getScheduler().performTicks(FIVE_MINUTES_IN_TICKS);
+    assertThat(handle.isClosed()).isTrue();
+    assertThat(exits).hasValue(1);
+  }
+
+  @Test
+  void unparsableTitleOfQueuedRequest_doesNotAffectPreviousRequest() {
+    request().start(player);
+    request().withTitle("mini:\u00a74Title").start(player);
+
+    player.acceptConversationInput("1");
+    assertThat(exits).hasValue(1);
+
+    player.acceptConversationInput("2");
+    assertThat(accepted).containsExactly(1, 2);
+    assertThat(exits).hasValue(2);
+  }
+
+  @Test
+  void changingBuilder_doesNotAffectStartedRequest() {
+    final TestPlayerMock other = server.addPlayer();
+    final ChatInputRequest<Integer> request = request().withExitValue("stop");
+    final Terminable first = request.start(player);
+    final Terminable second = request.withExitValue("quit").start(other);
+
+    player.acceptConversationInput("stop");
+    other.acceptConversationInput("quit");
+
+    assertThat(first.isClosed()).isTrue();
+    assertThat(second.isClosed()).isTrue();
+    assertThat(accepted).isEmpty();
+  }
 }

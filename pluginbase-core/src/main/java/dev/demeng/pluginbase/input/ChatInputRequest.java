@@ -197,22 +197,29 @@ public class ChatInputRequest<T> {
    * @return A terminable that cancels the request, and is closed once the request has ended
    */
   public Terminable start(final Player p) {
-    final InputPrompt prompt = new InputPrompt(p);
+    final InputPrompt prompt = copy().new InputPrompt(p);
     final Conversation conversation =
         new ConversationFactory(BaseManager.getPlugin())
             .withModality(false)
             .withFirstPrompt(prompt)
             .withConversationCanceller(prompt.timeout)
-            .addConversationAbandonedListener(e -> {
-              prompt.hideTitle();
-
-              if (exitRunnable != null) {
-                exitRunnable.run();
-              }
-            })
+            .addConversationAbandonedListener(e -> prompt.onEnd())
             .buildConversation(p);
     conversation.begin();
     return new Request(conversation, prompt);
+  }
+
+  /** Copies the settings, so that changing this builder does not affect requests in progress. */
+  private ChatInputRequest<T> copy() {
+    return new ChatInputRequest<>(parser)
+        .withTitle(title)
+        .withSubtitle(subtitle)
+        .withInitialMessage(initialMessage)
+        .withRetryMessage(retryMessage)
+        .withTimeoutMessage(timeoutMessage)
+        .withExitValue(exitValue)
+        .onFinish(consumer)
+        .onExit(exitRunnable);
   }
 
   private String resolveTitle() {
@@ -273,9 +280,11 @@ public class ChatInputRequest<T> {
 
       if (!asked) {
         asked = true;
-        titleShown = true;
-        Text.sendTitle(player, resolveTitle(), resolveSubtitle(), 20, TIMEOUT_SECONDS * 20, 20);
         timeout.start();
+        display(() -> {
+          Text.sendTitle(player, resolveTitle(), resolveSubtitle(), 20, TIMEOUT_SECONDS * 20, 20);
+          titleShown = true;
+        });
       }
 
       if (retrying) {
@@ -329,7 +338,27 @@ public class ChatInputRequest<T> {
 
     private void onTimeout() {
       hideTitle();
-      Text.tell(player, "&c" + resolveTimeoutMessage());
+      display(() -> Text.tell(player, "&c" + resolveTimeoutMessage()));
+    }
+
+    private void onEnd() {
+      hideTitle();
+
+      if (exitRunnable != null) {
+        exitRunnable.run();
+      }
+    }
+
+    /**
+     * Shows text that may be impossible to parse. The conversation already takes the player's
+     * messages at this point, so it must continue without the text.
+     */
+    private void display(final Runnable action) {
+      try {
+        action.run();
+      } catch (final RuntimeException ex) {
+        Common.error(ex, "Failed to display chat input text.", false);
+      }
     }
   }
 
