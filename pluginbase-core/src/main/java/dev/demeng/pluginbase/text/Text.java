@@ -24,9 +24,7 @@
 
 package dev.demeng.pluginbase.text;
 
-import com.cryptomorin.xseries.messages.Titles;
 import dev.demeng.pluginbase.BaseSettings.ColorScheme;
-import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.locale.Locales;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import java.text.MessageFormat;
@@ -87,8 +85,8 @@ public final class Text {
    */
   private static final String MINI_PREFIX = "mini:";
 
-  /** Pattern to match our HEX color format for MC 1.16+. */
-  public static final Pattern HEX_PATTERN = Pattern.compile("<#([A-Fa-f0-9]){6}>");
+  /** Pattern to match our HEX color format. */
+  public static final Pattern HEX_PATTERN = Pattern.compile("<(#[A-Fa-f0-9]{6})>");
 
   /** Pattern to match our localized placeholders. */
   public static final Pattern LOCALIZED_PLACEHOLDER_PATTERN = Pattern.compile("#\\{([^}]+)}");
@@ -114,24 +112,10 @@ public final class Text {
   public static Locale getLocale(@Nullable final CommandSender sender) {
 
     if (sender instanceof Player player) {
-      String playerLocale;
-
-      try {
-        playerLocale = player.getLocale();
-
-      } catch (final NoSuchMethodError ex) {
-        try {
-          final Player.Spigot spigotPlayer = player.spigot();
-          playerLocale =
-              (String) spigotPlayer.getClass().getDeclaredMethod("getLocale").invoke(spigotPlayer);
-
-        } catch (final Exception ex1) {
-          return BaseManager.getTranslator().getLocale();
-        }
+      final Locale locale = Locales.get(player.getLocale().trim());
+      if (locale != null) {
+        return locale;
       }
-
-      final Locale locale = Locales.get(playerLocale.trim());
-      return locale == null ? BaseManager.getTranslator().getLocale() : locale;
     }
 
     return BaseManager.getTranslator().getLocale();
@@ -341,8 +325,7 @@ public final class Text {
 
   /**
    * Converts plain string with color codes into a colorized message. Supports HEX colors in the
-   * format of {@code <#HEX>}. 1.16+ HEX support requires the server software to be Spigot, or a
-   * fork of Spigot.
+   * format of {@code <#RRGGBB>}.
    *
    * @param str The plain string
    * @return Colorized string, or empty if the provided string is null
@@ -364,21 +347,10 @@ public final class Text {
               .replace("&t", scheme.getTertiary());
     }
 
-    if (Common.SPIGOT && Common.isServerVersionAtLeast(1, 16)) {
-
-      Matcher matcher = HEX_PATTERN.matcher(message);
-
-      while (matcher.find()) {
-        final net.md_5.bungee.api.ChatColor hexColor =
-            net.md_5.bungee.api.ChatColor.of(
-                matcher.group().substring(1, matcher.group().length() - 1));
-        final String before = message.substring(0, matcher.start());
-        final String after = message.substring(matcher.end());
-
-        message = before + hexColor + after;
-        matcher = HEX_PATTERN.matcher(message);
-      }
-    }
+    message =
+        HEX_PATTERN
+            .matcher(message)
+            .replaceAll(match -> net.md_5.bungee.api.ChatColor.of(match.group(1)).toString());
 
     return ChatColor.translateAlternateColorCodes('&', message);
   }
@@ -1016,7 +988,7 @@ public final class Text {
    */
   public static void sendTitle(
       final Player player, @Nullable final String title, @Nullable final String subtitle) {
-    Titles.sendTitle(player, Text.colorize(title), Text.colorize(subtitle));
+    sendTitle(player, title, subtitle, 10, 20, 10);
   }
 
   /**
@@ -1036,7 +1008,7 @@ public final class Text {
       final int fadeIn,
       final int stay,
       final int fadeOut) {
-    Titles.sendTitle(player, fadeIn, stay, fadeOut, Text.colorize(title), Text.colorize(subtitle));
+    player.sendTitle(colorize(title), colorize(subtitle), fadeIn, stay, fadeOut);
   }
 
   /**
@@ -1045,7 +1017,7 @@ public final class Text {
    * @param player The player who should have their title and subtitle cleared
    */
   public static void clearTitle(final Player player) {
-    Titles.clearTitle(player);
+    player.resetTitle();
   }
 
   // ---------------------------------------------------------------------------------

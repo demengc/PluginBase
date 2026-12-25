@@ -45,9 +45,6 @@ public final class GsonProvider {
   private static final Gson PRETTY_PRINT_GSON =
       new GsonBuilder().serializeNulls().disableHtmlEscaping().setPrettyPrinting().create();
 
-  @SuppressWarnings("deprecation")
-  private static final JsonParser PARSER = new JsonParser();
-
   /**
    * Returns the standard {@link Gson} instance configured with null serialization and HTML escaping
    * disabled.
@@ -69,25 +66,13 @@ public final class GsonProvider {
   }
 
   /**
-   * Returns the shared {@link JsonParser} instance.
-   *
-   * @return the shared JsonParser
-   */
-  @SuppressWarnings("deprecation")
-  public static JsonParser parser() {
-    return PARSER;
-  }
-
-  /**
    * Parses the content of the given {@link Reader} into a {@link JsonObject}.
    *
    * @param reader the reader supplying the JSON content
    * @return the parsed JsonObject
    */
-  // JsonParser.parseReader does not exist in the Gson 2.2.4 bundled with 1.8.8 servers.
-  @SuppressWarnings({"deprecation", "InlineMeInliner"})
   public static JsonObject readObject(final Reader reader) {
-    return PARSER.parse(reader).getAsJsonObject();
+    return JsonParser.parseReader(reader).getAsJsonObject();
   }
 
   /**
@@ -96,10 +81,8 @@ public final class GsonProvider {
    * @param s the JSON string to parse
    * @return the parsed JsonObject
    */
-  // JsonParser.parseString does not exist in the Gson 2.2.4 bundled with 1.8.8 servers.
-  @SuppressWarnings({"deprecation", "InlineMeInliner"})
   public static JsonObject readObject(final String s) {
-    return PARSER.parse(s).getAsJsonObject();
+    return JsonParser.parseString(s).getAsJsonObject();
   }
 
   /**

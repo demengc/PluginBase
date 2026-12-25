@@ -1,5 +1,5 @@
 ---
-description: Spigot plugin framework with DI, commands, menus, schedulers, and cross-version support back to Minecraft 1.8.8.
+description: Spigot plugin framework with DI, commands, menus, and schedulers.
 ---
 
 # Introduction
@@ -19,7 +19,6 @@ PluginBase streamlines Spigot plugin development by providing ready-to-use compo
 * **ItemBuilder** - Fluent item creation
 * **Cooldowns** - Player/action cooldown tracking
 * **Utilities** - Common helpers (Players, Locations, Sounds, etc.)
-* **Cross-Version Compatibility** - [XSeries](https://github.com/CryptoMorin/XSeries)
 
 ## Optional Modules
 
@@ -28,12 +27,9 @@ PluginBase streamlines Spigot plugin development by providing ready-to-use compo
 * **pluginbase-redis** - Redis pub/sub messaging
 * **pluginbase-games** - Minigame state framework
 
-## Version Compatibility
+## Requirements
 
-Minecraft 1.8.8+. Java 25+, for both building your plugin and running the server.
-
-Stock Spigot runs on Java 25 from 1.21.9 onward. Older versions need a server build or fork that
-runs on Java 25.
+Use Java 25 or later to build your plugin and run Spigot or Paper.
 
 Adventure-based APIs (`Text.parseMini`, `Text.tellComponent`, `mini:` message prefix) require
 Paper at runtime and throw `UnsupportedOperationException` on vanilla Spigot. All other features

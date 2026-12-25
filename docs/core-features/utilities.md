@@ -6,21 +6,14 @@ description: Helper utilities for common operations.
 
 ## Common
 
-General-purpose helpers for plugin metadata, version checks, number parsing, and error reporting.
+General-purpose helpers for plugin metadata, number parsing, and error reporting.
 
-### Plugin and server information
+### Plugin information
 
 | Method | Return type | Description |
 |---|---|---|
 | `getName()` | `String` | Plugin name from plugin.yml. |
 | `getVersion()` | `String` | Plugin version from plugin.yml. |
-| `isServerVersionAtLeast(int, int)` | `boolean` | `true` if the server version is at least the specified major and minor version. |
-
-```java
-if (Common.isServerVersionAtLeast(1, 16)) {
-    // Use 1.16+ features
-}
-```
 
 ### Number parsing
 
@@ -102,7 +95,7 @@ Play vanilla or custom (resource pack) sounds. The name-based `playTo*` methods 
 
 ### By name (auto-detecting custom sounds)
 
-Pass a vanilla sound name, or prefix the name with `custom:` for resource pack sounds. Vanilla names are resolved through XSeries' `XSound`, so they are case-insensitive and both legacy (1.8) and modern names work on every supported version (for example, `NOTE_PLING` and `BLOCK_NOTE_BLOCK_PLING` play the same sound). If a name doesn't match a sound available on the server, an error is logged and nothing is played.
+Use a Bukkit sound constant name such as `BLOCK_NOTE_BLOCK_PLING` or its registry key, `minecraft:block.note_block.pling`. The `minecraft:` namespace is optional. Names are case-insensitive. Unknown names log an error and play nothing. Prefix resource pack sounds with `custom:`.
 
 | Method | Parameters | Description |
 |---|---|---|
@@ -147,9 +140,7 @@ Sounds.playVanillaToPlayer(player, Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f);
 Sounds.playCustomToPlayer(player, "myplugin.reward", 1.0f, 1.0f);
 ```
 
-Note: the direct custom methods take the raw sound name without the `custom:` prefix.
-
-`Sound` constants are version-specific. `Sound.ENTITY_PLAYER_LEVELUP` only exists on 1.9+ (1.8 calls it `LEVEL_UP`), so referencing it fails with `NoSuchFieldError` on 1.8. If your plugin supports 1.8, use the name-based methods above, which resolve either name on every version.
+The direct custom methods take the raw sound name without the `custom:` prefix.
 
 ## UpdateChecker
 

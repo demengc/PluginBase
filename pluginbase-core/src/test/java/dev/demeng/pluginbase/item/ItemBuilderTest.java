@@ -1,18 +1,29 @@
 package dev.demeng.pluginbase.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import dev.demeng.pluginbase.testing.PluginBaseTest;
+import dev.demeng.pluginbase.testing.TestPlayerMock;
 import dev.demeng.pluginbase.testing.TestServerMock;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
+import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.profile.PlayerProfile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 
 @PluginBaseTest
 class ItemBuilderTest {
@@ -63,16 +74,85 @@ class ItemBuilderTest {
   }
 
   @Test
-  void glow_addsHiddenEnchantAndRemovesItAgain() {
-    final ItemBuilder builder = ItemBuilder.create(Material.PAPER).glow(true);
+  void glow_overridesGlintWithoutChangingEnchantsOrFlags() {
+    final ItemBuilder builder =
+        ItemBuilder.create(Material.DIAMOND_SWORD)
+            .enchant(Enchantment.UNBREAKING, 3)
+            .flags(ItemFlag.HIDE_ATTRIBUTES)
+            .glow(true);
 
-    assertThat(builder.get().getEnchantmentLevel(Enchantment.UNBREAKING)).isEqualTo(1);
-    assertThat(builder.get().getItemMeta().getItemFlags()).contains(ItemFlag.HIDE_ENCHANTS);
+    assertThat(builder.get().getItemMeta().getEnchantmentGlintOverride()).isTrue();
+    assertThat(builder.get().getItemMeta().getItemFlags())
+        .containsExactly(ItemFlag.HIDE_ATTRIBUTES);
 
     builder.glow(false);
 
-    assertThat(builder.get().getEnchantments()).isEmpty();
-    assertThat(builder.get().getItemMeta().getItemFlags()).doesNotContain(ItemFlag.HIDE_ENCHANTS);
+    assertThat(builder.get().getItemMeta().getEnchantmentGlintOverride()).isFalse();
+    assertThat(builder.get().getEnchantmentLevel(Enchantment.UNBREAKING)).isEqualTo(3);
+  }
+
+  @Test
+  void durability_setsItemDamage() {
+    final ItemBuilder builder = ItemBuilder.create(Material.DIAMOND_SWORD, 1, (short) 12);
+    assertThat(((Damageable) builder.get().getItemMeta()).getDamage()).isEqualTo(12);
+
+    builder.durability((short) 0);
+    assertThat(((Damageable) builder.get().getItemMeta()).getDamage()).isZero();
+  }
+
+  @Test
+  void modelData_setsAndClearsTheComponent() {
+    final ItemBuilder builder = ItemBuilder.create(Material.STICK).modelData(17);
+    assertThat(builder.get().getItemMeta().getCustomModelDataComponent().getFloats())
+        .containsExactly(17f);
+
+    builder.modelData(null);
+    assertThat(builder.get().getItemMeta().hasCustomModelDataComponent()).isFalse();
+  }
+
+  @Test
+  void skullOwner_acceptsNameAndUuid(final TestServerMock server) {
+    final ItemBuilder builder = ItemBuilder.create(Material.PLAYER_HEAD).skullOwner("Alex");
+    assertThat(((SkullMeta) builder.get().getItemMeta()).getOwnerProfile().getName())
+        .isEqualTo("Alex");
+
+    final TestPlayerMock player = server.addPlayer();
+    builder.skullOwner(player.getUniqueId());
+    assertThat(((SkullMeta) builder.get().getItemMeta()).getOwnerProfile().getUniqueId())
+        .isEqualTo(player.getUniqueId());
+  }
+
+  @Test
+  void skullTexture_decodesTheSkinIntoTheOwnerProfile() {
+    // MockBukkit drops textures when copying a skull profile, so inspect it at assignment.
+    final ItemStack stack = mock(ItemStack.class);
+    final SkullMeta meta = mock(SkullMeta.class);
+    when(stack.clone()).thenReturn(stack);
+    when(stack.getItemMeta()).thenReturn(meta);
+    final String url = "https://textures.minecraft.net/texture/" + "a".repeat(64);
+    final String json =
+        """
+        {"textures":{"SKIN":{"url":"%s"}}}
+        """
+            .formatted(url);
+
+    ItemBuilder.create(stack)
+        .skullTexture(Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8)));
+
+    final ArgumentCaptor<PlayerProfile> profile = ArgumentCaptor.forClass(PlayerProfile.class);
+    verify(meta).setOwnerProfile(profile.capture());
+    verify(stack).setItemMeta(meta);
+    assertThat(profile.getValue().getTextures().getSkin().toString()).isEqualTo(url);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"not-base64!", "e30="})
+  void skullTexture_invalidTextureKeepsOwner(final String texture, final TestServerMock server) {
+    final ItemStack stack =
+        ItemBuilder.create(Material.PLAYER_HEAD).skullOwner("Alex").skullTexture(texture).get();
+    assertThat(((SkullMeta) stack.getItemMeta()).getOwnerProfile().getName()).isEqualTo("Alex");
+    assertThat(server.drainConsole())
+        .anyMatch(line -> line.contains("Failed to apply skull texture"));
   }
 
   @Test
@@ -120,12 +200,18 @@ class ItemBuilderTest {
   @ParameterizedTest
   @CsvSource({
     "DIAMOND, DIAMOND",
-    "stained_glass_pane:14, RED_STAINED_GLASS_PANE",
-    "WOOL:11, BLUE_WOOL",
-    "SKULL_ITEM:3, PLAYER_HEAD",
+    "red_stained_glass_pane, RED_STAINED_GLASS_PANE",
+    "minecraft:blue_wool, BLUE_WOOL",
+    "Player Head, PLAYER_HEAD",
   })
-  void getMaterial_resolvesModernAndLegacyNames(final String input, final Material expected) {
+  void getMaterial_resolvesItemNamesAndKeys(final String input, final Material expected) {
     assertThat(ItemBuilder.getMaterial(input).getType()).isEqualTo(expected);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "  ", "WOOL:11", "SKULL_ITEM:3", "LEGACY_STONE", "WATER"})
+  void getMaterialSafe_rejectsBlankLegacyAndNonItemNames(final String input) {
+    assertThat(ItemBuilder.getMaterialSafe(input)).isEmpty();
   }
 
   @Test

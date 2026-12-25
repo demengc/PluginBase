@@ -10,14 +10,14 @@ The `Text` utility class handles all message formatting and sending. It supports
 
 | Format | Syntax | Example | Requires |
 |---|---|---|---|
-| Legacy codes | `&` + code | `&a` (green), `&l` (bold) | Any version |
-| HEX colors | `<#RRGGBB>` | `<#FF5733>` | Spigot 1.16+ |
+| Legacy codes | `&` + code | `&a` (green), `&l` (bold) | Spigot or Paper |
+| HEX colors | `<#RRGGBB>` | `<#FF5733>` | Spigot or Paper |
 | MiniMessage | `mini:` prefix | `mini:<gradient:red:blue>text</gradient>` | Paper (Adventure) |
 | Color scheme | `&p`, `&s`, `&t` | `&pPrimary color` | `ColorScheme` configured |
 
 ### Legacy and HEX Colors
 
-`Text.colorize()` translates both `&` color codes and `<#RRGGBB>` hex colors. HEX requires Spigot (or a fork) on 1.16+.
+`Text.colorize()` translates both `&` color codes and `<#RRGGBB>` hex colors.
 
 ```java
 String colored = Text.colorize("&aGreen &cRed &bBlue");
@@ -104,7 +104,7 @@ Text.clearTitle(player);
 
 | Method | Parameters |
 |---|---|
-| `sendTitle(Player, String title, String subtitle)` | Default fade timing |
+| `sendTitle(Player, String title, String subtitle)` | Fade in for 10 ticks, stay for 20, fade out for 10 |
 | `sendTitle(Player, String title, String subtitle, int fadeIn, int stay, int fadeOut)` | Timing in ticks |
 | `clearTitle(Player)` | Clears current title and subtitle |
 

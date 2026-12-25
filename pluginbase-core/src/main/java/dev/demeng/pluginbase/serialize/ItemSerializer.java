@@ -24,23 +24,35 @@
 
 package dev.demeng.pluginbase.serialize;
 
-import com.cryptomorin.xseries.XItemStack;
 import dev.demeng.pluginbase.Common;
-import dev.demeng.pluginbase.plugin.BaseManager;
+import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.text.Text;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.bukkit.Registry;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.inventory.meta.components.CustomModelDataComponent;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The YAML serializer for Bukkit {@link ItemStack}s.
  *
- * @see XItemStack
+ * <p>Items use {@code material}, {@code amount}, {@code name}, {@code item-name} and {@code lore}.
+ * Bukkit serializes the remaining {@link ItemMeta} under {@code meta}. Handwritten configurations
+ * can also specify {@code enchants}, {@code flags}, {@code glow}, {@code unbreakable}, {@code
+ * damage}, numeric {@code custom-model-data} and {@code skull} (username, UUID or Base64 texture).
  */
 @NoArgsConstructor(access = AccessLevel.PACKAGE)
 public class ItemSerializer {
@@ -52,7 +64,25 @@ public class ItemSerializer {
    * @param section The section the item stack will be serialized into
    */
   public static void serialize(final ItemStack stack, final ConfigurationSection section) {
-    XItemStack.serialize(stack, section);
+    section.set("material", stack.getType().name());
+    section.set("amount", stack.getAmount());
+    for (final String key :
+        List.of(
+            "enchants", "flags", "glow", "unbreakable", "damage", "custom-model-data", "skull")) {
+      section.set(key, null);
+    }
+
+    // Keep translatable text editable, and let Bukkit preserve item-specific data.
+    final ItemMeta meta = stack.getItemMeta();
+    section.set("name", meta != null && meta.hasDisplayName() ? meta.getDisplayName() : null);
+    section.set("item-name", meta != null && meta.hasItemName() ? meta.getItemName() : null);
+    section.set("lore", meta == null ? null : meta.getLore());
+    if (meta != null) {
+      meta.setDisplayName(null);
+      meta.setItemName(null);
+      meta.setLore(null);
+    }
+    section.set("meta", stack.hasItemMeta() ? meta : null);
   }
 
   /**
@@ -64,8 +94,91 @@ public class ItemSerializer {
    */
   public static ItemStack deserialize(
       final ConfigurationSection section, @Nullable final UnaryOperator<String> transformer) {
-    return XItemStack.deserialize(
-        section, str -> Text.colorize(Common.applyOperator(str, transformer)));
+    final String skull = section.getString("skull");
+    final String material =
+        section.getString("material", skull == null ? "BARRIER" : "PLAYER_HEAD");
+    final ItemStack stack =
+        ItemBuilder.getMaterialSafe(material)
+            .orElseThrow(() -> new IllegalArgumentException("Invalid item material: " + material));
+    stack.setAmount(section.getInt("amount", 1));
+    if (section.get("meta") instanceof ItemMeta saved) {
+      stack.setItemMeta(saved);
+    }
+    final ItemMeta meta = stack.getItemMeta();
+    if (meta == null) {
+      return stack;
+    }
+
+    final UnaryOperator<String> format =
+        str -> Text.colorize(Common.applyOperator(str, transformer));
+    final String name = section.getString("name");
+    if (name != null) {
+      meta.setDisplayName(name.isEmpty() ? " " : format.apply(name));
+    }
+    final String itemName = section.getString("item-name");
+    if (itemName != null) {
+      meta.setItemName(itemName.isEmpty() ? " " : format.apply(itemName));
+    }
+    if (section.contains("lore")) {
+      final List<String> lore =
+          section.get("lore") instanceof String line
+              ? List.of(line)
+              : section.getStringList("lore");
+      meta.setLore(
+          lore.stream().flatMap(line -> Arrays.stream(line.split("\\R", -1))).map(format).toList());
+    }
+    applyOptions(section, meta);
+    stack.setItemMeta(meta);
+    if (!(meta instanceof SkullMeta) || skull == null || skull.isBlank()) {
+      return stack;
+    }
+    final ItemBuilder builder = ItemBuilder.create(stack);
+    if (skull.length() == 36) {
+      return builder.skullOwner(UUID.fromString(skull)).get();
+    }
+    return skull.length() <= 16
+        ? builder.skullOwner(skull).get()
+        : builder.skullTexture(skull).get();
+  }
+
+  private static void applyOptions(final ConfigurationSection section, final ItemMeta meta) {
+    if (section.isBoolean("unbreakable")) {
+      meta.setUnbreakable(section.getBoolean("unbreakable"));
+    }
+    if (section.isBoolean("glow")) {
+      meta.setEnchantmentGlintOverride(section.getBoolean("glow"));
+    }
+    if (section.isInt("damage") && meta instanceof Damageable damageable) {
+      damageable.setDamage(section.getInt("damage"));
+    }
+    if (section.get("custom-model-data") instanceof Number value) {
+      final CustomModelDataComponent data = meta.getCustomModelDataComponent();
+      data.setFloats(List.of(value.floatValue()));
+      meta.setCustomModelDataComponent(data);
+    }
+    final ConfigurationSection enchants = section.getConfigurationSection("enchants");
+    if (enchants != null) {
+      for (final String name : enchants.getKeys(false)) {
+        if (name.isBlank()) {
+          continue;
+        }
+        final Enchantment enchant = Registry.ENCHANTMENT.match(name);
+        if (enchant != null) {
+          meta.addEnchant(enchant, enchants.getInt(name), true);
+        }
+      }
+    }
+    final List<String> flags =
+        section.get("flags") instanceof String flag
+            ? List.of(flag)
+            : section.getStringList("flags");
+    for (final String flag : flags) {
+      if (flag.equalsIgnoreCase("ALL")) {
+        meta.addItemFlags(ItemFlag.values());
+        break;
+      }
+      meta.addItemFlags(ItemFlag.valueOf(flag.toUpperCase(Locale.ROOT)));
+    }
   }
 
   /**
@@ -75,7 +188,7 @@ public class ItemSerializer {
    * @return The deserialized item stack
    */
   public static ItemStack deserialize(final ConfigurationSection section) {
-    return XItemStack.deserialize(section, Text::colorize);
+    return deserialize(section, null);
   }
 
   /**
@@ -91,20 +204,13 @@ public class ItemSerializer {
       @Nullable final Locale locale,
       @Nullable final UnaryOperator<String> transformer) {
 
-    if (locale == null) {
-      return deserializeLocalized(section, BaseManager.getTranslator().getLocale(), transformer);
-    }
-
-    return XItemStack.deserialize(
-        section,
-        str ->
-            Text.colorize(
-                Common.applyOperator(Text.localizePlaceholders(str, locale), transformer)));
+    return deserialize(
+        section, str -> Common.applyOperator(Text.localizePlaceholders(str, locale), transformer));
   }
 
   public static ItemStack deserializeLocalized(
       final ConfigurationSection section, @Nullable final Locale locale) {
-    return deserializeLocalized(section, locale, Text::colorize);
+    return deserializeLocalized(section, locale, null);
   }
 
   public static ItemStack deserializeLocalized(
@@ -116,7 +222,7 @@ public class ItemSerializer {
 
   public static ItemStack deserializeLocalized(
       final ConfigurationSection section, final CommandSender sender) {
-    return deserializeLocalized(section, Text.getLocale(sender), Text::colorize);
+    return deserializeLocalized(section, Text.getLocale(sender), null);
   }
 
   public static ItemStack deserializeLocalizedDef(
@@ -125,6 +231,6 @@ public class ItemSerializer {
   }
 
   public static ItemStack deserializeLocalizedDef(final ConfigurationSection section) {
-    return deserializeLocalized(section, (Locale) null, Text::colorize);
+    return deserializeLocalizedDef(section, null);
   }
 }

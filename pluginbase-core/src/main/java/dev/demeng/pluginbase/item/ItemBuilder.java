@@ -24,20 +24,21 @@
 
 package dev.demeng.pluginbase.item;
 
-import com.cryptomorin.xseries.XEnchantment;
-import com.cryptomorin.xseries.XMaterial;
-import com.cryptomorin.xseries.profiles.builder.XSkull;
-import com.cryptomorin.xseries.profiles.exceptions.ProfileException;
-import com.cryptomorin.xseries.profiles.objects.ProfileInputType;
-import com.cryptomorin.xseries.profiles.objects.Profileable;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.text.Text;
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -46,13 +47,18 @@ import lombok.RequiredArgsConstructor;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Material;
-import org.bukkit.OfflinePlayer;
+import org.bukkit.Registry;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.ItemType;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.inventory.meta.components.CustomModelDataComponent;
+import org.bukkit.profile.PlayerProfile;
+import org.bukkit.profile.PlayerTextures;
 import org.jspecify.annotations.Nullable;
 
 /** A utility for quickly creating {@link ItemStack}s. */
@@ -88,8 +94,7 @@ public class ItemBuilder {
    */
   public static ItemBuilder create(
       @Nullable final Material material, final int amount, final short damage) {
-    //noinspection deprecation
-    return create(new ItemStack(Common.getOrDefault(material, DEFAULT_MATERIAL), amount, damage));
+    return create(material, amount).durability(damage);
   }
 
   /**
@@ -100,7 +105,7 @@ public class ItemBuilder {
    * @return The builder
    */
   public static ItemBuilder create(@Nullable final Material material, final int amount) {
-    return create(material, amount, (short) 0);
+    return new ItemBuilder(new ItemStack(Common.getOrDefault(material, DEFAULT_MATERIAL), amount));
   }
 
   /**
@@ -135,8 +140,10 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder durability(final short durability) {
-    //noinspection deprecation
-    stack.setDurability(durability);
+    if (stack.getItemMeta() instanceof Damageable meta) {
+      meta.setDamage(durability);
+      stack.setItemMeta(meta);
+    }
     return this;
   }
 
@@ -204,13 +211,7 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder clearEnchants() {
-
-    updateMeta(meta -> {
-      for (final Enchantment enchant : meta.getEnchants().keySet()) {
-        meta.removeEnchant(enchant);
-      }
-    });
-
+    updateMeta(ItemMeta::removeEnchantments);
     return this;
   }
 
@@ -264,18 +265,13 @@ public class ItemBuilder {
   }
 
   /**
-   * Sets if the item should be unbreakable, which is only supported in 1.11+. If the server version
-   * does not support the unbreakable item meta option, this option is simply ignored.
+   * Sets whether the item is unbreakable.
    *
    * @param unbreakable If the item should be unbreakable
    * @return this
    */
   public ItemBuilder unbreakable(final boolean unbreakable) {
-
-    if (Common.isServerVersionAtLeast(1, 11)) {
-      updateMeta(meta -> meta.setUnbreakable(unbreakable));
-    }
-
+    updateMeta(meta -> meta.setUnbreakable(unbreakable));
     return this;
   }
 
@@ -296,59 +292,37 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder clearFlags() {
-
-    updateMeta(meta -> {
-      for (final ItemFlag flag : meta.getItemFlags()) {
-        meta.removeItemFlags(flag);
-      }
-    });
-
+    updateMeta(meta -> meta.removeItemFlags(ItemFlag.values()));
     return this;
   }
 
   /**
-   * Sets if the item should be given a durability enchantment to make it appear glowing and add a
-   * hide enchantment item flag. Setting this to true will also hide all of your other enchantments
-   * in the lore. This should only be enabled for GUI aesthetic purposes.
+   * Overrides the enchantment glint without changing enchantments or item flags.
    *
-   * <p><b>Note:</b> When the glow is applied, it should be permanent. It is not recommended that
-   * you call this method again to remove the glow since it can effect enchantments and item flags
-   * from other sources.
-   *
-   * @param glow If the item should have a glowing effect applied
+   * @param glow Whether to show the glint
    * @return this
    */
   public ItemBuilder glow(final boolean glow) {
-
-    final Enchantment enchant = XEnchantment.UNBREAKING.getEnchant();
-
-    if (enchant != null) {
-      if (glow) {
-        enchant(enchant, 1);
-        flags(ItemFlag.HIDE_ENCHANTS);
-
-      } else {
-        stack.removeEnchantment(enchant);
-        updateMeta(meta -> meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS));
-      }
-    }
-
+    updateMeta(meta -> meta.setEnchantmentGlintOverride(glow));
     return this;
   }
 
   /**
-   * Sets the custom model data of the item, which is only supported in 1.14+. If the server version
-   * does not support custom model data, this option is simply ignored.
+   * Sets the custom model data of the item.
    *
-   * @param modelData The custom model data
+   * @param modelData The model number, or null to clear the component
    * @return this
    */
   public ItemBuilder modelData(@Nullable final Integer modelData) {
-
-    if (Common.isServerVersionAtLeast(1, 14)) {
-      updateMeta(meta -> meta.setCustomModelData(modelData));
-    }
-
+    updateMeta(meta -> {
+      if (modelData == null) {
+        meta.setCustomModelDataComponent(null);
+      } else {
+        final CustomModelDataComponent data = meta.getCustomModelDataComponent();
+        data.setFloats(List.of(modelData.floatValue()));
+        meta.setCustomModelDataComponent(data);
+      }
+    });
     return this;
   }
 
@@ -363,47 +337,24 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder skullOwner(final String owner) {
-
-    try {
-      final SkullMeta meta = Objects.requireNonNull((SkullMeta) stack.getItemMeta());
-      //noinspection deprecation
-      meta.setOwner(owner);
+    if (stack.getItemMeta() instanceof SkullMeta meta) {
+      meta.setOwnerProfile(Bukkit.createPlayerProfile(owner));
       stack.setItemMeta(meta);
-
-    } catch (final ClassCastException ignored) {
-      // Ignore if not skull.
     }
-
     return this;
   }
 
   /**
    * Sets the skull owner of a skull item. Ignored if the item type is not a player skull.
    *
-   * @param owner The UUId of the skull owner
+   * @param owner The UUID of the skull owner
    * @return this
    */
   public ItemBuilder skullOwner(final UUID owner) {
-
-    try {
-      final SkullMeta meta = Objects.requireNonNull((SkullMeta) stack.getItemMeta());
-      final OfflinePlayer p = Bukkit.getOfflinePlayer(owner);
-
-      if (Common.isServerVersionAtLeast(1, 12)) {
-        meta.setOwningPlayer(Bukkit.getOfflinePlayer(owner));
-
-      } else {
-        if (p.getName() != null) {
-          return skullOwner(p.getName());
-        }
-      }
-
+    if (stack.getItemMeta() instanceof SkullMeta meta) {
+      meta.setOwningPlayer(Bukkit.getOfflinePlayer(owner));
       stack.setItemMeta(meta);
-
-    } catch (final ClassCastException ignored) {
-      // Ignore if not skull.
     }
-
     return this;
   }
 
@@ -416,22 +367,41 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder skullTexture(final String texture) {
-
-    final ItemMeta meta = stack.getItemMeta();
-
-    if (!(meta instanceof SkullMeta)) {
+    if (!(stack.getItemMeta() instanceof SkullMeta meta)) {
       return this;
     }
 
     try {
-      XSkull.of(meta).profile(Profileable.of(ProfileInputType.BASE64, texture)).apply();
-    } catch (final ProfileException ex) {
+      final URI skin = decodeSkin(texture);
+      final UUID id = UUID.nameUUIDFromBytes(skin.toString().getBytes(StandardCharsets.UTF_8));
+      final PlayerProfile profile = Bukkit.createPlayerProfile(id);
+      final PlayerTextures textures = profile.getTextures();
+      textures.setSkin(skin.toURL());
+      profile.setTextures(textures);
+      meta.setOwnerProfile(profile);
+      stack.setItemMeta(meta);
+    } catch (final JsonParseException | IllegalArgumentException | MalformedURLException ex) {
       Common.error(ex, "Failed to apply skull texture.", false);
-      return this;
     }
-
-    stack.setItemMeta(meta);
     return this;
+  }
+
+  private static URI decodeSkin(final String texture) {
+    final String json = new String(Base64.getDecoder().decode(texture), StandardCharsets.UTF_8);
+    if (!(JsonParser.parseString(json) instanceof JsonObject root)
+        || !(root.get("textures") instanceof JsonObject textures)
+        || !(textures.get("SKIN") instanceof JsonObject skin)
+        || !(skin.get("url") instanceof JsonPrimitive url)
+        || !url.isString()) {
+      throw new IllegalArgumentException("Missing skin URL in skull texture");
+    }
+    final URI uri = URI.create(url.getAsString());
+    if (!"textures.minecraft.net".equalsIgnoreCase(uri.getHost())
+        || !("https".equalsIgnoreCase(uri.getScheme())
+            || "http".equalsIgnoreCase(uri.getScheme()))) {
+      throw new IllegalArgumentException("Invalid Minecraft skin URL");
+    }
+    return uri;
   }
 
   /**
@@ -441,15 +411,10 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder armorColor(@Nullable final Color color) {
-
-    try {
-      final LeatherArmorMeta meta = Objects.requireNonNull((LeatherArmorMeta) stack.getItemMeta());
+    if (stack.getItemMeta() instanceof LeatherArmorMeta meta) {
       meta.setColor(color);
       stack.setItemMeta(meta);
-    } catch (final ClassCastException ignored) {
-      // Ignore if not leather armor.
     }
-
     return this;
   }
 
@@ -489,80 +454,44 @@ public class ItemBuilder {
   // ---------------------------------------------------------------------------------
 
   /**
-   * Gets a material from a string. Note that this actually returns an item stack as a data values
-   * may need to be included on legacy versions.
+   * Looks up an item by its case-insensitive name or namespaced key.
    *
-   * @param strMaterial The string material to parse
-   * @return A standard item stack with no meta, or null if the material is invalid or unsupported
+   * @param strMaterial The item name to parse
+   * @return A new item stack, or an empty optional if the name does not identify an item
    */
   public static Optional<ItemStack> getMaterialSafe(@Nullable final String strMaterial) {
-
-    if (strMaterial == null) {
+    if (strMaterial == null || strMaterial.isBlank()) {
       return Optional.empty();
     }
-
-    final Optional<XMaterial> matchOptional = XMaterial.matchXMaterial(strMaterial);
-    if (matchOptional.isEmpty()) {
-      return Optional.empty();
-    }
-
-    final XMaterial match = matchOptional.get();
-
-    if (!match.isSupported()) {
-      return Optional.empty();
-    }
-
-    return Optional.ofNullable(match.parseItem());
+    return Optional.ofNullable(Registry.ITEM.match(strMaterial.strip()))
+        .map(ItemType::createItemStack);
   }
 
   /**
-   * Gets a material from a string. Throws an error if the material is invalid or unsupported,
-   * unlike {@link #getMaterialSafe(String)}.
+   * Looks up an item, logging an error and returning stone if the name is invalid.
    *
-   * @param strMaterial The string material to parse
-   * @return A standard item stack with no meta, or stone if invalid/unsupported
+   * @param strMaterial The item name to parse
+   * @return A new item stack, or stone if the name is invalid
    * @see #getMaterialSafe(String)
    */
   public static ItemStack getMaterial(@Nullable final String strMaterial) {
-
-    if (strMaterial == null) {
-      Common.error(null, "Invalid material: null", false);
-      return new ItemStack(Material.STONE);
-    }
-
-    final ItemStack stack = getMaterialSafe(strMaterial).orElse(null);
-
-    if (stack == null) {
-      Common.error(null, "Invalid material: " + strMaterial, false);
-      return new ItemStack(Material.STONE);
-    }
-
-    return stack;
+    return getMaterialSafe(strMaterial)
+        .orElseGet(() -> {
+          Common.error(null, "Invalid material: " + strMaterial, false);
+          return new ItemStack(DEFAULT_MATERIAL);
+        });
   }
 
   /**
-   * Attempts to get a material from a string, but returns the default item stack if the result of
-   * the provided material string is invalid or unsupported, instead of throwing an error and just
-   * returning stone like {@link #getMaterial(String)}.
+   * Looks up an item, returning the supplied default if the name is invalid.
    *
-   * @param strMaterial The string material to parse
-   * @param def The default material if the provided material is invalid or unsupported
-   * @return A standard item stack with no meta, or the default stack if invalid/unsupported
-   * @see #getMaterial(String)
+   * @param strMaterial The item name to parse
+   * @param def The default item stack
+   * @return A new item stack, or the default if the name is invalid
+   * @see #getMaterialSafe(String)
    */
   public static ItemStack getMaterialOrDef(
       @Nullable final String strMaterial, final ItemStack def) {
-
-    if (strMaterial == null) {
-      return def;
-    }
-
-    final ItemStack stack = getMaterialSafe(strMaterial).orElse(null);
-
-    if (stack == null) {
-      return def;
-    }
-
-    return stack;
+    return getMaterialSafe(strMaterial).orElse(def);
   }
 }

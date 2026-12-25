@@ -21,7 +21,7 @@ All `Material` parameters default to `STONE` if null.
 ItemBuilder.create(Material.DIAMOND_SWORD)
     .name("&bLegendary Sword")
     .lore("&7A powerful weapon")
-    .enchant(Enchantment.DAMAGE_ALL, 5)
+    .enchant(Enchantment.SHARPNESS, 5)
     .flags(ItemFlag.HIDE_ATTRIBUTES)
     .unbreakable(true)
     .glow(true)
@@ -36,7 +36,7 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 |---|---|---|
 | `name(String)` | Display name (color codes auto-applied) | Sets the display name |
 | `amount(int)` | Stack size | Sets the stack amount |
-| `durability(short)` | Durability value | Sets the item durability |
+| `durability(short)` | Damage value | Sets damage on items with damageable metadata |
 | `lore(String...)` | Lore lines (color codes auto-applied) | Replaces lore; each string is one line |
 | `lore(List<String>)` | Lore lines | Same as above, from a list |
 | `addLore(String)` | Single line | Appends one line to existing lore |
@@ -48,9 +48,9 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 | `clearEnchants()` | | Removes all enchantments |
 | `flags(ItemFlag...)` | Flags to add | Adds item flags |
 | `clearFlags()` | | Removes all item flags |
-| `unbreakable(boolean)` | true/false (1.11+, ignored on older versions) | Sets unbreakable state |
-| `glow(boolean)` | true/false | Adds Unbreaking I + `HIDE_ENCHANTS` for a visual glow effect |
-| `modelData(Integer)` | Custom model data (1.14+, ignored on older versions) | Sets custom model data for resource packs |
+| `unbreakable(boolean)` | true/false | Sets unbreakable state |
+| `glow(boolean)` | true/false | Overrides the enchantment glint |
+| `modelData(Integer)` | Custom model data | Sets custom model data for resource packs |
 
 ### Item-specific
 
@@ -58,7 +58,7 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 |---|---|---|
 | `skullOwner(String)` | Player name | Sets skull owner by name (player heads only) |
 | `skullOwner(UUID)` | Player UUID | Sets skull owner by UUID (player heads only) |
-| `skullTexture(String)` | Base64-encoded texture | Sets a custom skull texture through XSeries' `XSkull` (player heads only). Logs an error and leaves the item unchanged if the texture is invalid |
+| `skullTexture(String)` | Base64-encoded texture | Sets a custom skull texture using a Bukkit player profile (player heads only). Logs an error and leaves the item unchanged if the texture is invalid |
 | `armorColor(Color)` | Bukkit `Color` | Sets leather armor color (leather armor only) |
 
 ### Utilities
@@ -110,7 +110,7 @@ ItemBuilder.create(Material.LEATHER_CHESTPLATE)
 
 ## Custom model data
 
-Requires Minecraft 1.14+. On older versions, the call is silently ignored.
+The model number is stored as a single float in the custom model data component. Pass `null` to clear the component.
 
 ```java
 ItemBuilder.create(Material.STICK)
@@ -120,7 +120,7 @@ ItemBuilder.create(Material.STICK)
 
 ## Glow effect
 
-`glow(true)` adds Unbreaking I and the `HIDE_ENCHANTS` flag. No need to add the flag separately. Best used for GUI items where the enchantment is purely visual.
+`glow(true)` shows the enchantment glint. `glow(false)` hides it, even on enchanted items. Both preserve existing enchantments and item flags.
 
 ```java
 ItemBuilder.create(Material.DIAMOND)
@@ -130,7 +130,7 @@ ItemBuilder.create(Material.DIAMOND)
 
 ## Static material utilities
 
-These methods parse a material string (using XMaterial for cross-version support) into an `ItemStack` with no meta:
+Use a case-insensitive item name such as `BLUE_WOOL` or a key such as `minecraft:blue_wool`. The methods look up the item in the server registry and create an `ItemStack`.
 
 | Method | Returns | On invalid input |
 |---|---|---|
@@ -138,6 +138,24 @@ These methods parse a material string (using XMaterial for cross-version support
 | `getMaterial(String)` | `ItemStack` | Logs error, returns `STONE` |
 | `getMaterialOrDef(String, ItemStack)` | `ItemStack` | Returns the provided default |
 
-## Cross-version compatibility
+## Items in YAML
 
-PluginBase uses [XSeries](https://github.com/cryptomorin/xseries) for cross-version material and enchantment support. Refer to XSeries documentation for `XMaterial` mappings.
+`ItemSerializer.deserialize(section)` reads an item from a configuration section. Use modern item and enchantment names.
+
+```yaml
+material: minecraft:diamond_sword
+amount: 1
+name: "&bBlade"
+lore:
+  - "&7Sharp"
+enchants:
+  sharpness: 3
+flags: [HIDE_ATTRIBUTES]
+unbreakable: true
+glow: true
+custom-model-data: 12
+```
+
+You can also set `item-name`, `damage`, and `skull` (player name, UUID, or Base64 texture). For translated items, use `ItemSerializer.deserializeLocalized(section, player)` to resolve `#{key}` in text fields.
+
+`ItemSerializer.serialize(stack, section)` writes the material, amount, and text fields directly. It saves the remaining Bukkit item metadata under `meta`. When migrating existing configurations, replace numeric data values such as `WOOL:11` with `BLUE_WOOL`. Recreate specialized items that used the previous serializer's custom sections, such as potion effects or fireworks, and save them with the new serializer.

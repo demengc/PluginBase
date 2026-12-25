@@ -6,7 +6,7 @@ description: Add PluginBase to your project, shade it, and create your first plu
 
 ## Add the Dependency
 
-Start with a [Java 25 Spigot or Paper project](../README.md#version-compatibility). Keep the server API `compileOnly` in Gradle or `provided` in Maven. Replace `VERSION` with a [Maven Central release](https://central.sonatype.com/namespace/dev.demeng.pluginbase). Keep `pluginbase-core` and only the optional modules you use, all at the same version.
+Start with a [Spigot or Paper project](../README.md#requirements). Keep the server API `compileOnly` in Gradle or `provided` in Maven. Replace `VERSION` with a [Maven Central release](https://central.sonatype.com/namespace/dev.demeng.pluginbase). Keep `pluginbase-core` and only the optional modules you use, all at the same version.
 
 {% tabs %}
 {% tab title="Maven (pom.xml)" %}
@@ -219,11 +219,13 @@ public class MyPlugin extends BasePlugin {
 
 ## Create plugin.yml
 
+Replace `API_VERSION` with the Minecraft version your plugin targets, omitting any build or snapshot suffix.
+
 ```yaml
 name: MyPlugin
 version: 1.0.0
 main: com.example.myplugin.MyPlugin
-api-version: 1.13
+api-version: 'API_VERSION'
 ```
 
 ## Configure BaseSettings

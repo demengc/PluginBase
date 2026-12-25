@@ -29,7 +29,6 @@ features is as follows:
 - GSON provider
 - Custom YAML configuration files
 - SpigotMC resource update checker
-- Cross-version compatibility utilities
 - Powerful command framework (Lamp)
 
 ### pluginbase-games
@@ -58,9 +57,8 @@ of handling objects.
 ## Requirements
 
 - **Java 25+** for both building your plugin and running the server
-- **Spigot 1.8.8+** (compiled against latest, runtime-compatible back to 1.8.8). Stock Spigot
-  runs on Java 25 from 1.21.9 onward. Older versions need a server build or fork that runs on
-  Java 25.
+- **Spigot or Paper** for the latest Minecraft release. See `spigot-api` in the
+  [version catalog](gradle/libs.versions.toml) for this checkout's target.
 - **Paper** for Adventure-based APIs (`Text.parseMini`, `Text.tellComponent`, `mini:` message
   prefix). These methods throw `UnsupportedOperationException` on vanilla Spigot. Use
   `BasePlugin#isPaper()` to gate calls if you target both platforms.
@@ -85,8 +83,6 @@ This project is licensed under the MIT License. For more details, refer to [LICE
 Special thanks to the following for their contribution to this project:
 
 - [lucko](https://github.com/lucko/helper) for creating helper, a major part of this library
-- [CryptoMorin](https://github.com/CryptoMorin/XSeries) for creating XSeries, a library that enables
-  cross-version compatibility
 - [Revxrsal](https://github.com/Revxrsal/Lamp) for creating Lamp, a powerful command framework
 
 ## Support
