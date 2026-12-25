@@ -31,7 +31,6 @@ import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -41,6 +40,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 final class SimpleTranslator implements Translator {
@@ -49,9 +49,31 @@ final class SimpleTranslator implements Translator {
   private static final List<LocaleReader> EMPTY_LIST = Collections.emptyList();
   private static final Logger LOGGER = Logger.getLogger(SimpleTranslator.class.getName());
 
-  // The default control resolves a missing locale to the bundle of the JVM's own locale.
-  private static final ResourceBundle.Control BUNDLE_CONTROL =
-      ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES);
+  private static final ResourceBundle.Control LOCALE_PARENTS =
+      ResourceBundle.Control.getControl(ResourceBundle.Control.FORMAT_PROPERTIES);
+
+  /**
+   * Loads the bundle of exactly the given locale. By default, a bundle also contains the keys of
+   * its parents, which would hide the default locale behind the root bundle, and a missing locale
+   * resolves to the bundle of the JVM's own locale.
+   */
+  private static final ResourceBundle.Control EXACT_LOCALE =
+      new ResourceBundle.Control() {
+        @Override
+        public List<String> getFormats(final String baseName) {
+          return FORMAT_PROPERTIES;
+        }
+
+        @Override
+        public List<Locale> getCandidateLocales(final String baseName, final Locale locale) {
+          return List.of(locale);
+        }
+
+        @Override
+        public @Nullable Locale getFallbackLocale(final String baseName, final Locale locale) {
+          return null;
+        }
+      };
 
   private final ConcurrentHashMap<Locale, List<LocaleReader>> registeredBundles =
       new ConcurrentHashMap<>();
@@ -141,11 +163,8 @@ final class SimpleTranslator implements Translator {
     final Set<Locale> candidates = new LinkedHashSet<>();
     for (final Locale base : List.of(requested, this.locale)) {
       candidates.add(base);
-      candidates.addAll(BUNDLE_CONTROL.getCandidateLocales("", base));
-      if (!base.equals(Locale.ROOT)) {
-        // Every locale has the root as a parent, but the default locale comes before it.
-        candidates.remove(Locale.ROOT);
-      }
+      // Every locale has the root as its last parent, but the default locale comes before it.
+      withParents(base).filter(parent -> !parent.equals(Locale.ROOT)).forEach(candidates::add);
     }
     candidates.add(Locale.ROOT);
 
@@ -207,25 +226,31 @@ final class SimpleTranslator implements Translator {
   }
 
   /**
-   * Adds the bundle of each locale, falling back to the bundle of its parent locale. Locales that
-   * resolve to the same bundle add it once.
+   * Adds the bundles of each locale and its parents, once per bundle.
    *
    * @return Whether at least one bundle was found
    */
   private boolean loadBundles(
       final ClassLoader loader, final String resourceBundle, final Iterable<Locale> locales) {
-    final Set<Locale> loaded = new HashSet<>();
+    final Set<Locale> candidates = new LinkedHashSet<>();
     for (final Locale l : locales) {
+      withParents(l).forEach(candidates::add);
+    }
+
+    boolean found = false;
+    for (final Locale candidate : candidates) {
       try {
-        final ResourceBundle bundle =
-            ResourceBundle.getBundle(resourceBundle, l, loader, BUNDLE_CONTROL);
-        if (loaded.add(bundle.getLocale())) {
-          add(bundle);
-        }
+        add(ResourceBundle.getBundle(resourceBundle, candidate, loader, EXACT_LOCALE));
+        found = true;
       } catch (final MissingResourceException ignored) {
         // Not every locale has a bundle.
       }
     }
-    return !loaded.isEmpty();
+    return found;
+  }
+
+  /** Lists the locale followed by its parents, such as fr_CA, fr and the root. */
+  private static Stream<Locale> withParents(final Locale locale) {
+    return LOCALE_PARENTS.getCandidateLocales("", locale).stream();
   }
 }
