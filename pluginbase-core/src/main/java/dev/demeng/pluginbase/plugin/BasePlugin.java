@@ -50,7 +50,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.Nullable;
 import revxrsal.commands.Lamp;
 import revxrsal.commands.bukkit.BukkitLamp;
+import revxrsal.commands.bukkit.BukkitLampConfig;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
+import revxrsal.commands.bukkit.util.BukkitVersion;
 
 /**
  * An extended version of JavaPlugin. It is recommended that you extend this in your main class, but
@@ -382,7 +384,16 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    * @return A Lamp builder instance
    */
   public Lamp.Builder<BukkitCommandActor> createCommandHandler() {
-    return BukkitLamp.builder(this)
+    // Minecraft 26.4 wraps native arguments in SerializableArgument. Lamp 4.0.1 expects
+    // Brigadier ArgumentType directly and fails at startup (Revxrsal/Lamp#168).
+    final BukkitLampConfig<BukkitCommandActor> config =
+        BukkitVersion.supports(26, 4)
+            ? BukkitLampConfig.<BukkitCommandActor>builder(this)
+                .disableBrigadier()
+                .enableAsyncCompletion()
+                .build()
+            : BukkitLampConfig.createDefault(this);
+    return BukkitLamp.builder(config)
         .exceptionHandler(new BaseExceptionHandler())
         .dispatcherSettings(
             settings -> settings.failureHandler(BaseFailureHandler.baseFailureHandler()));

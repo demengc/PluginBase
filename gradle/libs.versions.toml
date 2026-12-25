@@ -11,6 +11,7 @@ jspecify = "1.0.1"
 lombok = "1.18.48"
 
 authlib = "10.0.77"
+brigadier = "1.3.11"
 lamp = "4.0.1"
 xseries = "14.1.0"
 adventure-api = "5.2.0"
@@ -42,6 +43,7 @@ jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
 
 authlib = { module = "com.mojang:authlib", version.ref = "authlib" }
+brigadier = { module = "com.mojang:brigadier", version.ref = "brigadier" }
 lamp-common = { module = "io.github.revxrsal:lamp.common", version.ref = "lamp" }
 lamp-bukkit = { module = "io.github.revxrsal:lamp.bukkit", version.ref = "lamp" }
 lamp-brigadier = { module = "io.github.revxrsal:lamp.brigadier", version.ref = "lamp" }

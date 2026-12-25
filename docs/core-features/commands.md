@@ -30,6 +30,8 @@ Full Lamp documentation: [https://github.com/Revxrsal/Lamp/wiki](https://github.
 
 `createCommandHandler()` returns a `Lamp.Builder<BukkitCommandActor>`. Call `.build()` to produce the `Lamp` instance, then register command classes on it.
 
+On Minecraft 26.4 and later, PluginBase uses Bukkit command registration and tab completion. It disables Lamp 4.0.1's native Brigadier integration because [Minecraft changed how command arguments are represented](https://github.com/Revxrsal/Lamp/pull/168).
+
 ```java
 import dev.demeng.pluginbase.lib.lamp.Lamp;
 import dev.demeng.pluginbase.lib.lamp.bukkit.actor.BukkitCommandActor;
@@ -98,7 +100,7 @@ Custom parameter types can be registered through the builder. See Lamp's documen
 
 `@Default` supplies a fallback value when the argument is omitted. `@Optional` makes the parameter nullable instead.
 
-For a `Player` parameter that should default to the sender, use `@Default("@s")`. Lamp resolves `@s` to the sender on every server. Avoid `@Default("me")`: on servers where Lamp uses Brigadier (Paper 1.13+ and Spigot 1.13 to 1.19.0), `me` is looked up as a player literally named "me".
+For a `Player` parameter that should default to the sender, use `@Default("@s")`. Lamp resolves `@s` to the sender on every server. Avoid `@Default("me")` because Brigadier interprets `me` as a literal player name.
 
 ```java
 import dev.demeng.pluginbase.lib.lamp.annotation.Default;
