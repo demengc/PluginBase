@@ -5,7 +5,6 @@ plugins {
 
 dependencies {
     compileOnly(libs.authlib)
-    compileOnly(libs.brigadier)
     compileOnly(libs.adventure.api)
     compileOnly(libs.adventure.text.minimessage)
     compileOnly(libs.adventure.text.serializer.legacy)

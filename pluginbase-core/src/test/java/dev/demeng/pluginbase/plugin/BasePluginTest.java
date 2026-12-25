@@ -2,8 +2,6 @@ package dev.demeng.pluginbase.plugin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mockStatic;
 
 import dev.demeng.pluginbase.Events;
 import dev.demeng.pluginbase.Schedulers;
@@ -24,18 +22,9 @@ import org.bukkit.plugin.PluginDescriptionFile;
 import org.bukkit.plugin.ServicePriority;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.MockBukkit;
-import revxrsal.commands.bukkit.util.BukkitVersion;
 
 @PluginBaseTest
 class BasePluginTest {
-
-  @Test
-  void createCommandHandler_on26_4_buildsWithoutNativeBrigadierArguments(final TestPlugin plugin) {
-    try (var version = mockStatic(BukkitVersion.class, CALLS_REAL_METHODS)) {
-      version.when(() -> BukkitVersion.supports(26, 4)).thenReturn(true);
-      assertThat(plugin.createCommandHandler().build()).isNotNull();
-    }
-  }
 
   @Test
   void enable_exposesPluginThroughBaseManager(final TestPlugin plugin) {

@@ -30,8 +30,6 @@ Full Lamp documentation: [https://github.com/Revxrsal/Lamp/wiki](https://github.
 
 `createCommandHandler()` returns a `Lamp.Builder<BukkitCommandActor>`. Call `.build()` to produce the `Lamp` instance, then register command classes on it.
 
-On Minecraft 26.4 and later, PluginBase uses Bukkit command registration and tab completion. It disables Lamp 4.0.1's native Brigadier integration because [Minecraft changed how command arguments are represented](https://github.com/Revxrsal/Lamp/pull/168).
-
 ```java
 import dev.demeng.pluginbase.lib.lamp.Lamp;
 import dev.demeng.pluginbase.lib.lamp.bukkit.actor.BukkitCommandActor;
