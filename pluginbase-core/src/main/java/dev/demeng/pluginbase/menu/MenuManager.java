@@ -44,7 +44,6 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.jspecify.annotations.Nullable;
@@ -94,10 +93,6 @@ public class MenuManager implements TerminableModule {
 
     Events.subscribe(InventoryCloseEvent.class, EventPriority.MONITOR)
         .handler(this::handleClose)
-        .bindWith(consumer);
-
-    Events.subscribe(PlayerJoinEvent.class, EventPriority.MONITOR)
-        .handler(event -> event.getPlayer().resetTitle())
         .bindWith(consumer);
 
     Events.subscribe(PlayerQuitEvent.class, EventPriority.MONITOR)
