@@ -17,6 +17,7 @@ import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.text.Text;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 public class ShopMenu extends Menu {
 
@@ -44,9 +45,7 @@ public class ShopMenu extends Menu {
                 Schedulers.sync().runLater(player::closeInventory, 1L);
             });
 
-        setBackground(ItemBuilder.create(Material.GRAY_STAINED_GLASS_PANE)
-            .name(" ")
-            .get());
+        setBackground(new ItemStack(Material.GRAY_STAINED_GLASS_PANE));
     }
 }
 ```
@@ -175,6 +174,10 @@ public class SimplePagedMenu extends PagedMenu {
 
 Use `addStaticButton(MenuButton)` or `addButton(int slot, ItemStack, Consumer)` after calling `fill()` to place a button on every page.
 
+## Button tooltips
+
+Menus hide item details such as attributes and enchantments on every button. The names and lore stay visible.
+
 ## MenuButton factory methods
 
 `MenuButton.create(...)` has several overloads:
@@ -189,7 +192,7 @@ Use `addStaticButton(MenuButton)` or `addButton(int slot, ItemStack, Consumer)` 
 
 ## Layout fill methods
 
-All fill methods only affect empty slots. The item's display name is set to `"&0"` (invisible) automatically.
+All fill methods only affect empty slots. They hide the tooltip of the fill item, except for `custom` fillers from a config, which keep it.
 
 | Method | Parameters | Indexing |
 |---|---|---|
@@ -270,9 +273,7 @@ public class ShopMenu extends Menu {
             .name("&cClose")
             .get(), click -> Schedulers.sync().runLater(click.getWhoClicked()::closeInventory, 1L));
 
-        setBorder(ItemBuilder.create(Material.BLACK_STAINED_GLASS_PANE)
-            .name(" ")
-            .get());
+        setBorder(new ItemStack(Material.BLACK_STAINED_GLASS_PANE));
     }
 
     private void purchaseWeapon(InventoryClickEvent click) {

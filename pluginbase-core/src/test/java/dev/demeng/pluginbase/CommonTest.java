@@ -10,8 +10,10 @@ import dev.demeng.pluginbase.testing.TestPlugin;
 import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.ArrayList;
 import java.util.List;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -85,5 +87,34 @@ class CommonTest {
     assertThat(replaced.getItemMeta().getDisplayName()).isEqualTo("§aHi Steve");
     assertThat(replaced.getItemMeta().getLore()).containsExactly("§7From Steve");
     assertThat(original.getItemMeta().getDisplayName()).isEqualTo("§aHi %name%");
+  }
+
+  @Test
+  void applyOperator_leavesTextWithoutPlaceholdersUntouched() {
+    final ItemStack original =
+        ItemBuilder.create(Material.PAPER)
+            .meta(meta -> {
+              meta.setItemName("%name%'s note");
+              meta.setLore(List.of("Salt &6 pepper", "By %name%"));
+            })
+            .get();
+
+    final ItemMeta replaced =
+        Common.applyOperator(original, str -> str.replace("%name%", "&aSteve")).getItemMeta();
+
+    assertThat(replaced.hasDisplayName()).isFalse();
+    assertThat(replaced.getItemName()).isEqualTo("§aSteve's note");
+    assertThat(replaced.getLore()).containsExactly("Salt &6 pepper", "By §aSteve");
+  }
+
+  @Test
+  void applyOperator_keepsComponentsThatLegacyTextCannotRepresent() {
+    final Component name = Component.translatable("item.minecraft.paper");
+    final ItemStack original =
+        ItemBuilder.create(Material.PAPER).meta(meta -> meta.displayName(name)).get();
+
+    final ItemStack replaced = Common.applyOperator(original, str -> str.replace("%a%", "b"));
+
+    assertThat(replaced.getItemMeta().displayName()).isEqualTo(name);
   }
 }

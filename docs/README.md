@@ -17,6 +17,7 @@ PluginBase streamlines Spigot plugin development by providing ready-to-use compo
 * **Terminables** - Automatic resource lifecycle
 * **Menus** - Inventory GUIs with buttons
 * **ItemBuilder** - Fluent item creation
+* **Persistent Data** - Typed keys for data on items, entities, and more
 * **Cooldowns** - Player/action cooldown tracking
 * **Utilities** - Common helpers (Players, Locations, Sounds, etc.)
 

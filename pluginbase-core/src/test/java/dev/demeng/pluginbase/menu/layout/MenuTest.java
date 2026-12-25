@@ -51,7 +51,9 @@ class MenuTest {
     menu.setBackground(new ItemStack(Material.GRAY_STAINED_GLASS_PANE));
 
     assertThat(slotsOf(menu.getInventory(), Material.GRAY_STAINED_GLASS_PANE)).hasSize(26);
+    assertThat(menu.getInventory().getItem(0).getItemMeta().isHideTooltip()).isTrue();
     assertThat(menu.getInventory().getItem(5).getType()).isEqualTo(Material.DIAMOND);
+    assertThat(menu.getInventory().getItem(5).getItemMeta().isHideTooltip()).isFalse();
   }
 
   @Test

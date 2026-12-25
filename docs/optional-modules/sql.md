@@ -313,6 +313,10 @@ try {
 
 The callback can return a value, which `transaction` passes back. Return `null` when there is nothing to return. `transactionAsync` does the same on an async thread and returns a `Promise<R>`.
 
+## Storing items
+
+To keep items or a whole inventory in a text column, use [`ItemSerializer.encode` and `decode`](../core-features/item-builder.md#storing-items-in-a-database).
+
 ## Low-level access
 
 For cases not covered by the helper methods:

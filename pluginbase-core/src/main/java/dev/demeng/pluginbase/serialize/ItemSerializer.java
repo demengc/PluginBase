@@ -27,16 +27,28 @@ package dev.demeng.pluginbase.serialize;
 import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.text.Text;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -50,65 +62,192 @@ import org.jspecify.annotations.Nullable;
  * The YAML serializer for Bukkit {@link ItemStack}s.
  *
  * <p>Items use {@code material}, {@code amount}, {@code name}, {@code item-name} and {@code lore}.
- * Bukkit serializes the remaining {@link ItemMeta} under {@code meta}. Handwritten configurations
- * can also specify {@code enchants}, {@code flags}, {@code glow}, {@code unbreakable}, {@code
- * damage}, numeric {@code custom-model-data} and {@code skull} (username, UUID or Base64 texture).
+ * Handwritten configurations can also specify {@code enchants}, {@code flags}, {@code glow}, {@code
+ * unbreakable}, {@code damage}, {@code hide-tooltip}, {@code item-model}, {@code custom-model-data}
+ * and {@code skull} (username, UUID or Base64 texture).
+ *
+ * <p>The {@code custom-model-data} is a number, a list of numbers, or a section with any of the
+ * lists {@code floats}, {@code flags}, {@code strings} and {@code colors}. Colors use the {@code
+ * #RRGGBB} format.
+ *
+ * <p>Anything that {@link #serialize} cannot express with the text keys is kept under {@code item}
+ * as an item serialized by Bukkit. All other keys apply on top of it, so editing them has an
+ * effect. Changing {@code material} keeps the data that the new material supports.
+ *
+ * <p>To store items where nobody edits them, such as in a database column, use {@link
+ * #encode(ItemStack...)} and {@link #decode(String)}.
  */
 @NoArgsConstructor(access = AccessLevel.PACKAGE)
 public class ItemSerializer {
+
+  private static final String ENCODED_ITEMS_KEY = "items";
+
+  // Bukkit reads an item that it cannot deserialize as null, so an empty slot needs its own value.
+  private static final String ENCODED_EMPTY_SLOT = "empty";
+
+  private static final Pattern COLOR_PATTERN = Pattern.compile("#[A-Fa-f0-9]{6}");
 
   /**
    * Serializes the item stack into the configuration section. The configuration file is not saved
    * after serialization.
    *
+   * <p>The names and lore are written as editable text if that text recreates them exactly. Text
+   * that it cannot recreate, such as custom fonts, translations or a literal {@code &} before a
+   * color code character, is kept under {@code item} with the rest of the item data.
+   *
+   * @param stack The item stack to serialize
    * @param section The section the item stack will be serialized into
    */
   public static void serialize(final ItemStack stack, final ConfigurationSection section) {
-    section.set("material", stack.getType().name());
-    section.set("amount", stack.getAmount());
     for (final String key :
         List.of(
-            "enchants", "flags", "glow", "unbreakable", "damage", "custom-model-data", "skull")) {
+            "name",
+            "item-name",
+            "lore",
+            "enchants",
+            "flags",
+            "glow",
+            "unbreakable",
+            "damage",
+            "hide-tooltip",
+            "item-model",
+            "custom-model-data",
+            "skull",
+            "item")) {
       section.set(key, null);
     }
+    section.set("material", stack.getType().name());
+    section.set("amount", stack.getAmount());
 
-    // Keep translatable text editable, and let Bukkit preserve item-specific data.
-    final ItemMeta meta = stack.getItemMeta();
-    section.set("name", meta != null && meta.hasDisplayName() ? meta.getDisplayName() : null);
-    section.set("item-name", meta != null && meta.hasItemName() ? meta.getItemName() : null);
-    section.set("lore", meta == null ? null : meta.getLore());
+    ItemStack rest = stack.clone();
+    rest.setAmount(1);
+    final ItemMeta meta = rest.getItemMeta();
     if (meta != null) {
-      meta.setDisplayName(null);
-      meta.setItemName(null);
-      meta.setLore(null);
+      if (meta.hasDisplayName()) {
+        rest = extractText(rest, section, "name", meta.getDisplayName());
+      }
+      if (meta.hasItemName()) {
+        rest = extractText(rest, section, "item-name", meta.getItemName());
+      }
+      if (meta.hasLore()) {
+        rest = extractText(rest, section, "lore", meta.getLore());
+      }
     }
-    section.set("meta", stack.hasItemMeta() ? meta : null);
+    if (!rest.equals(new ItemStack(rest.getType()))) {
+      // Bukkit drops the key of an item that it cannot deserialize, but keeps the list around it.
+      section.set("item", List.of(rest));
+    }
+  }
+
+  /** Moves a text field from the item to the section, unless loading it would change the item. */
+  private static ItemStack extractText(
+      final ItemStack stack,
+      final ConfigurationSection section,
+      final String key,
+      @Nullable final Object text) {
+    final ItemStack stripped =
+        ItemBuilder.create(stack)
+            .meta(meta -> {
+              switch (key) {
+                case "name" -> meta.setDisplayName(null);
+                case "item-name" -> meta.setItemName(null);
+                default -> meta.setLore(null);
+              }
+            })
+            .get();
+    final YamlConfiguration extracted = new YamlConfiguration();
+    extracted.set(key, text);
+    final ItemStack restored =
+        ItemBuilder.create(stripped).meta(meta -> applyText(extracted, meta, null)).get();
+    if (!restored.equals(stack)) {
+      return stack;
+    }
+    section.set(key, text);
+    return stripped;
   }
 
   /**
    * Deserializes the configuration section into an item stack.
    *
    * @param section The configuration section to deserialize
-   * @param transformer The transformer for strings in the item
+   * @param transformer The transformer for the names and lore in the section. Text kept under
+   *     {@code item} is not transformed
    * @return The deserialized item stack
+   * @throws IllegalArgumentException If an option is invalid or the data under {@code item} cannot
+   *     be read, such as when it was written on Paper and is read on Spigot
    */
   public static ItemStack deserialize(
       final ConfigurationSection section, @Nullable final UnaryOperator<String> transformer) {
     final String skull = section.getString("skull");
-    final String material =
-        section.getString("material", skull == null ? "BARRIER" : "PLAYER_HEAD");
-    final ItemStack stack =
-        ItemBuilder.getMaterialSafe(material)
-            .orElseThrow(() -> new IllegalArgumentException("Invalid item material: " + material));
-    stack.setAmount(section.getInt("amount", 1));
-    if (section.get("meta") instanceof ItemMeta saved) {
-      stack.setItemMeta(saved);
-    }
+    final ItemStack stack = readBaseItem(section, skull == null ? "BARRIER" : "PLAYER_HEAD");
     final ItemMeta meta = stack.getItemMeta();
     if (meta == null) {
       return stack;
     }
 
+    applyText(section, meta, transformer);
+    applyOptions(section, meta);
+    stack.setItemMeta(meta);
+    if (!(meta instanceof SkullMeta) || skull == null || skull.isBlank()) {
+      return stack;
+    }
+    final ItemBuilder builder = ItemBuilder.create(stack);
+    if (skull.length() == 36) {
+      return builder.skullOwner(UUID.fromString(skull)).get();
+    }
+    return skull.length() <= 16
+        ? builder.skullOwner(skull).get()
+        : builder.skullTexture(skull).get();
+  }
+
+  private static ItemStack readBaseItem(
+      final ConfigurationSection section, final String defaultMaterial) {
+    final ItemStack saved = readSavedItem(section);
+    final String material = section.getString("material", saved == null ? defaultMaterial : null);
+    if (material == null) {
+      return withAmount(Objects.requireNonNull(saved), section);
+    }
+
+    final ItemStack stack =
+        ItemBuilder.getMaterialSafe(material)
+            .orElseThrow(() -> new IllegalArgumentException("Invalid item material: " + material));
+    if (saved == null) {
+      return withAmount(stack, section);
+    }
+    if (saved.getType() != stack.getType()) {
+      // Setting meta made for another material directly can discard all of it.
+      final ItemMeta meta = saved.getItemMeta();
+      stack.setItemMeta(meta == null ? null : Bukkit.getItemFactory().asMetaFor(meta, stack));
+      stack.setAmount(saved.getAmount());
+      return withAmount(stack, section);
+    }
+    return withAmount(saved, section);
+  }
+
+  private static ItemStack withAmount(final ItemStack stack, final ConfigurationSection section) {
+    stack.setAmount(section.getInt("amount", stack.getAmount()));
+    return stack;
+  }
+
+  private static @Nullable ItemStack readSavedItem(final ConfigurationSection section) {
+    if (!section.contains("item")) {
+      return null;
+    }
+    if (section.get("item") instanceof List<?> list
+        && list.size() == 1
+        && list.getFirst() instanceof ItemStack item
+        && item.getType() != Material.AIR) {
+      return item.clone();
+    }
+    throw new IllegalArgumentException(
+        "The saved item data cannot be read. It may be damaged, or written by another server"
+            + " platform or version");
+  }
+
+  private static void applyText(
+      final ConfigurationSection section,
+      final ItemMeta meta,
+      @Nullable final UnaryOperator<String> transformer) {
     final UnaryOperator<String> format =
         str -> Text.colorize(Common.applyOperator(str, transformer));
     final String name = section.getString("name");
@@ -127,18 +266,6 @@ public class ItemSerializer {
       meta.setLore(
           lore.stream().flatMap(line -> Arrays.stream(line.split("\\R", -1))).map(format).toList());
     }
-    applyOptions(section, meta);
-    stack.setItemMeta(meta);
-    if (!(meta instanceof SkullMeta) || skull == null || skull.isBlank()) {
-      return stack;
-    }
-    final ItemBuilder builder = ItemBuilder.create(stack);
-    if (skull.length() == 36) {
-      return builder.skullOwner(UUID.fromString(skull)).get();
-    }
-    return skull.length() <= 16
-        ? builder.skullOwner(skull).get()
-        : builder.skullTexture(skull).get();
   }
 
   private static void applyOptions(final ConfigurationSection section, final ItemMeta meta) {
@@ -151,21 +278,27 @@ public class ItemSerializer {
     if (section.isInt("damage") && meta instanceof Damageable damageable) {
       damageable.setDamage(section.getInt("damage"));
     }
-    if (section.get("custom-model-data") instanceof Number value) {
-      final CustomModelDataComponent data = meta.getCustomModelDataComponent();
-      data.setFloats(List.of(value.floatValue()));
-      meta.setCustomModelDataComponent(data);
+    if (section.isBoolean("hide-tooltip")) {
+      meta.setHideTooltip(section.getBoolean("hide-tooltip"));
     }
+    final String itemModel = section.getString("item-model");
+    if (itemModel != null) {
+      final NamespacedKey key = parseKey(itemModel);
+      if (key == null) {
+        throw new IllegalArgumentException("Invalid item model: " + itemModel);
+      }
+      meta.setItemModel(key);
+    }
+    applyModelData(section, meta);
     final ConfigurationSection enchants = section.getConfigurationSection("enchants");
     if (enchants != null) {
       for (final String name : enchants.getKeys(false)) {
-        if (name.isBlank()) {
-          continue;
+        final NamespacedKey key = parseKey(name);
+        final Enchantment enchant = key == null ? null : Registry.ENCHANTMENT.get(key);
+        if (enchant == null) {
+          throw new IllegalArgumentException("Invalid enchantment: " + name);
         }
-        final Enchantment enchant = Registry.ENCHANTMENT.match(name);
-        if (enchant != null) {
-          meta.addEnchant(enchant, enchants.getInt(name), true);
-        }
+        meta.addEnchant(enchant, enchants.getInt(name), true);
       }
     }
     final List<String> flags =
@@ -174,11 +307,121 @@ public class ItemSerializer {
             : section.getStringList("flags");
     for (final String flag : flags) {
       if (flag.equalsIgnoreCase("ALL")) {
-        meta.addItemFlags(ItemFlag.values());
+        meta.addItemFlags(ItemBuilder.getHideableFlags());
         break;
       }
       meta.addItemFlags(ItemFlag.valueOf(flag.toUpperCase(Locale.ROOT)));
     }
+  }
+
+  private static void applyModelData(final ConfigurationSection section, final ItemMeta meta) {
+    final CustomModelDataComponent data = meta.getCustomModelDataComponent();
+    switch (section.get("custom-model-data")) {
+      case Number number -> data.setFloats(List.of(number.floatValue()));
+      case List<?> floats -> data.setFloats(parseModelData(floats, ItemSerializer::parseFloat));
+      case ConfigurationSection lists -> {
+        if (lists.isList("floats")) {
+          data.setFloats(parseModelData(lists.getList("floats"), ItemSerializer::parseFloat));
+        }
+        if (lists.isList("flags")) {
+          data.setFlags(
+              parseModelData(
+                  lists.getList("flags"), flag -> flag instanceof Boolean bool ? bool : null));
+        }
+        if (lists.isList("strings")) {
+          data.setStrings(parseModelData(lists.getList("strings"), Object::toString));
+        }
+        if (lists.isList("colors")) {
+          data.setColors(parseModelData(lists.getList("colors"), ItemSerializer::parseColor));
+        }
+      }
+      case null, default -> {
+        return;
+      }
+    }
+    meta.setCustomModelDataComponent(data);
+  }
+
+  // Item models refer to these values by index, so an invalid value cannot be skipped.
+  private static <T> List<T> parseModelData(
+      @Nullable final List<?> values, final Function<Object, @Nullable T> parser) {
+    final List<T> parsed = new ArrayList<>();
+    for (final Object value : Common.<List<?>>getOrDefault(values, List.of())) {
+      final T result = value == null ? null : parser.apply(value);
+      if (result == null) {
+        throw new IllegalArgumentException("Invalid custom model data: " + value);
+      }
+      parsed.add(result);
+    }
+    return parsed;
+  }
+
+  private static @Nullable Float parseFloat(final Object value) {
+    return value instanceof Number number ? number.floatValue() : null;
+  }
+
+  private static @Nullable Color parseColor(final Object value) {
+    return value instanceof String str && COLOR_PATTERN.matcher(str).matches()
+        ? Color.fromRGB(Integer.parseInt(str.substring(1), 16))
+        : null;
+  }
+
+  private static @Nullable NamespacedKey parseKey(final String str) {
+    final String normalized = str.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", "_");
+    return normalized.isEmpty() ? null : NamespacedKey.fromString(normalized);
+  }
+
+  /**
+   * Encodes item stacks, such as the contents of an inventory, into a string that can be stored in
+   * a database column. The string is the Base64 form of a YAML document in which Bukkit serializes
+   * each item natively, so it contains only ASCII characters and no line breaks.
+   *
+   * <p>Data written on Paper may not be readable on Spigot, as the platforms serialize items
+   * differently.
+   *
+   * @param items The item stacks, where null and air are empty slots
+   * @return The encoded item stacks
+   */
+  public static String encode(@Nullable final ItemStack... items) {
+    final List<Object> slots = new ArrayList<>();
+    for (final ItemStack item : items) {
+      slots.add(item == null || item.getType() == Material.AIR ? ENCODED_EMPTY_SLOT : item);
+    }
+    final YamlConfiguration yaml = new YamlConfiguration();
+    yaml.set(ENCODED_ITEMS_KEY, slots);
+    return Base64.getEncoder().encodeToString(yaml.saveToString().getBytes(StandardCharsets.UTF_8));
+  }
+
+  /**
+   * Decodes item stacks from a string created by {@link #encode(ItemStack...)}.
+   *
+   * @param encoded The encoded item stacks
+   * @return The item stacks in an array of the original length, where empty slots are null
+   * @throws IllegalArgumentException If the string is malformed or any of its items cannot be read
+   */
+  public static @Nullable ItemStack[] decode(final String encoded) {
+    final YamlConfiguration yaml = new YamlConfiguration();
+    try {
+      yaml.loadFromString(new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8));
+    } catch (final InvalidConfigurationException | RuntimeException ex) {
+      // Bukkit does not wrap the exceptions that YAML objects cause while they are constructed.
+      throw new IllegalArgumentException("Malformed encoded items", ex);
+    }
+
+    final List<?> slots = yaml.getList(ENCODED_ITEMS_KEY);
+    if (slots == null) {
+      throw new IllegalArgumentException("Encoded items are missing the item list");
+    }
+    final @Nullable ItemStack[] items = new ItemStack[slots.size()];
+    for (int i = 0; i < items.length; i++) {
+      final Object slot = slots.get(i);
+      if (slot instanceof ItemStack item && item.getType() != Material.AIR) {
+        items[i] = item;
+      } else if (!ENCODED_EMPTY_SLOT.equals(slot)) {
+        throw new IllegalArgumentException("Encoded slot " + i + " is not a readable item");
+      }
+    }
+    return items;
   }
 
   /**

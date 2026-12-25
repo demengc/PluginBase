@@ -44,9 +44,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.jspecify.annotations.Nullable;
 
 /** A GUI menu (custom inventory) that will be displayed to a player. */
@@ -67,8 +65,6 @@ public abstract class Menu implements IMenu {
   public Map<Integer, Consumer<InventoryClickEvent>> getActions() {
     return Collections.unmodifiableMap(actions);
   }
-
-  private static final String EMPTY_NAME = "&0";
 
   /**
    * Creates a new menu with the specified size and inventory title.
@@ -93,7 +89,7 @@ public abstract class Menu implements IMenu {
       return;
     }
 
-    inventory.setItem(button.getSlot(), hideFlags(button.getStack()));
+    inventory.setItem(button.getSlot(), ItemBuilder.create(button.getStack()).hideAllFlags().get());
 
     if (button.getConsumer() == null) {
       actions.remove(button.getSlot());
@@ -140,10 +136,7 @@ public abstract class Menu implements IMenu {
     }
 
     for (int slot = 0; slot < inventory.getSize(); slot++) {
-      final ItemStack current = inventory.getItem(slot);
-      if (current == null || current.getType() == Material.AIR) {
-        addButton(MenuButton.create(slot, ItemBuilder.create(stack).name(EMPTY_NAME).get(), null));
-      }
+      addFiller(slot, stack);
     }
   }
 
@@ -163,13 +156,7 @@ public abstract class Menu implements IMenu {
     }
 
     for (int i = 0; i < 9; i++) {
-
-      final int slot = ((row - 1) * 9) + i;
-      final ItemStack current = inventory.getItem(slot);
-
-      if (current == null || current.getType() == Material.AIR) {
-        addButton(MenuButton.create(slot, ItemBuilder.create(stack).name(EMPTY_NAME).get(), null));
-      }
+      addFiller(((row - 1) * 9) + i, stack);
     }
   }
 
@@ -186,13 +173,7 @@ public abstract class Menu implements IMenu {
     }
 
     for (int i = 0; i < (inventory.getSize() / 9); i++) {
-
-      final int slot = (i * 9) + (column - 1);
-      final ItemStack current = inventory.getItem(slot);
-
-      if (current == null || current.getType() == Material.AIR) {
-        addButton(MenuButton.create(slot, ItemBuilder.create(stack).name(EMPTY_NAME).get(), null));
-      }
+      addFiller((i * 9) + (column - 1), stack);
     }
   }
 
@@ -210,12 +191,7 @@ public abstract class Menu implements IMenu {
 
     for (int i = 0; i < inventory.getSize(); i++) {
       if (i < 9 || i >= inventory.getSize() - 9 || i % 9 == 0 || i % 9 == 8) {
-
-        final ItemStack current = inventory.getItem(i);
-
-        if (current == null || current.getType() == Material.AIR) {
-          addButton(MenuButton.create(i, ItemBuilder.create(stack).name(EMPTY_NAME).get(), null));
-        }
+        addFiller(i, stack);
       }
     }
   }
@@ -324,14 +300,11 @@ public abstract class Menu implements IMenu {
     }
   }
 
-  private static ItemStack hideFlags(final ItemStack stack) {
-    final ItemStack clone = stack.clone();
-    final ItemMeta meta = clone.getItemMeta();
-    if (meta != null) {
-      meta.addItemFlags(ItemFlag.values());
-      clone.setItemMeta(meta);
+  private void addFiller(final int slot, final ItemStack stack) {
+    final ItemStack current = inventory.getItem(slot);
+    if (current == null || current.getType() == Material.AIR) {
+      addButton(slot, ItemBuilder.create(stack).hideTooltip(true).get(), null);
     }
-    return clone;
   }
 
   @Override

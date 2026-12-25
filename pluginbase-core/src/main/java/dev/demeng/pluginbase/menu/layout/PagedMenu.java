@@ -39,7 +39,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.Getter;
 import org.bukkit.configuration.ConfigurationSection;
@@ -407,23 +406,13 @@ public abstract class PagedMenu implements IMenu {
 
         @Override
         public List<Integer> getAvailableSlots() {
-
-          if (section.isConfigurationSection("listing-range")) {
-            // Old config format support.
-            return IntStream.range(
-                    section.getInt("listing-range.start") - 1,
-                    section.getInt("listing-range.end") - 1)
-                .boxed()
-                .collect(Collectors.toList());
-          }
-
           final List<Integer> available = new ArrayList<>();
 
           try {
             Common.forEachInt(
                 section.getString("available-slots", ""), slot -> available.add(slot - 1));
           } catch (final IllegalArgumentException ex) {
-            Common.error(ex, "Failed to parse listing range.", false);
+            Common.error(ex, "Failed to parse available slots.", false);
           }
 
           return available;

@@ -24,11 +24,13 @@
 
 package dev.demeng.pluginbase.item;
 
+import com.google.common.primitives.Floats;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import dev.demeng.pluginbase.Common;
+import dev.demeng.pluginbase.data.DataKey;
 import dev.demeng.pluginbase.text.Text;
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -38,8 +40,10 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.AccessLevel;
@@ -47,11 +51,11 @@ import lombok.RequiredArgsConstructor;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Material;
-import org.bukkit.Registry;
+import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.ItemType;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
@@ -66,6 +70,11 @@ import org.jspecify.annotations.Nullable;
 public class ItemBuilder {
 
   private static final Material DEFAULT_MATERIAL = Material.STONE;
+
+  // Spigot has a flag for every tooltip component. Paper lacks these three, so referencing the
+  // constants directly would throw NoSuchFieldError there.
+  private static final Set<String> TEXT_FLAGS =
+      Set.of("HIDE_CUSTOM_NAME", "HIDE_ITEM_NAME", "HIDE_LORE");
 
   /** The current item stack. */
   private final ItemStack stack;
@@ -82,19 +91,6 @@ public class ItemBuilder {
    */
   public static ItemBuilder create(@Nullable final ItemStack stack) {
     return new ItemBuilder(stack == null ? new ItemStack(DEFAULT_MATERIAL) : stack.clone());
-  }
-
-  /**
-   * Creates a new builder from a material, amount, and damage.
-   *
-   * @param material The material of the stack, replaced with STONE if null
-   * @param amount The amount of the stack
-   * @param damage The damage (a.k.a. the durability) of the stack
-   * @return The builder
-   */
-  public static ItemBuilder create(
-      @Nullable final Material material, final int amount, final short damage) {
-    return create(material, amount).durability(damage);
   }
 
   /**
@@ -134,17 +130,13 @@ public class ItemBuilder {
   }
 
   /**
-   * Changes the durability of the item.
+   * Sets the damage taken by the item. Ignored if the item cannot be damaged.
    *
-   * @param durability The new durability
+   * @param damage The damage, where 0 is a fully repaired item
    * @return this
    */
-  public ItemBuilder durability(final short durability) {
-    if (stack.getItemMeta() instanceof Damageable meta) {
-      meta.setDamage(durability);
-      stack.setItemMeta(meta);
-    }
-    return this;
+  public ItemBuilder damage(final int damage) {
+    return meta(Damageable.class, meta -> meta.setDamage(damage));
   }
 
   /**
@@ -154,8 +146,19 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder name(final String name) {
-    updateMeta(meta -> meta.setDisplayName(Text.colorize(name)));
-    return this;
+    return meta(meta -> meta.setDisplayName(Text.colorize(name)));
+  }
+
+  /**
+   * Sets the item name, which replaces the default name of the item type. Unlike {@link
+   * #name(String)}, it is not italic, cannot be changed in an anvil, and is hidden by a display
+   * name.
+   *
+   * @param name The new item name, colorized internally
+   * @return this
+   */
+  public ItemBuilder itemName(final String name) {
+    return meta(meta -> meta.setItemName(Text.colorize(name)));
   }
 
   /**
@@ -167,8 +170,7 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder enchant(final Enchantment enchant, final int level, final boolean safe) {
-    updateMeta(meta -> meta.addEnchant(enchant, level, !safe));
-    return this;
+    return meta(meta -> meta.addEnchant(enchant, level, !safe));
   }
 
   /**
@@ -183,15 +185,27 @@ public class ItemBuilder {
   }
 
   /**
-   * Adds all the enchants specified in the map, with the key being the enchantment and the value
-   * being the level.
+   * Adds all the enchants specified in the map with customizable safety.
    *
-   * @param enchants The enchants to add
+   * @param enchants The enchants to add, with the key being the enchantment and the value being the
+   *     level
+   * @param safe If the enchantments should be safe. Levels outside the allowed range are skipped
+   * @return this
+   */
+  public ItemBuilder enchant(final Map<Enchantment, Integer> enchants, final boolean safe) {
+    return meta(
+        meta -> enchants.forEach((enchant, level) -> meta.addEnchant(enchant, level, !safe)));
+  }
+
+  /**
+   * Adds all the enchants specified in the map as safe enchantments.
+   *
+   * @param enchants The enchants to add, with the key being the enchantment and the value being the
+   *     level
    * @return this
    */
   public ItemBuilder enchant(final Map<Enchantment, Integer> enchants) {
-    stack.addEnchantments(enchants);
-    return this;
+    return enchant(enchants, true);
   }
 
   /**
@@ -201,8 +215,7 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder unenchant(final Enchantment enchant) {
-    updateMeta(meta -> meta.removeEnchant(enchant));
-    return this;
+    return meta(meta -> meta.removeEnchant(enchant));
   }
 
   /**
@@ -211,8 +224,7 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder clearEnchants() {
-    updateMeta(ItemMeta::removeEnchantments);
-    return this;
+    return meta(ItemMeta::removeEnchantments);
   }
 
   /**
@@ -222,8 +234,7 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder lore(final List<String> lore) {
-    updateMeta(meta -> meta.setLore(Text.colorize(lore)));
-    return this;
+    return meta(meta -> meta.setLore(Text.colorize(lore)));
   }
 
   /**
@@ -244,14 +255,12 @@ public class ItemBuilder {
    */
   public ItemBuilder addLore(final String line) {
 
-    updateMeta(meta -> {
+    return meta(meta -> {
       final List<String> lore =
           new ArrayList<>(Common.getOrDefault(meta.getLore(), Collections.emptyList()));
       lore.add(Text.colorize(line));
       meta.setLore(lore);
     });
-
-    return this;
   }
 
   /**
@@ -260,8 +269,7 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder clearLore() {
-    updateMeta(meta -> meta.setLore(Collections.emptyList()));
-    return this;
+    return meta(meta -> meta.setLore(Collections.emptyList()));
   }
 
   /**
@@ -271,8 +279,7 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder unbreakable(final boolean unbreakable) {
-    updateMeta(meta -> meta.setUnbreakable(unbreakable));
-    return this;
+    return meta(meta -> meta.setUnbreakable(unbreakable));
   }
 
   /**
@@ -282,8 +289,18 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder flags(final ItemFlag... flags) {
-    updateMeta(meta -> meta.addItemFlags(flags));
-    return this;
+    return meta(meta -> meta.addItemFlags(flags));
+  }
+
+  /**
+   * Hides every tooltip detail that can be hidden with an item flag, such as attributes and
+   * enchantments. The display name, item name and lore stay visible.
+   *
+   * @return this
+   * @see #hideTooltip(boolean)
+   */
+  public ItemBuilder hideAllFlags() {
+    return flags(getHideableFlags());
   }
 
   /**
@@ -292,37 +309,112 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder clearFlags() {
-    updateMeta(meta -> meta.removeItemFlags(ItemFlag.values()));
-    return this;
+    return meta(meta -> meta.removeItemFlags(ItemFlag.values()));
+  }
+
+  /**
+   * Sets whether the entire tooltip, including the name, is hidden.
+   *
+   * @param hideTooltip If the tooltip should be hidden
+   * @return this
+   */
+  public ItemBuilder hideTooltip(final boolean hideTooltip) {
+    return meta(meta -> meta.setHideTooltip(hideTooltip));
   }
 
   /**
    * Overrides the enchantment glint without changing enchantments or item flags.
    *
-   * @param glow Whether to show the glint
+   * @param glow Whether to show the glint, or null to show it only when the item is enchanted
    * @return this
    */
-  public ItemBuilder glow(final boolean glow) {
-    updateMeta(meta -> meta.setEnchantmentGlintOverride(glow));
-    return this;
+  public ItemBuilder glow(@Nullable final Boolean glow) {
+    return meta(meta -> meta.setEnchantmentGlintOverride(glow));
   }
 
   /**
-   * Sets the custom model data of the item.
+   * Sets the item model, which selects an item definition from a resource pack.
    *
-   * @param modelData The model number, or null to clear the component
+   * @param model The key of the item definition, or null to use the default of the item type
    * @return this
    */
-  public ItemBuilder modelData(@Nullable final Integer modelData) {
-    updateMeta(meta -> {
-      if (modelData == null) {
-        meta.setCustomModelDataComponent(null);
-      } else {
-        final CustomModelDataComponent data = meta.getCustomModelDataComponent();
-        data.setFloats(List.of(modelData.floatValue()));
-        meta.setCustomModelDataComponent(data);
-      }
+  public ItemBuilder itemModel(@Nullable final NamespacedKey model) {
+    return meta(meta -> meta.setItemModel(model));
+  }
+
+  /**
+   * Sets the numbers of the custom model data, which the item model can use to pick its appearance.
+   * Existing flags, strings and colors are kept.
+   *
+   * @param floats The numbers
+   * @return this
+   */
+  public ItemBuilder modelData(final float... floats) {
+    return modelData(data -> data.setFloats(List.copyOf(Floats.asList(floats))));
+  }
+
+  /**
+   * Edits the custom model data, which the item model can use to pick its appearance.
+   *
+   * @param editor The editor, which receives the current data or empty data if there is none
+   * @return this
+   */
+  public ItemBuilder modelData(final Consumer<? super CustomModelDataComponent> editor) {
+    return meta(meta -> {
+      final CustomModelDataComponent data = meta.getCustomModelDataComponent();
+      editor.accept(data);
+      meta.setCustomModelDataComponent(data);
     });
+  }
+
+  /**
+   * Clears the custom model data.
+   *
+   * @return this
+   */
+  public ItemBuilder clearModelData() {
+    return meta(meta -> meta.setCustomModelDataComponent(null));
+  }
+
+  /**
+   * Stores a persistent value on the item.
+   *
+   * @param <T> The value type
+   * @param key The key of the value
+   * @param value The value to store
+   * @return this
+   */
+  public <T> ItemBuilder data(final DataKey<T> key, final T value) {
+    return meta(meta -> key.set(meta, value));
+  }
+
+  /**
+   * Edits the item meta directly, for options without a dedicated method. Ignored if the item
+   * cannot have meta.
+   *
+   * @param editor The editor
+   * @return this
+   */
+  public ItemBuilder meta(final Consumer<? super ItemMeta> editor) {
+    return meta(ItemMeta.class, editor);
+  }
+
+  /**
+   * Edits the item meta directly as a specific type, such as {@link SkullMeta}. Ignored if the item
+   * does not have that type of meta.
+   *
+   * @param <M> The meta type
+   * @param type The meta type
+   * @param editor The editor
+   * @return this
+   */
+  public <M extends ItemMeta> ItemBuilder meta(
+      final Class<M> type, final Consumer<? super M> editor) {
+    final ItemMeta meta = stack.getItemMeta();
+    if (type.isInstance(meta)) {
+      editor.accept(type.cast(meta));
+      stack.setItemMeta(meta);
+    }
     return this;
   }
 
@@ -337,11 +429,7 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder skullOwner(final String owner) {
-    if (stack.getItemMeta() instanceof SkullMeta meta) {
-      meta.setOwnerProfile(Bukkit.createPlayerProfile(owner));
-      stack.setItemMeta(meta);
-    }
-    return this;
+    return meta(SkullMeta.class, meta -> meta.setOwnerProfile(Bukkit.createPlayerProfile(owner)));
   }
 
   /**
@@ -351,11 +439,17 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder skullOwner(final UUID owner) {
-    if (stack.getItemMeta() instanceof SkullMeta meta) {
-      meta.setOwningPlayer(Bukkit.getOfflinePlayer(owner));
-      stack.setItemMeta(meta);
-    }
-    return this;
+    return meta(
+        SkullMeta.class,
+        meta -> {
+          final Player player = Bukkit.getPlayer(owner);
+          if (player == null) {
+            // Spigot stores an OfflinePlayer as a complete profile, so its skin is never looked up.
+            meta.setOwnerProfile(Bukkit.createPlayerProfile(owner));
+          } else {
+            meta.setOwningPlayer(player);
+          }
+        });
   }
 
   /**
@@ -411,11 +505,7 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder armorColor(@Nullable final Color color) {
-    if (stack.getItemMeta() instanceof LeatherArmorMeta meta) {
-      meta.setColor(color);
-      stack.setItemMeta(meta);
-    }
-    return this;
+    return meta(LeatherArmorMeta.class, meta -> meta.setColor(color));
   }
 
   // ---------------------------------------------------------------------------------
@@ -440,13 +530,20 @@ public class ItemBuilder {
     return new ItemBuilder(stack.clone());
   }
 
-  private void updateMeta(final Consumer<ItemMeta> consumer) {
-    final ItemMeta meta = stack.getItemMeta();
-    if (meta == null) {
-      return;
-    }
-    consumer.accept(meta);
-    stack.setItemMeta(meta);
+  /**
+   * Gets every item flag of the server platform, except the ones that hide the display name, item
+   * name or lore.
+   *
+   * @return The item flags
+   */
+  public static ItemFlag[] getHideableFlags() {
+    return Arrays.stream(ItemFlag.values())
+        .filter(flag -> !hidesText(flag.name()))
+        .toArray(ItemFlag[]::new);
+  }
+
+  static boolean hidesText(final String flagName) {
+    return TEXT_FLAGS.contains(flagName);
   }
 
   // ---------------------------------------------------------------------------------
@@ -463,8 +560,9 @@ public class ItemBuilder {
     if (strMaterial == null || strMaterial.isBlank()) {
       return Optional.empty();
     }
-    return Optional.ofNullable(Registry.ITEM.match(strMaterial.strip()))
-        .map(ItemType::createItemStack);
+    return Optional.ofNullable(Material.matchMaterial(strMaterial.strip().toLowerCase(Locale.ROOT)))
+        .filter(material -> !material.isLegacy() && material.isItem())
+        .map(ItemStack::new);
   }
 
   /**

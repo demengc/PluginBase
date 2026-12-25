@@ -26,6 +26,7 @@ features is as follows:
 - Cooldown maps
 - Chat input requests
 - Item builder
+- Typed keys for persistent data on items, entities, and more
 - GSON provider
 - Custom YAML configuration files
 - SpigotMC resource update checker

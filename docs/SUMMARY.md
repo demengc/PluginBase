@@ -17,6 +17,7 @@
 * [Terminables](core-features/terminables.md)
 * [Menus](core-features/menus.md)
 * [ItemBuilder](core-features/item-builder.md)
+* [Persistent Data](core-features/persistent-data.md)
 * [Cooldowns](core-features/cooldowns.md)
 
 ## Optional Modules
