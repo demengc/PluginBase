@@ -28,6 +28,7 @@ import dev.demeng.pluginbase.di.annotation.Component;
 import dev.demeng.pluginbase.di.exception.DependencyException;
 import dev.demeng.pluginbase.di.exception.MissingDependencyException;
 import dev.demeng.pluginbase.di.exception.TypeMismatchException;
+import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.terminable.composite.CompositeTerminable;
 import java.lang.reflect.Constructor;
 import java.util.LinkedHashSet;
@@ -81,7 +82,8 @@ final class SimpleDependencyContainer implements DependencyContainer {
 
     // Warn if duplicate registration
     if (this.instances.containsKey(type)) {
-      System.err.println("WARNING: Overwriting existing registration for type: " + type.getName());
+      BaseManager.getLogger()
+          .warning("Overwriting existing registration for type: " + type.getName());
     }
 
     // Register instance

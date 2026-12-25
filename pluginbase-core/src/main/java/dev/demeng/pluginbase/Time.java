@@ -29,9 +29,10 @@ package dev.demeng.pluginbase;
 import com.google.common.collect.ImmutableMap;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import java.sql.Timestamp;
-import java.text.DateFormat;
-import java.text.SimpleDateFormat;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Map;
@@ -46,16 +47,6 @@ import lombok.NoArgsConstructor;
 /** Utilities for time/duration parsing and formatting. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Time {
-
-  /** The date format used for dates and times combined. */
-  public static final ThreadLocal<DateFormat> DATE_TIME_FORMAT =
-      ThreadLocal.withInitial(
-          () -> new SimpleDateFormat(BaseManager.getBaseSettings().dateTimeFormat()));
-
-  /** The date format used for dates. */
-  public static final ThreadLocal<DateFormat> DATE_FORMAT =
-      ThreadLocal.withInitial(
-          () -> new SimpleDateFormat(BaseManager.getBaseSettings().dateFormat()));
 
   private static final Map<ChronoUnit, String> UNITS_PATTERNS =
       ImmutableMap.<ChronoUnit, String>builder()
@@ -78,25 +69,23 @@ public final class Time {
   private static final Pattern PATTERN = Pattern.compile(PATTERN_STRING, Pattern.CASE_INSENSITIVE);
 
   /**
-   * Formats the date and time using {@link #DATE_TIME_FORMAT}.
+   * Formats the date and time using {@link BaseSettings#dateTimeFormat()} and the system time zone.
    *
    * @param time The time to format
    * @return The formatted date and time
    */
   public static String formatDateTime(final long time) {
-    final String pattern = BaseManager.getBaseSettings().dateTimeFormat();
-    return refreshFormat(DATE_TIME_FORMAT, pattern).format(time);
+    return format(time, BaseManager.getBaseSettings().dateTimeFormat());
   }
 
   /**
-   * Formats the date using {@link #DATE_FORMAT}.
+   * Formats the date using {@link BaseSettings#dateFormat()} and the system time zone.
    *
    * @param time The time to format
    * @return The formatted date
    */
   public static String formatDate(final long time) {
-    final String pattern = BaseManager.getBaseSettings().dateFormat();
-    return refreshFormat(DATE_FORMAT, pattern).format(time);
+    return format(time, BaseManager.getBaseSettings().dateFormat());
   }
 
   /**
@@ -185,20 +174,10 @@ public final class Time {
     return Timestamp.valueOf(timestamp).getTime();
   }
 
-  private static SimpleDateFormat refreshFormat(
-      final ThreadLocal<DateFormat> formatHolder, final String pattern) {
-
-    final DateFormat dateFormat = formatHolder.get();
-
-    if (!(dateFormat instanceof SimpleDateFormat format)) {
-      throw new IllegalStateException("Expected ThreadLocal to hold SimpleDateFormat");
-    }
-
-    if (!format.toPattern().equals(pattern)) {
-      format.applyPattern(pattern);
-    }
-
-    return format;
+  private static String format(final long time, final String pattern) {
+    return DateTimeFormatter.ofPattern(pattern)
+        .withZone(ZoneId.systemDefault())
+        .format(Instant.ofEpochMilli(time));
   }
 
   /** The duration formatters. */

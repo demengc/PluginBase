@@ -26,7 +26,6 @@
 package dev.demeng.pluginbase.event.functional.single;
 
 import dev.demeng.pluginbase.event.SingleSubscription;
-import java.lang.reflect.Method;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -182,25 +181,8 @@ class BaseEventListener<T extends Event> implements SingleSubscription<T>, Event
     // also remove the handler directly, just in case the event has a really low throughput.
     // (the event would also be unregistered next time it's called - but this obviously assumes
     // the event will be called again soon)
-    unregisterListener(this.eventClass, this);
+    HandlerList.unregisterAll(this);
 
     return true;
-  }
-
-  @SuppressWarnings("JavaReflectionMemberAccess")
-  private static void unregisterListener(
-      final Class<? extends Event> eventClass, final Listener listener) {
-    try {
-      // unfortunately we can't cache this reflect call, as the method is static
-      final Method getHandlerListMethod = eventClass.getMethod("getHandlerList");
-      final HandlerList handlerList = (HandlerList) getHandlerListMethod.invoke(null);
-      handlerList.unregister(listener);
-    } catch (final Throwable t) {
-      java.util.logging.Logger.getLogger("PluginBase")
-          .log(
-              java.util.logging.Level.FINE,
-              "Failed to unregister listener for " + eventClass.getName(),
-              t);
-    }
   }
 }

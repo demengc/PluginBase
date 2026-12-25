@@ -3,7 +3,9 @@ package dev.demeng.pluginbase.cooldown;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.common.base.Ticker;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 class CooldownMapTest {
@@ -25,6 +27,30 @@ class CooldownMapTest {
     assertThat(cooldown).isNotSameAs(map.getBase()).isSameAs(map.get("a"));
     assertThat(cooldown.getDuration()).isEqualTo(map.getBase().getDuration());
     assertThat(cooldown.getLastTested()).isEmpty();
+  }
+
+  @Test
+  void entry_isDroppedOnlyAfterDurationAndMarginWithoutAccess() {
+    final AtomicLong nanos = new AtomicLong();
+    final CooldownMap<String> timed =
+        new CooldownMap<>(
+            Cooldown.of(1, TimeUnit.HOURS),
+            new Ticker() {
+              @Override
+              public long read() {
+                return nanos.get();
+              }
+            });
+    final long expiry = TimeUnit.HOURS.toNanos(1) + TimeUnit.SECONDS.toNanos(10);
+    final Cooldown cooldown = timed.get("a");
+
+    nanos.addAndGet(expiry - 1);
+    assertThat(timed.get("a")).isSameAs(cooldown);
+    nanos.addAndGet(expiry - 1);
+    assertThat(timed.get("a")).isSameAs(cooldown);
+    nanos.addAndGet(expiry);
+    assertThat(timed.getAll()).doesNotContainKey("a");
+    assertThat(timed.get("a")).isNotSameAs(cooldown);
   }
 
   @Test

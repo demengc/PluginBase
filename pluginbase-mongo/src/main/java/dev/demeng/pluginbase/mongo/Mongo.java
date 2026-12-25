@@ -49,8 +49,6 @@ public class Mongo implements IMongo {
 
   @Override
   public void close() {
-    if (this.client != null) {
-      this.client.close();
-    }
+    this.client.close();
   }
 }

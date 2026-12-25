@@ -251,7 +251,7 @@ protected void enable() {
 }
 ```
 
-`addResourceBundle(String)` automatically scans for all locales defined in `Locales`. To register only specific locales, pass them explicitly:
+`addResourceBundle(String)` automatically scans for all locales defined in `Locales`. A locale without its own file uses the file of its parent locale, such as `messages_en.properties` for `en_US`, then the root file `messages.properties`. If neither exists, nothing is registered for it. To register only specific locales, pass them explicitly:
 
 ```java
 BaseManager.getTranslator().addResourceBundle("messages", Locales.ENGLISH, Locales.SPANISH);

@@ -83,12 +83,6 @@ public interface CompositeTerminable extends Terminable, TerminableConsumer {
   default void closeAndReportException() {
     try {
       close();
-    } catch (final CompositeClosingException e) {
-      final Logger logger = Logger.getLogger("PluginBase");
-      logger.log(Level.SEVERE, "Failed to close composite terminable", e);
-      for (final Throwable cause : e.getCauses()) {
-        logger.log(Level.SEVERE, "Cause of composite close failure", cause);
-      }
     } catch (final Exception e) {
       Logger.getLogger("PluginBase").log(Level.SEVERE, "Failed to close composite terminable", e);
     }

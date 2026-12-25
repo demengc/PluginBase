@@ -27,15 +27,15 @@
 package dev.demeng.pluginbase.redis;
 
 import dev.demeng.pluginbase.terminable.Terminable;
-import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.RedisClient;
 
 /** Represents an individual redis instance, created by the library. */
 public interface IRedis extends Terminable {
 
   /**
-   * Gets the JedisPool instance backing the Redis instance.
+   * Gets the pooled Jedis client backing the Redis instance.
    *
-   * @return The JedisPool instance
+   * @return The Redis client
    */
-  JedisPool getJedisPool();
+  RedisClient getClient();
 }

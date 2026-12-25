@@ -25,30 +25,36 @@
 
 package dev.demeng.pluginbase.cooldown;
 
+import com.google.common.base.Ticker;
+import com.google.common.cache.CacheBuilder;
+import com.google.common.cache.CacheLoader;
+import com.google.common.cache.LoadingCache;
+import java.time.Duration;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.concurrent.TimeUnit;
 import lombok.Getter;
-import net.jodah.expiringmap.ExpirationPolicy;
-import net.jodah.expiringmap.ExpiringMap;
+import org.jetbrains.annotations.VisibleForTesting;
 
 /**
- * A self-populating map of cooldown instances.
+ * A self-populating map of cooldown instances. An entry is dropped once it has not been accessed
+ * for 10 seconds longer than the cooldown duration, by which time its cooldown is no longer active.
  *
  * @param <T> The type
  */
 public class CooldownMap<T> {
 
   @Getter private final Cooldown base;
-  private final ExpiringMap<T, Cooldown> cache;
+  private final LoadingCache<T, Cooldown> cache;
 
-  private CooldownMap(final Cooldown base) {
+  @VisibleForTesting
+  CooldownMap(final Cooldown base, final Ticker ticker) {
     this.base = base;
     this.cache =
-        ExpiringMap.builder()
-            .expiration(base.getDuration() + 10000L, TimeUnit.MILLISECONDS)
-            .expirationPolicy(ExpirationPolicy.ACCESSED)
-            .build();
+        CacheBuilder.newBuilder()
+            .expireAfterAccess(Duration.ofMillis(base.getDuration()).plusSeconds(10))
+            .ticker(ticker)
+            .build(CacheLoader.from(base::copy));
   }
 
   /**
@@ -58,7 +64,7 @@ public class CooldownMap<T> {
    * @return A new collection
    */
   public static <T> CooldownMap<T> create(final Cooldown base) {
-    return new CooldownMap<>(base);
+    return new CooldownMap<>(base, Ticker.systemTicker());
   }
 
   /**
@@ -71,8 +77,7 @@ public class CooldownMap<T> {
    * @return A cooldown instance
    */
   public Cooldown get(final T key) {
-    this.cache.putIfAbsent(key, base.copy());
-    return this.cache.get(key);
+    return this.cache.getUnchecked(key);
   }
 
   /**
@@ -102,7 +107,7 @@ public class CooldownMap<T> {
    * @return The backing map
    */
   public Map<T, Cooldown> getAll() {
-    return cache;
+    return this.cache.asMap();
   }
 
   /**

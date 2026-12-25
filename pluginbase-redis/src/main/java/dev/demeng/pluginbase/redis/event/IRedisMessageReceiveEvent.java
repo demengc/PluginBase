@@ -60,12 +60,12 @@ public interface IRedisMessageReceiveEvent {
   long getTimestamp();
 
   /**
-   * Gets the object from the received message
+   * Gets the object from the received message. The message must be the JSON of the given type, as
+   * sent with {@code publishObject}.
    *
    * @param objectClass Object class
    * @param <T> Object type
    * @return Parsed object, or an empty optional if it cannot be parsed
    */
-  @SuppressWarnings("Make sure the recieved message can really be converted to provided type!")
   <T> Optional<T> getMessageObject(Class<T> objectClass);
 }

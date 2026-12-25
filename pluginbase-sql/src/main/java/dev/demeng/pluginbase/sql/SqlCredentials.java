@@ -50,16 +50,17 @@ public final class SqlCredentials {
   @NonNull @ToString.Exclude private final String password;
 
   /**
-   * If the connection should use TLS and verify the server's certificate and host name. The
+   * If the connection should require TLS and verify the server's certificate and host name. The
    * certificate must be trusted by the JVM. Requires MySQL Connector/J 8.0.13 or newer (the default
    * {@link Sql#MYSQL_DRIVER}). Other drivers ignore this option and need TLS configured in their
-   * JDBC URL. When false, the default JDBC URL connects without encryption.
+   * JDBC URL. When false, the JDBC URL and the driver's defaults decide: with the default URL, the
+   * connection is encrypted if the server offers TLS, but the server is not verified.
    */
   private final boolean ssl;
 
   /**
-   * Creates database credentials for an unencrypted connection, which is only suitable for a
-   * database on the same machine or a trusted private network.
+   * Creates database credentials with {@code ssl} disabled, which is only suitable for a database
+   * on the same machine or a trusted private network.
    *
    * @param host The host (IP) of the database
    * @param port The port to the database

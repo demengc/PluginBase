@@ -4,9 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.demeng.pluginbase.Time.DurationFormatter;
+import dev.demeng.pluginbase.plugin.BaseManager;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -67,5 +71,41 @@ class TimeTest {
   void formatDuration_respectsStyleAndAccuracy(
       final DurationFormatter formatter, final long seconds, final String expected) {
     assertThat(Time.formatDuration(formatter, seconds * 1000)).isEqualTo(expected);
+  }
+
+  @Test
+  void formatDate_followsCurrentSettingsInSystemTimeZone() {
+    final long time =
+        LocalDateTime.of(2024, 3, 9, 15, 4)
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli();
+    final BaseSettings original = BaseManager.getBaseSettings();
+
+    try {
+      BaseManager.setBaseSettings(formats("dd/MM/yyyy HH:mm", "dd/MM/yyyy"));
+      assertThat(Time.formatDateTime(time)).isEqualTo("09/03/2024 15:04");
+      assertThat(Time.formatDate(time)).isEqualTo("09/03/2024");
+
+      BaseManager.setBaseSettings(formats("yyyy-MM-dd HH.mm", "yyyy-MM-dd"));
+      assertThat(Time.formatDateTime(time)).isEqualTo("2024-03-09 15.04");
+      assertThat(Time.formatDate(time)).isEqualTo("2024-03-09");
+    } finally {
+      BaseManager.setBaseSettings(original);
+    }
+  }
+
+  private static BaseSettings formats(final String dateTime, final String date) {
+    return new BaseSettings() {
+      @Override
+      public String dateTimeFormat() {
+        return dateTime;
+      }
+
+      @Override
+      public String dateFormat() {
+        return date;
+      }
+    };
   }
 }

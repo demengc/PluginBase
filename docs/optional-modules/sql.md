@@ -32,7 +32,7 @@ SqlCredentials credentials = SqlCredentials.of(getConfig().getConfigurationSecti
 
 ### Encryption
 
-By default, the connection is **not encrypted**. That's fine for a database on the same machine or a trusted private network, but credentials and data travel in plain text otherwise. To connect to a remote database, enable verified TLS by passing `true` as the last argument (or setting `ssl: true` in the config section):
+With `ssl` off (the default), the default JDBC URL leaves TLS to the driver. MySQL Connector/J encrypts the connection if the server offers TLS and falls back to plain text if it doesn't. Either way, it **doesn't verify the server**, so an attacker who can intercept the connection can still read or change everything on it. That's fine for a database on the same machine or a trusted private network. To connect to a remote database, enable verified TLS by passing `true` as the last argument (or setting `ssl: true` in the config section):
 
 ```java
 SqlCredentials credentials = SqlCredentials.of(
@@ -42,6 +42,8 @@ SqlCredentials credentials = SqlCredentials.of(
 ```
 
 With `ssl` enabled, the driver is given `sslMode=VERIFY_IDENTITY`: the connection fails unless the server presents a certificate trusted by the JVM whose host name matches `host`. This applies to custom JDBC URLs as well, and requires MySQL Connector/J 8.0.13 or newer (the default `Sql.MYSQL_DRIVER`). Other drivers, such as PostgreSQL or MariaDB, don't understand this property, so configure TLS in their JDBC URL instead.
+
+If the server has TLS turned off, the driver can reject logins that use MySQL's `caching_sha2_password` authentication with `Public Key Retrieval is not allowed`. Turning TLS on at the server fixes this.
 
 ### Creating a connection
 
@@ -55,15 +57,14 @@ Sql sql = new Sql(null, null, credentials);
 Sql sql = new Sql(Sql.MYSQL_DRIVER, Sql.DEFAULT_JDBC_URL, credentials);
 ```
 
-`DEFAULT_JDBC_URL` is `jdbc:mysql://{host}:{port}/{database}?autoReconnect=true&useSSL=false`. The `{host}`, `{port}`, and `{database}` placeholders are replaced automatically from the credentials. Because of `useSSL=false`, this URL is unencrypted unless [`ssl` is enabled](#encryption). You can provide a custom JDBC URL with the same placeholders, or a fully hardcoded URL.
+`DEFAULT_JDBC_URL` is `jdbc:mysql://{host}:{port}/{database}`. The `{host}`, `{port}`, and `{database}` placeholders are replaced automatically from the credentials. See [Encryption](#encryption) for how it uses TLS. You can provide a custom JDBC URL with the same placeholders, or a fully hardcoded URL.
 
 ### Constants
 
 | Constant | Value |
 |---|---|
 | `Sql.MYSQL_DRIVER` | `com.mysql.cj.jdbc.Driver` |
-| `Sql.MYSQL_LEGACY_DRIVER` | `com.mysql.jdbc.Driver` |
-| `Sql.DEFAULT_JDBC_URL` | `jdbc:mysql://{host}:{port}/{database}?autoReconnect=true&useSSL=false` |
+| `Sql.DEFAULT_JDBC_URL` | `jdbc:mysql://{host}:{port}/{database}` |
 
 ### JDBC driver
 

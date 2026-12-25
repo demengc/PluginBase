@@ -14,7 +14,6 @@ lamp = "4.0.1-demeng.2"
 adventure-api = "5.2.0"
 adventure-text-minimessage = "5.2.0"
 adventure-text-serializer-legacy = "5.2.0"
-expiringmap = "0.5.11"
 
 hikaricp = "7.1.0"
 sqlstreams = "1.0.0"
@@ -46,7 +45,6 @@ lamp-brigadier = { module = "dev.demeng.lamp:lamp.brigadier", version.ref = "lam
 adventure-api = { module = "net.kyori:adventure-api", version.ref = "adventure-api" }
 adventure-text-minimessage = { module = "net.kyori:adventure-text-minimessage", version.ref = "adventure-text-minimessage" }
 adventure-text-serializer-legacy = { module = "net.kyori:adventure-text-serializer-legacy", version.ref = "adventure-text-serializer-legacy" }
-expiringmap = { module = "net.jodah:expiringmap", version.ref = "expiringmap" }
 
 hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
 sqlstreams = { module = "me.lucko:sql-streams", version.ref = "sqlstreams" }

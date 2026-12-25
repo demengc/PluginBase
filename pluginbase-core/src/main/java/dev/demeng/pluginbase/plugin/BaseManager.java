@@ -27,6 +27,7 @@ package dev.demeng.pluginbase.plugin;
 import dev.demeng.pluginbase.BaseSettings;
 import dev.demeng.pluginbase.exceptions.BaseException;
 import dev.demeng.pluginbase.locale.Translator;
+import java.util.logging.Logger;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -67,6 +68,17 @@ public final class BaseManager {
     }
 
     return plugin;
+  }
+
+  /**
+   * Gets the logger of the plugin the library is currently working with. Unlike {@link
+   * #getPlugin()}, this can be used before the plugin is set.
+   *
+   * @return The plugin's logger, or a generic logger if the plugin is not set
+   */
+  public static Logger getLogger() {
+    final JavaPlugin current = plugin;
+    return current != null ? current.getLogger() : Logger.getLogger("PluginBase");
   }
 
   /**

@@ -19,12 +19,11 @@ class SqlConfigTest {
   }
 
   @Test
-  void createConfig_withoutSsl_leavesDefaultUrlUnencrypted() {
+  void createConfig_withoutSsl_leavesTlsToDriverDefault() {
     final HikariConfig config =
         Sql.createConfig(DRIVER, null, SqlCredentials.of("localhost", 3306, "mc", "user", "pass"));
 
-    assertThat(config.getJdbcUrl())
-        .isEqualTo("jdbc:mysql://localhost:3306/mc?autoReconnect=true&useSSL=false");
+    assertThat(config.getJdbcUrl()).isEqualTo("jdbc:mysql://localhost:3306/mc");
     assertThat(config.getDataSourceProperties()).doesNotContainKey("sslMode");
   }
 }

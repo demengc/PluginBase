@@ -24,6 +24,7 @@
 
 package dev.demeng.pluginbase;
 
+import java.util.HexFormat;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -39,11 +40,9 @@ public final class TrimmedUuids {
    * @return The trimmed UUID
    */
   public static String toString(final UUID uuid) {
-    return (digits(uuid.getMostSignificantBits() >> 32, 8)
-        + digits(uuid.getMostSignificantBits() >> 16, 4)
-        + digits(uuid.getMostSignificantBits(), 4)
-        + digits(uuid.getLeastSignificantBits() >> 48, 4)
-        + digits(uuid.getLeastSignificantBits(), 12));
+    final HexFormat hex = HexFormat.of();
+    return hex.toHexDigits(uuid.getMostSignificantBits())
+        + hex.toHexDigits(uuid.getLeastSignificantBits());
   }
 
   /**
@@ -60,15 +59,10 @@ public final class TrimmedUuids {
 
     try {
       return new UUID(
-          Long.parseUnsignedLong(string.substring(0, 16), 16),
-          Long.parseUnsignedLong(string.substring(16), 16));
+          HexFormat.fromHexDigitsToLong(string, 0, 16),
+          HexFormat.fromHexDigitsToLong(string, 16, 32));
     } catch (final NumberFormatException ex) {
       throw new IllegalArgumentException("Invalid UUID string: " + string, ex);
     }
-  }
-
-  private static String digits(final long val, final int digits) {
-    final long hi = 1L << (digits * 4);
-    return Long.toHexString(hi | (val & (hi - 1))).substring(1);
   }
 }
