@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.Test;
+import redis.clients.jedis.Connection;
 import redis.clients.jedis.RedisClient;
 
 class RedisPublishTest {
@@ -22,7 +23,7 @@ class RedisPublishTest {
   @Test
   void publishObject_whenSerializationThrows_returnsFalse() {
     final RedisClient client = mock(RedisClient.class);
-    final Redis redis = new Redis("server", client, Runnable::run);
+    final Redis redis = new Redis("server", client, () -> mock(Connection.class), Runnable::run);
 
     assertThat(redis.publishObject("channel", new Unserializable())).isFalse();
 
@@ -36,6 +37,7 @@ class RedisPublishTest {
         new Redis(
             "server",
             client,
+            () -> mock(Connection.class),
             task -> {
               throw new RejectedExecutionException("shut down");
             });
@@ -49,7 +51,7 @@ class RedisPublishTest {
   void publishString_publishesThroughGivenExecutor() {
     final RedisClient client = mock(RedisClient.class);
     final List<Runnable> queued = new ArrayList<>();
-    final Redis redis = new Redis("server", client, queued::add);
+    final Redis redis = new Redis("server", client, () -> mock(Connection.class), queued::add);
 
     assertThat(redis.publishString("channel", "message")).isTrue();
     verifyNoInteractions(client);
