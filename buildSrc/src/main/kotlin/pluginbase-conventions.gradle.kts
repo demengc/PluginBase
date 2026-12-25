@@ -39,6 +39,11 @@ tasks.withType<JavaCompile>().configureEach {
     }
 }
 
+tasks.withType<Javadoc>().configureEach {
+    // The bundled web fonts add about 4 MB per module, which counts toward Maven Central's monthly size limit.
+    (options as StandardJavadocDocletOptions).addBooleanOption("-no-fonts", true)
+}
+
 tasks.named<JavaCompile>("compileTestJava") {
     options.errorprone {
         disable("NullAway")
