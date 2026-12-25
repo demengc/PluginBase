@@ -160,7 +160,7 @@ ChatInputRequest.create(Common::checkInt)
     .bindWith(this);
 ```
 
-The parser passed to `create` returns `null` for invalid input. Everything else is optional:
+The parser passed to `create` returns `null` for invalid input. If the parser or `onFinish` throws, the error is logged and the request ends. Everything else is optional:
 
 | Method | Default | Description |
 |---|---|---|

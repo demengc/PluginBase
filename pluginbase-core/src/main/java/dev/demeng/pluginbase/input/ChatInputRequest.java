@@ -33,11 +33,12 @@ import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.conversations.Conversation;
+import org.bukkit.conversations.ConversationCanceller;
 import org.bukkit.conversations.ConversationContext;
 import org.bukkit.conversations.ConversationFactory;
 import org.bukkit.conversations.InactivityConversationCanceller;
 import org.bukkit.conversations.Prompt;
-import org.bukkit.conversations.ValidatingPrompt;
+import org.bukkit.conversations.StringPrompt;
 import org.bukkit.entity.Player;
 import org.jspecify.annotations.Nullable;
 
@@ -196,31 +197,14 @@ public class ChatInputRequest<T> {
    * @return A terminable that cancels the request, and is closed once the request has ended
    */
   public Terminable start(final Player p) {
-
-    final String resolvedTitle = resolveTitle();
-    final String resolvedSubtitle = resolveSubtitle();
-    final String resolvedTimeoutMessage = resolveTimeoutMessage();
-    final String resolvedExitValue = resolveExitValue();
-
-    Text.sendTitle(p, resolvedTitle, resolvedSubtitle, 20, TIMEOUT_SECONDS * 20, 20);
-
     final InputPrompt prompt = new InputPrompt(p);
     final Conversation conversation =
         new ConversationFactory(BaseManager.getPlugin())
             .withModality(false)
             .withFirstPrompt(prompt)
-            .withEscapeSequence(resolvedExitValue)
-            .withTimeout(TIMEOUT_SECONDS)
+            .withConversationCanceller(prompt.timeout)
             .addConversationAbandonedListener(e -> {
-              if (e.getCanceller() instanceof InactivityConversationCanceller) {
-                Text.tell(p, "&c" + resolvedTimeoutMessage);
-              }
-
-              // Already cleared if accepted. The consumer may have shown a title of its own since,
-              // such as that of another request.
-              if (!prompt.accepted) {
-                Text.clearTitle(p);
-              }
+              prompt.hideTitle();
 
               if (exitRunnable != null) {
                 exitRunnable.run();
@@ -228,7 +212,7 @@ public class ChatInputRequest<T> {
             })
             .buildConversation(p);
     conversation.begin();
-    return new Request(conversation);
+    return new Request(conversation, prompt);
   }
 
   private String resolveTitle() {
@@ -251,10 +235,12 @@ public class ChatInputRequest<T> {
     return exitValue == null ? DEFAULT_EXIT_VALUE : exitValue;
   }
 
-  private record Request(Conversation conversation) implements Terminable {
+  private record Request(Conversation conversation, ChatInputRequest<?>.InputPrompt prompt)
+      implements Terminable {
 
     @Override
     public void close() {
+      prompt.hideTitle();
       conversation.abandon();
     }
 
@@ -267,43 +253,30 @@ public class ChatInputRequest<T> {
   /**
    * Conversations are used, rather than a chat listener, because the server diverts their input
    * before it fires any chat event. Other plugins can therefore neither intercept nor leak it.
+   *
+   * <p>The server queues a conversation while the player is in another one, and asks the first
+   * question of the next one before it notifies the listeners of the one that ended. The title and
+   * the timeout therefore start with the question, and the title is hidden before the end.
    */
   @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-  private final class InputPrompt extends ValidatingPrompt {
+  private final class InputPrompt extends StringPrompt {
 
     private final Player player;
+    private final InputTimeout timeout = new InputTimeout(this);
 
-    @Nullable private T response;
+    private boolean asked;
     private boolean retrying;
-    private boolean accepted;
-
-    @Override
-    protected boolean isInputValid(final ConversationContext context, final String str) {
-      response = parser.apply(str);
-      retrying = response == null;
-      return response != null;
-    }
-
-    @Nullable
-    @Override
-    protected Prompt acceptValidatedInput(final ConversationContext context, final String str) {
-      accepted = true;
-      Text.clearTitle(player);
-
-      if (consumer != null && response != null) {
-        try {
-          consumer.accept(response);
-        } catch (final Throwable t) {
-          // Rethrowing would leave the conversation open, still taking the player's messages.
-          Common.error(t, "Error whilst handling chat input.", false);
-        }
-      }
-
-      return Prompt.END_OF_CONVERSATION;
-    }
+    private boolean titleShown;
 
     @Override
     public String getPromptText(final ConversationContext context) {
+
+      if (!asked) {
+        asked = true;
+        titleShown = true;
+        Text.sendTitle(player, resolveTitle(), resolveSubtitle(), 20, TIMEOUT_SECONDS * 20, 20);
+        timeout.start();
+      }
 
       if (retrying) {
         return Text.colorize(Text.getPrefix() + "&c" + resolveRetryMessage());
@@ -314,6 +287,81 @@ public class ChatInputRequest<T> {
       }
 
       return "";
+    }
+
+    @Nullable
+    @Override
+    public Prompt acceptInput(final ConversationContext context, @Nullable final String input) {
+
+      if (input == null || input.equals(resolveExitValue())) {
+        hideTitle();
+        return Prompt.END_OF_CONVERSATION;
+      }
+
+      try {
+        final T response = parser.apply(input);
+
+        if (response == null) {
+          retrying = true;
+          return this;
+        }
+
+        hideTitle();
+
+        if (consumer != null) {
+          consumer.accept(response);
+        }
+      } catch (final Throwable t) {
+        // Rethrowing would leave the conversation open, still taking the player's messages.
+        hideTitle();
+        Common.error(t, "Error whilst handling chat input.", false);
+      }
+
+      return Prompt.END_OF_CONVERSATION;
+    }
+
+    private void hideTitle() {
+      if (titleShown) {
+        titleShown = false;
+        Text.clearTitle(player);
+      }
+    }
+
+    private void onTimeout() {
+      hideTitle();
+      Text.tell(player, "&c" + resolveTimeoutMessage());
+    }
+  }
+
+  /** An inactivity timeout that starts once the player is asked, instead of when it is created. */
+  private static final class InputTimeout extends InactivityConversationCanceller {
+
+    private final ChatInputRequest<?>.InputPrompt prompt;
+
+    private InputTimeout(final ChatInputRequest<?>.InputPrompt prompt) {
+      super(BaseManager.getPlugin(), TIMEOUT_SECONDS);
+      this.prompt = prompt;
+    }
+
+    @Override
+    public void setConversation(final Conversation conversation) {
+      this.conversation = conversation;
+    }
+
+    private void start() {
+      super.setConversation(conversation);
+    }
+
+    @Override
+    protected void cancelling(final Conversation conversation) {
+      prompt.onTimeout();
+    }
+
+    // The factory clones its cancellers so that it can build several conversations.
+    @Override
+    @SuppressWarnings("MethodDoesntCallSuperMethod")
+    public ConversationCanceller clone() {
+      return this;
     }
   }
 }
