@@ -99,6 +99,22 @@ class SimpleTranslatorTest {
   }
 
   @Test
+  void addResourceBundle_usesDefaultLocaleBeforeRootBundle(@TempDir final Path dir)
+      throws IOException {
+    Files.writeString(dir.resolve("order.properties"), "greeting=Root\nfarewell=Root");
+    Files.writeString(dir.resolve("order_en.properties"), "greeting=Hello\nfarewell=Bye");
+    Files.writeString(dir.resolve("order_fr.properties"), "greeting=Bonjour");
+
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toUri().toURL()}, null)) {
+      translator.addResourceBundle(loader, "order");
+    }
+
+    assertThat(translator.get("greeting", Locale.CANADA_FRENCH)).isEqualTo("Bonjour");
+    assertThat(translator.get("farewell", Locale.CANADA_FRENCH)).isEqualTo("Bye");
+    assertThat(translator.get("farewell", Locale.ROOT)).isEqualTo("Root");
+  }
+
+  @Test
   void addResourceBundle_missingLocaleDoesNotUseJvmLocale(@TempDir final Path dir)
       throws IOException {
     Files.writeString(dir.resolve("jvmlocale_de.properties"), "greeting=Hallo");

@@ -131,6 +131,14 @@ class ItemSerializerTest {
   }
 
   @Test
+  void deserialize_allowsLevelsAboveVanillaMaximum() {
+    final ItemStack item =
+        ItemSerializer.deserialize(yaml("material: STICK\nenchants: {sharpness: 1000}"));
+
+    assertThat(item.getEnchantmentLevel(Enchantment.SHARPNESS)).isEqualTo(1000);
+  }
+
+  @Test
   void deserialize_readsListOfModelNumbers() {
     final ItemStack item =
         ItemSerializer.deserialize(yaml("material: STICK\ncustom-model-data: [3, 4]"));
@@ -152,7 +160,11 @@ class ItemSerializerTest {
         "custom-model-data: one",
         "flags: [NOT_A_FLAG]",
         "flags: [ALL, NOT_A_FLAG]",
+        "custom-model-data: .nan",
+        "custom-model-data: {strings: [{a: b}]}",
         "enchants: {sharpness: high}",
+        "enchants: {sharpness: 1.75}",
+        "enchants: {sharpness: 4294967297}",
         "enchants: [sharpness]",
       })
   void deserialize_rejectsInvalidOptions(final String option) {

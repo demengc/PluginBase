@@ -307,7 +307,8 @@ public class ItemSerializer {
         if (enchant == null) {
           throw new IllegalArgumentException("Invalid enchantment: " + name);
         }
-        if (!(enchants.get(name) instanceof Number level)) {
+        if (!(enchants.get(name) instanceof Number level)
+            || level.doubleValue() != level.intValue()) {
           throw new IllegalArgumentException("Invalid level of enchantment: " + name);
         }
         meta.addEnchant(enchant, level.intValue(), true);
@@ -331,7 +332,8 @@ public class ItemSerializer {
   private static void applyModelData(final ConfigurationSection section, final ItemMeta meta) {
     final CustomModelDataComponent data = meta.getCustomModelDataComponent();
     switch (section.get("custom-model-data")) {
-      case Number number -> data.setFloats(List.of(number.floatValue()));
+      case Number number ->
+          data.setFloats(parseModelData(List.of(number), ItemSerializer::parseFloat));
       case List<?> floats -> data.setFloats(parseModelData(floats, ItemSerializer::parseFloat));
       case ConfigurationSection lists -> {
         if (lists.contains("floats")) {
@@ -343,7 +345,7 @@ public class ItemSerializer {
                   lists.get("flags"), flag -> flag instanceof Boolean bool ? bool : null));
         }
         if (lists.contains("strings")) {
-          data.setStrings(parseModelData(lists.get("strings"), Object::toString));
+          data.setStrings(parseModelData(lists.get("strings"), ItemSerializer::parseString));
         }
         if (lists.contains("colors")) {
           data.setColors(parseModelData(lists.get("colors"), ItemSerializer::parseColor));
@@ -376,7 +378,16 @@ public class ItemSerializer {
   }
 
   private static @Nullable Float parseFloat(final Object value) {
-    return value instanceof Number number ? number.floatValue() : null;
+    return value instanceof Number number && Float.isFinite(number.floatValue())
+        ? number.floatValue()
+        : null;
+  }
+
+  private static @Nullable String parseString(final Object value) {
+    // YAML reads unquoted text such as 1 or true as another type.
+    return value instanceof String || value instanceof Number || value instanceof Boolean
+        ? value.toString()
+        : null;
   }
 
   private static @Nullable Color parseColor(final Object value) {
