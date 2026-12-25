@@ -187,4 +187,68 @@ class ChatInputRequestTest {
     assertThat(exits).hasValue(1);
     assertThat(server.drainConsole()).contains("Description: Error whilst handling chat input.");
   }
+
+  @Test
+  void throwingParser_isReportedAndEndsRequest() {
+    final Terminable handle =
+        ChatInputRequest.create(Integer::valueOf).onExit(exits::incrementAndGet).start(player);
+
+    player.acceptConversationInput("abc");
+
+    assertThat(handle.isClosed()).isTrue();
+    assertThat(player.isConversing()).isFalse();
+    assertThat(exits).hasValue(1);
+    assertThat(player.getShownTitle()).isNull();
+    assertThat(server.drainConsole()).contains("Description: Error whilst handling chat input.");
+  }
+
+  @Test
+  void queuedRequest_showsTitleAndStartsTimeoutOnceAsked() {
+    request().withTitle("First").start(player);
+    final Terminable queued = request().withTitle("Second").start(player);
+    assertThat(player.getShownTitle()).isEqualTo("First");
+
+    server.getScheduler().performTicks(FIVE_MINUTES_IN_TICKS - 1);
+    player.acceptConversationInput("1");
+    assertThat(player.getShownTitle()).isEqualTo("Second");
+
+    server.getScheduler().performTicks(FIVE_MINUTES_IN_TICKS - 1);
+    assertThat(queued.isClosed()).isFalse();
+
+    server.getScheduler().performTicks(1);
+    assertThat(queued.isClosed()).isTrue();
+    assertThat(player.getShownTitle()).isNull();
+  }
+
+  @Test
+  void endingWithoutInput_keepsTitleOfQueuedRequest() throws Exception {
+    final Terminable closed = request().withTitle("Closed").start(player);
+    request().withTitle("Cancelled").start(player);
+    request().withTitle("Timed out").start(player);
+    request().withTitle("Last").start(player);
+
+    closed.close();
+    assertThat(player.getShownTitle()).isEqualTo("Cancelled");
+
+    player.acceptConversationInput("cancel");
+    assertThat(player.getShownTitle()).isEqualTo("Timed out");
+
+    server.getScheduler().performTicks(FIVE_MINUTES_IN_TICKS);
+    assertThat(player.getShownTitle()).isEqualTo("Last");
+  }
+
+  @Test
+  void close_whileQueued_keepsTitleOfActiveRequest() throws Exception {
+    request().withTitle("Active").start(player);
+    final Terminable queued = request().withTitle("Queued").start(player);
+
+    queued.close();
+
+    assertThat(queued.isClosed()).isTrue();
+    assertThat(player.getShownTitle()).isEqualTo("Active");
+
+    player.acceptConversationInput("1");
+    assertThat(accepted).containsExactly(1);
+    assertThat(player.isConversing()).isFalse();
+  }
 }
