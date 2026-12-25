@@ -24,7 +24,9 @@
 
 package dev.demeng.pluginbase.input;
 
+import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.plugin.BaseManager;
+import dev.demeng.pluginbase.terminable.Terminable;
 import dev.demeng.pluginbase.text.Text;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -41,13 +43,16 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Requests a chat input from players, with the ability to map the string input into the object you
- * require and a retry system for invalid inputs. Created using the Bukkit {@link
- * org.bukkit.conversations.Conversation} API.
+ * require and a retry system for invalid inputs.
+ *
+ * <p>While a request is active, the player's messages are taken as input and echoed back to them.
+ * They never reach chat or the chat events, so other plugins cannot see or change them. If a player
+ * already has a request in progress, the next one asks for input once that request has ended.
  *
  * @param <T> The expected return type for the input request
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-public class ChatInputRequest<T> extends ValidatingPrompt {
+public class ChatInputRequest<T> {
 
   private static final String DEFAULT_EXIT_VALUE = "cancel";
   private static final String DEFAULT_TITLE = "&6Awaiting Input";
@@ -55,8 +60,6 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
   private static final String DEFAULT_RETRY_MESSAGE = "Invalid input! Please try again.";
   private static final String DEFAULT_TIMEOUT_MESSAGE = "You did not respond in time!";
   private static final int TIMEOUT_SECONDS = 300;
-  private static final String RESPONSE_KEY = "pluginbase:chat-input-response";
-  private static final String RETRY_KEY = "pluginbase:chat-input-retry";
 
   private final Function<String, @Nullable T> parser;
 
@@ -130,8 +133,8 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
   }
 
   /**
-   * The message that is sent after the request timeout of 5 minutes. If not set, PluginBase uses
-   * its built-in default.
+   * The message that is sent when the player has not typed anything for 5 minutes. If not set,
+   * PluginBase uses its built-in default.
    *
    * @param timeoutMessage The message sent on timeout
    * @return this
@@ -145,7 +148,7 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
    * Sets the escape sequence that cancels the input request. If not set, PluginBase uses its
    * built-in default.
    *
-   * @param exitValue The string a player can type to cancel the request
+   * @param exitValue The string a player can type to cancel the request, case-sensitive
    * @return this
    */
   public ChatInputRequest<T> withExitValue(@Nullable final String exitValue) {
@@ -154,9 +157,9 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
   }
 
   /**
-   * The consumer that is accepted with the parsed input when a valid input has been provided. This
-   * utility will automatically clear the title and subtitle (if applicable) and end the {@link
-   * org.bukkit.conversations.Conversation}.
+   * The consumer that is accepted with the parsed input when a valid input has been provided. The
+   * title and subtitle are cleared before it is called, and the request ends after it, even if it
+   * throws. It can start another request for the player.
    *
    * @param consumer The consumer to be accepted with the input
    * @return this
@@ -167,9 +170,10 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
   }
 
   /**
-   * The runnable ran on exit (conversation abandon). This is called when an input is accepted, when
-   * the request times out, and when it is cancelled, either with the configured escape sequence or
-   * by abandoning the conversation returned from {@link #start(Player)}.
+   * The runnable ran on exit. This is called once each time the request is started: after an input
+   * is accepted, when the request times out, when the player quits, or when it is cancelled, either
+   * with the configured escape sequence or by closing the terminable returned from {@link
+   * #start(Player)}.
    *
    * @param exitRunnable The runnable to run on exit
    * @return this
@@ -181,15 +185,17 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
 
   /**
    * Requests the specified player for input. The same request can be started for several players at
-   * once, and each conversation tracks its own retries.
+   * once, and each player's retries are tracked separately.
    *
-   * <p>Abandoning the returned conversation cancels the request: the title is cleared and the
-   * {@link #onExit(Runnable)} runnable runs, as it does when the player types the exit value.
+   * <p>Closing the returned terminable cancels the request: the title is cleared and the {@link
+   * #onExit(Runnable)} runnable runs, as it does when the player types the exit value. Closing it
+   * after the request has ended does nothing. Bind it to the plugin to cancel the request when the
+   * plugin is disabled.
    *
    * @param p The player to request input from
-   * @return The conversation collecting the player's input
+   * @return A terminable that cancels the request, and is closed once the request has ended
    */
-  public Conversation start(final Player p) {
+  public Terminable start(final Player p) {
 
     final String resolvedTitle = resolveTitle();
     final String resolvedSubtitle = resolveSubtitle();
@@ -198,10 +204,11 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
 
     Text.sendTitle(p, resolvedTitle, resolvedSubtitle, 20, TIMEOUT_SECONDS * 20, 20);
 
+    final InputPrompt prompt = new InputPrompt(p);
     final Conversation conversation =
         new ConversationFactory(BaseManager.getPlugin())
             .withModality(false)
-            .withFirstPrompt(this)
+            .withFirstPrompt(prompt)
             .withEscapeSequence(resolvedExitValue)
             .withTimeout(TIMEOUT_SECONDS)
             .addConversationAbandonedListener(e -> {
@@ -209,7 +216,11 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
                 Text.tell(p, "&c" + resolvedTimeoutMessage);
               }
 
-              Text.clearTitle(p);
+              // Already cleared if accepted. The consumer may have shown a title of its own since,
+              // such as that of another request.
+              if (!prompt.accepted) {
+                Text.clearTitle(p);
+              }
 
               if (exitRunnable != null) {
                 exitRunnable.run();
@@ -217,52 +228,7 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
             })
             .buildConversation(p);
     conversation.begin();
-    return conversation;
-  }
-
-  @Override
-  protected boolean isInputValid(final ConversationContext context, final String str) {
-
-    final T response = parser.apply(str);
-
-    if (response == null) {
-      context.setSessionData(RETRY_KEY, true);
-      return false;
-    }
-
-    context.setSessionData(RESPONSE_KEY, response);
-    return true;
-  }
-
-  @Nullable
-  @Override
-  protected Prompt acceptValidatedInput(final ConversationContext context, final String str) {
-
-    final Player p = (Player) context.getForWhom();
-
-    Text.clearTitle(p);
-
-    if (consumer != null) {
-      @SuppressWarnings("unchecked")
-      final T response = (T) context.getSessionData(RESPONSE_KEY);
-      consumer.accept(response);
-    }
-
-    return Prompt.END_OF_CONVERSATION;
-  }
-
-  @Override
-  public String getPromptText(final ConversationContext context) {
-
-    if (context.getSessionData(RETRY_KEY) != null) {
-      return Text.colorize(Text.getPrefix() + "&c" + resolveRetryMessage());
-    }
-
-    if (initialMessage != null) {
-      return Text.colorize(Text.getPrefix() + initialMessage);
-    }
-
-    return "";
+    return new Request(conversation);
   }
 
   private String resolveTitle() {
@@ -283,5 +249,71 @@ public class ChatInputRequest<T> extends ValidatingPrompt {
 
   private String resolveExitValue() {
     return exitValue == null ? DEFAULT_EXIT_VALUE : exitValue;
+  }
+
+  private record Request(Conversation conversation) implements Terminable {
+
+    @Override
+    public void close() {
+      conversation.abandon();
+    }
+
+    @Override
+    public boolean isClosed() {
+      return conversation.getState() == Conversation.ConversationState.ABANDONED;
+    }
+  }
+
+  /**
+   * Conversations are used, rather than a chat listener, because the server diverts their input
+   * before it fires any chat event. Other plugins can therefore neither intercept nor leak it.
+   */
+  @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+  private final class InputPrompt extends ValidatingPrompt {
+
+    private final Player player;
+
+    @Nullable private T response;
+    private boolean retrying;
+    private boolean accepted;
+
+    @Override
+    protected boolean isInputValid(final ConversationContext context, final String str) {
+      response = parser.apply(str);
+      retrying = response == null;
+      return response != null;
+    }
+
+    @Nullable
+    @Override
+    protected Prompt acceptValidatedInput(final ConversationContext context, final String str) {
+      accepted = true;
+      Text.clearTitle(player);
+
+      if (consumer != null && response != null) {
+        try {
+          consumer.accept(response);
+        } catch (final Throwable t) {
+          // Rethrowing would leave the conversation open, still taking the player's messages.
+          Common.error(t, "Error whilst handling chat input.", false);
+        }
+      }
+
+      return Prompt.END_OF_CONVERSATION;
+    }
+
+    @Override
+    public String getPromptText(final ConversationContext context) {
+
+      if (retrying) {
+        return Text.colorize(Text.getPrefix() + "&c" + resolveRetryMessage());
+      }
+
+      if (initialMessage != null) {
+        return Text.colorize(Text.getPrefix() + initialMessage);
+      }
+
+      return "";
+    }
   }
 }

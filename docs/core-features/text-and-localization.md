@@ -1,5 +1,5 @@
 ---
-description: Color formatting, message sending, MiniMessage, titles, and ResourceBundle-based i18n.
+description: Color formatting, message sending, MiniMessage, titles, action bars, and ResourceBundle-based i18n.
 ---
 
 # Text and Localization
@@ -50,7 +50,7 @@ Text.tell(player, "&pPrimary &sSecondary &tTertiary");
 | `tell(CommandSender, String)` | Yes | Yes | Standard message |
 | `tellRaw(CommandSender, String)` | No | Yes | Colors only, no prefix |
 | `tellComponent(Player, Component)` | No | No | Sends an Adventure `Component` directly (Paper only) |
-| `tellCentered(Player, String)` | No | Yes | Centered in chat; may not work with custom fonts or HEX colors |
+| `tellCentered(Player, String)` | No | Yes | Centered in chat; may not work with custom fonts or a changed chat size |
 
 ```java
 Text.tell(player, "&aWelcome!");
@@ -110,9 +110,19 @@ Text.clearTitle(player);
 
 Pass `null` for either `title` or `subtitle` to send only one.
 
+## Action Bar
+
+```java
+Text.sendActionBar(player, "&aLevel up!");
+Text.sendActionBar(player, "mini:<gradient:red:blue>Level up!</gradient>");
+Text.sendActionBar(player, "");
+```
+
+`sendActionBar(Player, String)` shows a message above the hotbar, with colors but no prefix. An empty string clears it.
+
 ## MiniMessage
 
-Prefix any message string with `"mini:"` to parse it as [MiniMessage](https://docs.papermc.io/adventure/minimessage/) instead of legacy color codes. This works with `tell`, `tellRaw`, `tellLocalized`, and `tellLocalizedRaw`, for players and the console alike.
+Prefix any message string with `"mini:"` to parse it as [MiniMessage](https://docs.papermc.io/adventure/minimessage/) instead of legacy color codes. This works with `tell`, `tellRaw`, `tellLocalized`, `tellLocalizedRaw`, `broadcast`, and `broadcastRaw`, for players and the console alike, and with `sendTitle` and `sendActionBar`. A title and its subtitle are parsed separately, so either can use the prefix without the other.
 
 ```java
 Text.tell(player, "mini:<gradient:red:blue>Rainbow text!</gradient>");
@@ -120,7 +130,7 @@ Text.tell(player, "mini:<click:run_command:/help>Click for help!</click>");
 Text.tell(player, "mini:<hover:show_text:'More info'>Hover me!</hover>");
 ```
 
-`tell` and `tellLocalized` still add the plugin prefix to `mini:` messages. The prefix keeps its legacy format (`&` codes and `<#RRGGBB>`) and is placed in front of the parsed message, so the two formats don't mix. With `includePrefixOnEachLine()` enabled, each literal `\n` line gets the prefix and is parsed on its own, so tags don't carry over to the next line. Use `<newline>` instead of `\n` if a tag needs to span lines.
+`tell`, `tellLocalized`, and `broadcast` still add the plugin prefix to `mini:` messages. The prefix keeps its legacy format (`&` codes and `<#RRGGBB>`) and is placed in front of the parsed message, so the two formats don't mix. With `includePrefixOnEachLine()` enabled, each literal `\n` line gets the prefix and is parsed on its own, so tags don't carry over to the next line. Use `<newline>` instead of `\n` if a tag needs to span lines.
 
 ### Placeholders in MiniMessage
 
@@ -138,10 +148,11 @@ Text.tellLocalized(player, "welcome", Placeholder.unparsed("name", player.getNam
 |---|---|
 | `tell(CommandSender, String, TagResolver...)` | Yes |
 | `tellRaw(CommandSender, String, TagResolver...)` | No |
+| `sendActionBar(Player, String, TagResolver...)` | No |
 | `tellLocalized(CommandSender, String key, TagResolver, Object... args)` | Yes |
 | `tellLocalizedRaw(CommandSender, String key, TagResolver, Object... args)` | No |
 
-The localized variants take a single resolver; combine several with `TagResolver.resolver(...)`. Resolvers only apply to `mini:` messages. Other messages are sent exactly as the overloads without resolvers would send them.
+The localized variants take a single resolver; combine several with `TagResolver.resolver(...)`. Resolvers only apply to `mini:` messages. Other messages are sent exactly as the overloads without resolvers would send them. `broadcast`, `broadcastRaw`, and `sendTitle` don't take resolvers, so don't put untrusted text in their `mini:` messages.
 
 To parse MiniMessage directly to a `Component`:
 
@@ -153,9 +164,8 @@ Text.tellComponent(player, comp);
 Call `Text.miniMessage()` to access the underlying `MiniMessage` instance directly.
 
 > **Paper required.** `parseMini`, `legacyParseMini`, `legacySerialize`, `tellComponent`,
-> `miniMessage()`, the `TagResolver` overloads, and the `mini:` prefix in
-> `tell`/`tellRaw`/`tellLocalized`/`tellLocalizedRaw` all require a Paper-derived server (Paper,
-> Folia, Pufferfish, Purpur). They throw `UnsupportedOperationException` on vanilla Spigot, where
+> `miniMessage()`, the `TagResolver` overloads, and the `mini:` prefix all require a Paper-derived
+> server (Paper, Folia, Pufferfish, Purpur). They throw `UnsupportedOperationException` on vanilla Spigot, where
 > Adventure is not provided. Use
 > `BasePlugin#isPaper()` to gate calls if you target both platforms.
 
@@ -188,7 +198,7 @@ Constants: `Text.CHAT_LINE` (player chat separator), `Text.CONSOLE_LINE` (consol
 
 ## Ignoring Messages
 
-Any message with the value `"ignore"` (case-insensitive) is silently discarded. This applies to `tell`, `tellRaw`, `console`, `consoleRaw`, `broadcast`, `broadcastRaw`, `tellCentered`, `tellLocalized`, and `tellLocalizedRaw`.
+Any message with the value `"ignore"` (case-insensitive) is silently discarded. This applies to `tell`, `tellRaw`, `console`, `consoleRaw`, `broadcast`, `broadcastRaw`, `tellCentered`, `tellLocalized`, `tellLocalizedRaw`, and `sendActionBar`.
 
 Useful for letting users disable messages in config files:
 

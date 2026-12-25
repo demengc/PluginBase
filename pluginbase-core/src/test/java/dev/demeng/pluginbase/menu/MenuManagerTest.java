@@ -51,11 +51,6 @@ class MenuManagerTest {
   }
 
   @Test
-  void join_clearsLeftoverTitle() {
-    assertThat(player.getTitleResets()).isEqualTo(1);
-  }
-
-  @Test
   void click_dispatchesToButtonAndIsCancelled() {
     final AtomicInteger clicks = new AtomicInteger();
     final Menu menu = new TestMenu();

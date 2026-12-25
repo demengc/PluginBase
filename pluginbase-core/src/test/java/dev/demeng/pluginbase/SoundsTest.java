@@ -83,6 +83,24 @@ class SoundsTest {
   }
 
   @Test
+  void configSection_missingVolumeAndPitch_useConfigDefaultsThenOne(final TestServerMock server) {
+    final TestPlayerMock player = server.addPlayer();
+    final YamlConfiguration config = new YamlConfiguration();
+    config.set("sound", "ENTITY_EXPERIENCE_ORB_PICKUP");
+    config.addDefault("volume", 0.5);
+
+    Sounds.playToPlayer(player, config);
+    Sounds.playToLocation(player.getLocation(), config);
+
+    assertThat(player.getHeardSounds())
+        .hasSize(2)
+        .allSatisfy(sound -> {
+          assertThat(sound.getVolume()).isEqualTo(0.5f);
+          assertThat(sound.getPitch()).isEqualTo(1f);
+        });
+  }
+
+  @Test
   void playToLocation_isHeardByPlayersInThatWorld(final TestServerMock server) {
     final WorldMock world = server.addSimpleWorld("arena");
     final TestPlayerMock inWorld = server.addPlayer();

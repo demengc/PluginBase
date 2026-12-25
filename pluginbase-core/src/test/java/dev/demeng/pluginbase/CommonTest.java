@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.demeng.pluginbase.item.ItemBuilder;
+import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestPlayerMock;
 import dev.demeng.pluginbase.testing.TestPlugin;
 import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -74,6 +78,60 @@ class CommonTest {
         .isEqualTo(
             "An internal error has occurred in TestPlugin. Check the console for more information.");
     assertThat(plugin.isEnabled()).isFalse();
+  }
+
+  @Test
+  void error_logsThrowableThroughPluginLogger(final TestPlugin plugin) {
+    final List<LogRecord> records = captureLogs(plugin.getLogger());
+    final Exception cause = new IllegalStateException("No connection");
+
+    Common.error(cause, "Database is down", false);
+
+    assertThat(records)
+        .singleElement()
+        .satisfies(record -> {
+          assertThat(record.getMessage()).contains("Database is down");
+          assertThat(record.getThrown()).isSameAs(cause);
+        });
+  }
+
+  @Test
+  void error_withoutPlugin_stillReports(final TestServerMock server) {
+    final TestPlayerMock player = server.addPlayer();
+    final TestPlugin plugin = (TestPlugin) BaseManager.getPlugin();
+    final Logger logger = Logger.getLogger("PluginBase");
+    final List<LogRecord> records = captureLogs(logger);
+    final Exception cause = new IllegalStateException("No connection");
+    server.drainConsole();
+    BaseManager.setPlugin(null);
+
+    try {
+      Common.error(cause, "Database is down", true, player);
+    } finally {
+      BaseManager.setPlugin(plugin);
+    }
+
+    assertThat(records).extracting(LogRecord::getThrown).containsExactly(cause);
+    assertThat(server.drainConsole()).contains("Description: Database is down");
+    assertThat(player.nextPlainMessage()).startsWith("An internal error has occurred");
+  }
+
+  private static List<LogRecord> captureLogs(final Logger logger) {
+    final List<LogRecord> records = new ArrayList<>();
+    logger.addHandler(
+        new Handler() {
+          @Override
+          public void publish(final LogRecord record) {
+            records.add(record);
+          }
+
+          @Override
+          public void flush() {}
+
+          @Override
+          public void close() {}
+        });
+    return records;
   }
 
   @Test

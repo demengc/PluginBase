@@ -101,7 +101,8 @@ public final class Sounds {
    * Plays the sound in the configuration section to the player.
    *
    * @param player The player that will hear the sound
-   * @param section The configuration section containing the sound
+   * @param section The configuration section containing the {@code sound}, and optionally its
+   *     {@code volume} and {@code pitch}, which are 1 if missing
    * @throws NullPointerException If the section has no {@code sound} key; use {@code "none"} to
    *     play nothing
    */
@@ -109,8 +110,8 @@ public final class Sounds {
     playToPlayer(
         player,
         Objects.requireNonNull(section.getString("sound"), "Sound to play is null"),
-        (float) section.getDouble("volume"),
-        (float) section.getDouble("pitch"));
+        getOrOne(section, "volume"),
+        getOrOne(section, "pitch"));
   }
 
   /**
@@ -146,7 +147,8 @@ public final class Sounds {
    * Plays the sound in the configuration section to the location.
    *
    * @param loc The location to play the sound
-   * @param section The configuration section containing the sound
+   * @param section The configuration section containing the {@code sound}, and optionally its
+   *     {@code volume} and {@code pitch}, which are 1 if missing
    * @throws NullPointerException If the section has no {@code sound} key; use {@code "none"} to
    *     play nothing
    */
@@ -154,8 +156,8 @@ public final class Sounds {
     playToLocation(
         loc,
         Objects.requireNonNull(section.getString("sound"), "Sound to play is null"),
-        (float) section.getDouble("volume"),
-        (float) section.getDouble("pitch"));
+        getOrOne(section, "volume"),
+        getOrOne(section, "pitch"));
   }
 
   /**
@@ -208,6 +210,11 @@ public final class Sounds {
   public static void playCustomToLocation(
       final Location loc, final String sound, final float volume, final float pitch) {
     Objects.requireNonNull(loc.getWorld(), "World is null").playSound(loc, sound, volume, pitch);
+  }
+
+  private static float getOrOne(final ConfigurationSection section, final String key) {
+    // getDouble(key, 1) would skip the value from the configuration's defaults.
+    return section.contains(key) ? (float) section.getDouble(key) : 1f;
   }
 
   private static @Nullable Sound resolveVanilla(final String soundName, final String lowerName) {

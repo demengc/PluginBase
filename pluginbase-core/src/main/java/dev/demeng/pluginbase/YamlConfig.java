@@ -73,7 +73,7 @@ public class YamlConfig {
     }
 
     this.file = configFile;
-    this.config = YamlConfiguration.loadConfiguration(file);
+    this.config = new YamlConfiguration();
     reload();
   }
 

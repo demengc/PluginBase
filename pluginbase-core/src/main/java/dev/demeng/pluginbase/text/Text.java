@@ -45,8 +45,12 @@ import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.title.Title;
+import net.md_5.bungee.api.ChatMessageType;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Server;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jspecify.annotations.Nullable;
@@ -65,8 +69,10 @@ import org.jspecify.annotations.Nullable;
  *   <li>{@link #legacySerialize(Component)}
  *   <li>{@link #tellComponent(Player, Component)}
  *   <li>{@link #tell(CommandSender, String)} (and its {@code tellRaw}/{@code tellLocalized}
- *       siblings, including the {@link TagResolver} overloads) <i>only</i> when the message starts
- *       with the {@code "mini:"} prefix
+ *       siblings), {@link #broadcast(String, String)}, {@link #broadcastRaw(String, String)},
+ *       {@link #sendActionBar(Player, String)} and {@link #sendTitle(Player, String, String)},
+ *       including the {@link TagResolver} overloads, <i>only</i> when the message starts with the
+ *       {@code "mini:"} prefix
  * </ul>
  *
  * <p>Plugins that target both Paper and Spigot should guard these calls with {@link
@@ -874,9 +880,9 @@ public final class Text {
   }
 
   /**
-   * Sends a colored and centered message. May not work if the player has changed their chat size,
-   * used a custom font (resource pack), or if the message contains HEX colors. Any message equaling
-   * null or IGNORE_MESSAGE_VALUE (ignore case) will be ignored.
+   * Sends a colored and centered message. May not work if the player has changed their chat size or
+   * uses a custom font (resource pack). Any message equaling null or {@link #IGNORE_MESSAGE_VALUE}
+   * (ignore case) will be ignored.
    *
    * @param player The player that will receive the message
    * @param str The message to send
@@ -906,7 +912,12 @@ public final class Text {
 
       } else if (previousCode) {
         previousCode = false;
-        isBold = c == 'l' || c == 'L';
+        isBold =
+            switch (Character.toLowerCase(c)) {
+              case 'l' -> true;
+              case 'k', 'm', 'n', 'o' -> isBold;
+              default -> false;
+            };
 
       } else {
         final DefaultFontInfo dfi = DefaultFontInfo.getDefaultFontInfo(c);
@@ -934,6 +945,9 @@ public final class Text {
    * Broadcasts the message after coloring and formatting it. Any message equaling null or {@link
    * #IGNORE_MESSAGE_VALUE} (ignore case) will be ignored.
    *
+   * <p>Messages starting with {@code "mini:"} are parsed with MiniMessage as in {@link
+   * #tell(CommandSender, String)}, so they must not contain text from untrusted sources.
+   *
    * @param permission The permission players must have in order to see this broadcast, or null if
    *     the broadcast should be seen by everyone
    * @param str The message to send
@@ -941,6 +955,10 @@ public final class Text {
   public static void broadcast(@Nullable final String permission, @Nullable final String str) {
 
     if (str == null || str.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
+      return;
+    }
+
+    if (attemptBroadcastMini(permission, str, true)) {
       return;
     }
 
@@ -954,7 +972,8 @@ public final class Text {
 
   /**
    * Broadcasts a colorized message without the prefix. Any message equaling null or {@link
-   * #IGNORE_MESSAGE_VALUE} (ignore case) will be ignored.
+   * #IGNORE_MESSAGE_VALUE} (ignore case) will be ignored. Messages starting with {@code "mini:"}
+   * are parsed with MiniMessage.
    *
    * @param permission The permission players must have in order to see this broadcast, or null if
    *     the broadcast should be seen by everyone
@@ -964,6 +983,10 @@ public final class Text {
   public static void broadcastRaw(@Nullable final String permission, @Nullable final String str) {
 
     if (str == null || str.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
+      return;
+    }
+
+    if (attemptBroadcastMini(permission, str, false)) {
       return;
     }
 
@@ -980,7 +1003,9 @@ public final class Text {
   // ---------------------------------------------------------------------------------
 
   /**
-   * Sends the title to the player.
+   * Sends the title to the player. A title or subtitle starting with {@code "mini:"} is parsed with
+   * MiniMessage, and either can use it without the other. Text from untrusted sources must not be
+   * part of a {@code "mini:"} title.
    *
    * @param player The player who should receive the title
    * @param title The title to send, or null for none
@@ -992,7 +1017,9 @@ public final class Text {
   }
 
   /**
-   * Sends the title to the player.
+   * Sends the title to the player. A title or subtitle starting with {@code "mini:"} is parsed with
+   * MiniMessage, and either can use it without the other. Text from untrusted sources must not be
+   * part of a {@code "mini:"} title.
    *
    * @param player The player who should receive the title
    * @param title The title to send, or null for none
@@ -1008,6 +1035,16 @@ public final class Text {
       final int fadeIn,
       final int stay,
       final int fadeOut) {
+
+    if (isMini(title) || isMini(subtitle)) {
+      try {
+        AdventureBridge.sendTitle(player, title, subtitle, fadeIn, stay, fadeOut);
+      } catch (final LinkageError e) {
+        throw miniUnsupported(e);
+      }
+      return;
+    }
+
     player.sendTitle(colorize(title), colorize(subtitle), fadeIn, stay, fadeOut);
   }
 
@@ -1021,19 +1058,112 @@ public final class Text {
   }
 
   // ---------------------------------------------------------------------------------
+  // ACTION BAR
+  // ---------------------------------------------------------------------------------
+
+  /**
+   * Shows a colorized message above the player's hotbar, without the prefix. An empty string clears
+   * the action bar. Any message equaling null or {@link #IGNORE_MESSAGE_VALUE} (ignore case) will
+   * be ignored.
+   *
+   * <p>Messages starting with {@code "mini:"} are parsed with MiniMessage. Pass values from
+   * untrusted sources through {@link #sendActionBar(Player, String, TagResolver...)} instead of
+   * concatenating them.
+   *
+   * @param player The player that will see the message
+   * @param str The message to show
+   */
+  public static void sendActionBar(final Player player, @Nullable final String str) {
+
+    if (str == null || str.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
+      return;
+    }
+
+    if (!isMini(str)) {
+      sendLegacyActionBar(player, colorize(str));
+      return;
+    }
+
+    try {
+      AdventureBridge.sendActionBar(player, stripMiniPrefix(str));
+    } catch (final LinkageError e) {
+      throw miniUnsupported(e);
+    }
+  }
+
+  /**
+   * Shows a colorized message above the player's hotbar, without the prefix, resolving MiniMessage
+   * tags in {@code "mini:"} messages with the given resolvers. Any message equaling null or {@link
+   * #IGNORE_MESSAGE_VALUE} (ignore case) will be ignored.
+   *
+   * @param player The player that will see the message
+   * @param str The message to show
+   * @param resolvers The tag resolvers to use when parsing a {@code "mini:"} message
+   * @see #sendActionBar(Player, String)
+   * @see #tell(CommandSender, String, TagResolver...)
+   */
+  public static void sendActionBar(
+      final Player player, @Nullable final String str, final TagResolver... resolvers) {
+
+    if (str == null || str.equalsIgnoreCase(IGNORE_MESSAGE_VALUE)) {
+      return;
+    }
+
+    if (!isMini(str)) {
+      sendLegacyActionBar(player, colorize(str));
+      return;
+    }
+
+    try {
+      AdventureBridge.sendActionBar(player, stripMiniPrefix(str), resolvers);
+    } catch (final LinkageError e) {
+      throw miniUnsupported(e);
+    }
+  }
+
+  private static void sendLegacyActionBar(final Player player, final String legacy) {
+    player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy(legacy));
+  }
+
+  // ---------------------------------------------------------------------------------
   // INTERNAL
   // ---------------------------------------------------------------------------------
 
-  @SuppressWarnings("BooleanMethodIsAlwaysInverted")
-  private static boolean attemptTellMini(
-      final CommandSender sender, final String str, final boolean prefixed) {
+  private static boolean isMini(@Nullable final String str) {
+    return str != null && str.startsWith(MINI_PREFIX);
+  }
 
-    if (!str.startsWith(MINI_PREFIX)) {
+  private static String stripMiniPrefix(final String str) {
+    return str.substring(MINI_PREFIX.length());
+  }
+
+  private static boolean attemptBroadcastMini(
+      @Nullable final String permission, final String str, final boolean prefixed) {
+
+    if (!isMini(str)) {
       return false;
     }
 
     try {
-      AdventureBridge.sendMini(sender, str.substring(MINI_PREFIX.length()), prefixed);
+      AdventureBridge.broadcastMini(permission, stripMiniPrefix(str), prefixed);
+    } catch (final LinkageError e) {
+      throw miniUnsupported(e);
+    }
+    return true;
+  }
+
+  // Not merged with the varargs overload: creating its array loads TagResolver, which fails on
+  // Spigot even for messages without MiniMessage.
+  @SuppressWarnings("BooleanMethodIsAlwaysInverted")
+  private static boolean attemptTellMini(
+      final CommandSender sender, final String str, final boolean prefixed) {
+
+    if (!isMini(str)) {
+      return false;
+    }
+
+    try {
+      AdventureBridge.sendMini(sender, stripMiniPrefix(str), prefixed);
     } catch (final LinkageError e) {
       throw miniUnsupported(e);
     }
@@ -1047,12 +1177,12 @@ public final class Text {
       final boolean prefixed,
       final TagResolver... resolvers) {
 
-    if (!str.startsWith(MINI_PREFIX)) {
+    if (!isMini(str)) {
       return false;
     }
 
     try {
-      AdventureBridge.sendMini(sender, str.substring(MINI_PREFIX.length()), prefixed, resolvers);
+      AdventureBridge.sendMini(sender, stripMiniPrefix(str), prefixed, resolvers);
     } catch (final LinkageError e) {
       throw miniUnsupported(e);
     }
@@ -1061,8 +1191,7 @@ public final class Text {
 
   private static UnsupportedOperationException miniUnsupported(final LinkageError e) {
     return new UnsupportedOperationException(
-        "Text.tell(...) with 'mini:' prefix requires Paper (Adventure is not available on Spigot)",
-        e);
+        "The 'mini:' prefix requires Paper (Adventure is not available on Spigot)", e);
   }
 
   private static final class AdventureBridge {
@@ -1098,6 +1227,61 @@ public final class Text {
         final boolean prefixed,
         final TagResolver... resolvers) {
       tell(sender, prefixed ? prefixMini(mini, resolvers) : MINI.deserialize(mini, resolvers));
+    }
+
+    static void broadcastMini(
+        @Nullable final String permission, final String mini, final boolean prefixed) {
+      final Component component = prefixed ? prefixMini(mini) : MINI.deserialize(mini);
+      final String recipients = permission == null ? Server.BROADCAST_CHANNEL_USERS : permission;
+
+      try {
+        // Paper only, so missing from the API this is compiled against. Sending to each player
+        // instead would skip BroadcastMessageEvent, which legacy broadcasts fire.
+        Server.class
+            .getMethod("broadcast", Component.class, String.class)
+            .invoke(Bukkit.getServer(), component, recipients);
+      } catch (final NoSuchMethodException e) {
+        Bukkit.broadcast(legacySerialize(component), recipients);
+      } catch (final ReflectiveOperationException e) {
+        throw new IllegalStateException("Could not broadcast message", e);
+      }
+    }
+
+    static void sendActionBar(
+        final Player player, final String mini, final TagResolver... resolvers) {
+      final Component component = MINI.deserialize(mini, resolvers);
+      if (player instanceof Audience audience) {
+        audience.sendActionBar(component);
+      } else {
+        sendLegacyActionBar(player, legacySerialize(component));
+      }
+    }
+
+    static void sendTitle(
+        final Player player,
+        @Nullable final String title,
+        @Nullable final String subtitle,
+        final int fadeIn,
+        final int stay,
+        final int fadeOut) {
+      final Component titleComponent = parseTitle(title);
+      final Component subtitleComponent = parseTitle(subtitle);
+      if (player instanceof Audience audience) {
+        audience.showTitle(Title.title(titleComponent, subtitleComponent, fadeIn, stay, fadeOut));
+      } else {
+        player.sendTitle(
+            legacySerialize(titleComponent),
+            legacySerialize(subtitleComponent),
+            fadeIn,
+            stay,
+            fadeOut);
+      }
+    }
+
+    private static Component parseTitle(@Nullable final String str) {
+      return str != null && isMini(str)
+          ? MINI.deserialize(stripMiniPrefix(str))
+          : LegacyComponentSerializer.legacySection().deserialize(colorize(str));
     }
 
     /**

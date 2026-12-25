@@ -28,6 +28,7 @@ import com.google.common.primitives.Doubles;
 import com.google.common.primitives.Floats;
 import com.google.common.primitives.Ints;
 import com.google.common.primitives.Longs;
+import dev.demeng.pluginbase.exceptions.BaseException;
 import dev.demeng.pluginbase.exceptions.PluginErrorException;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.text.Text;
@@ -38,6 +39,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.IntConsumer;
 import java.util.function.UnaryOperator;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.stream.IntStream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -47,6 +50,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.Nullable;
 
 /** Commonly used methods and utilities. */
@@ -63,7 +67,7 @@ public final class Common {
    * @return The name of the plugin
    */
   public static String getName() {
-    return BaseManager.getPlugin().getDescription().getName();
+    return BaseManager.getPlugin().getName();
   }
 
   /**
@@ -81,8 +85,12 @@ public final class Common {
    * @return The error message, naming the plugin
    */
   public static String getPlayersErrorMessage() {
+    return getPlayersErrorMessage(getName());
+  }
+
+  private static String getPlayersErrorMessage(final String name) {
     return "&6An internal error has occurred in "
-        + getName()
+        + name
         + ". Check the console for more information.";
   }
 
@@ -298,9 +306,12 @@ public final class Common {
   }
 
   /**
-   * Reports an error in the plugin.
+   * Reports an error in the plugin. The throwable is logged with its stack trace through the
+   * plugin's logger, followed by a summary in the console. If the plugin is not set (such as after
+   * it has been disabled), the error is reported under the name PluginBase and {@code disable} has
+   * no effect.
    *
-   * @param throwable The throwable
+   * @param throwable The throwable to log, or null if there is none
    * @param description A brief description of the error
    * @param disable If the plugin should be disabled
    * @param players Any players associated with this error, a message will be sent to them
@@ -311,22 +322,34 @@ public final class Common {
       final boolean disable,
       final CommandSender... players) {
 
+    final JavaPlugin plugin = getPluginIfSet();
+    final String name = plugin == null ? "PluginBase" : plugin.getName();
+
     if (throwable != null) {
-      throwable.printStackTrace();
+      final Logger logger = plugin == null ? Logger.getLogger(name) : plugin.getLogger();
+      logger.log(Level.SEVERE, description, throwable);
     }
 
     Text.consoleRaw("&4" + Text.CONSOLE_LINE);
-    Text.consoleRaw("&cAn internal error has occurred in " + Common.getName() + ".");
+    Text.consoleRaw("&cAn internal error has occurred in " + name + ".");
     Text.consoleRaw("&cDescription: &6" + description);
     Text.consoleRaw("&cContact the plugin author if you cannot fix this issue.");
     Text.consoleRaw("&4" + Text.CONSOLE_LINE);
 
     Arrays.stream(players)
         .filter(Player.class::isInstance)
-        .forEach(p -> Text.tellRaw(p, getPlayersErrorMessage()));
+        .forEach(p -> Text.tellRaw(p, getPlayersErrorMessage(name)));
 
-    if (disable && Bukkit.getPluginManager().isPluginEnabled(BaseManager.getPlugin())) {
-      Bukkit.getPluginManager().disablePlugin(BaseManager.getPlugin());
+    if (disable && plugin != null && Bukkit.getPluginManager().isPluginEnabled(plugin)) {
+      Bukkit.getPluginManager().disablePlugin(plugin);
+    }
+  }
+
+  private static @Nullable JavaPlugin getPluginIfSet() {
+    try {
+      return BaseManager.getPlugin();
+    } catch (final BaseException ex) {
+      return null;
     }
   }
 

@@ -3,6 +3,8 @@ package dev.demeng.pluginbase.text;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 import dev.demeng.pluginbase.BaseSettings;
 import dev.demeng.pluginbase.plugin.BaseManager;
@@ -11,6 +13,8 @@ import dev.demeng.pluginbase.testing.TestPlayerMock;
 import dev.demeng.pluginbase.testing.TestPlugin;
 import dev.demeng.pluginbase.testing.TestServerMock;
 import net.kyori.adventure.text.Component;
+import net.md_5.bungee.api.ChatMessageType;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -107,14 +111,41 @@ class TextTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"MMMMMMMMMM, 31", "&lMMMMMMMMMM, 30"})
-  void tellCentered_padsByRenderedWidthIncludingBold(
+  @CsvSource({
+    "MMMMMMMMMM, 31",
+    "&lMMMMMMMMMM, 30",
+    "&l&nMMMMMMMMMM, 30",
+    "&l&cMMMMMMMMMM, 31",
+    "<#FF5733>MMMMMMMMMM, 31",
+    "<#FF5733>&lMMMMMMMMMM, 30",
+    "&l<#FF5733>MMMMMMMMMM, 31",
+    "tttttttttt, 34",
+    "~~~~~~~~~~, 30",
+  })
+  void tellCentered_padsByRenderedWidth(
       final String input, final int spaces, final TestServerMock server) {
     final TestPlayerMock player = server.addPlayer();
 
     Text.tellCentered(player, input);
 
-    assertThat(player.nextPlainMessage()).isEqualTo(" ".repeat(spaces) + "MMMMMMMMMM");
+    assertThat(player.nextPlainMessage()).isEqualTo(" ".repeat(spaces) + Text.strip(input));
+  }
+
+  @Test
+  void sendActionBar_colorizesWithoutPrefixAndSkipsIgnoreAndNull() {
+    BaseManager.setBaseSettings(prefixSettings(true));
+    final Player player = mock(Player.class);
+    final Player.Spigot spigot = mock(Player.Spigot.class);
+    when(player.spigot()).thenReturn(spigot);
+
+    Text.sendActionBar(player, "&aLevel up");
+    Text.sendActionBar(player, "ignore");
+    Text.sendActionBar(player, null);
+    Text.sendActionBar(player, "");
+
+    verify(spigot).sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy("§aLevel up"));
+    verify(spigot).sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacy(""));
+    verifyNoMoreInteractions(spigot);
   }
 
   @ParameterizedTest

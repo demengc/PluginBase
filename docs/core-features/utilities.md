@@ -48,7 +48,7 @@ if (level != null) {
 | `hasPermission(CommandSender, String)` | Returns `true` if the sender has the permission, or if the permission is null/empty/`"none"`. |
 | `checkClass(String)` | Returns the `Class<?>` if it exists on the classpath, otherwise `null`. |
 | `forEachInt(String, IntConsumer)` | Parses an integer sequence (`"1"`, `"1-5"`, or `"1,3,7"`) and runs the consumer for each value. |
-| `error(Throwable, String, boolean, CommandSender...)` | Logs an error to console with a formatted block. Optionally disables the plugin and notifies players. |
+| `error(Throwable, String, boolean, CommandSender...)` | Logs the exception, if any, with its stack trace through the plugin's logger, then prints a summary to the console. Optionally disables the plugin and notifies players. |
 
 ```java
 Common.error(ex, "Failed to load data", true);
@@ -124,6 +124,8 @@ sounds:
 Sounds.playToPlayer(player, config.getConfigurationSection("sounds.levelup"));
 ```
 
+`volume` and `pitch` are optional and default to 1.
+
 ### Direct vanilla/custom methods
 
 These skip the name-based dispatch and accept typed arguments directly.
@@ -141,6 +143,39 @@ Sounds.playCustomToPlayer(player, "myplugin.reward", 1.0f, 1.0f);
 ```
 
 The direct custom methods take the raw sound name without the `custom:` prefix.
+
+## Chat input
+
+`ChatInputRequest` asks a player to type a value in chat, parses it, and asks again until the input is valid.
+
+```java
+ChatInputRequest.create(Common::checkInt)
+    .withTitle("&6Set Price")
+    .withSubtitle("&fType the new price in chat.")
+    .withInitialMessage("&eEnter a price, or &6cancel&e to go back.")
+    .withRetryMessage("That is not a number!")
+    .onFinish(price -> shop.setPrice(price))
+    .onExit(() -> new ShopMenu(shop).open(player))
+    .start(player)
+    .bindWith(this);
+```
+
+The parser passed to `create` returns `null` for invalid input. Everything else is optional:
+
+| Method | Default | Description |
+|---|---|---|
+| `withTitle(String)` | `&6Awaiting Input` | Title shown while waiting. |
+| `withSubtitle(String)` | `&fSee chat for details.` | Subtitle shown while waiting. |
+| `withInitialMessage(String)` | Empty line | Message sent when input is requested. |
+| `withRetryMessage(String)` | `Invalid input! Please try again.` | Message sent in red after invalid input. |
+| `withTimeoutMessage(String)` | `You did not respond in time!` | Message sent in red when the player types nothing for 5 minutes. |
+| `withExitValue(String)` | `cancel` | Input that cancels the request. Must match exactly, including case. |
+| `onFinish(Consumer)` | None | Receives the parsed value. The title is cleared first. It can start another request. |
+| `onExit(Runnable)` | None | Runs once when the request ends, whether it was answered, cancelled, timed out, or the player quit. |
+
+`start(Player)` returns a `Terminable`. Closing it cancels the request, and does nothing if the request has already ended. Bind it to the plugin so that open requests are cancelled on disable. One request can be started for several players at once.
+
+The player's messages are echoed back to them but never reach chat or the chat events, so other plugins can't see or change the input. If a player already has a request in progress, the next one asks for input once that one ends.
 
 ## UpdateChecker
 

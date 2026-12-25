@@ -3,13 +3,13 @@ package dev.demeng.pluginbase.input;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.demeng.pluginbase.Common;
+import dev.demeng.pluginbase.terminable.Terminable;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestPlayerMock;
 import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.bukkit.conversations.Conversation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -23,13 +23,11 @@ class ChatInputRequestTest {
 
   private TestServerMock server;
   private TestPlayerMock player;
-  private int titleResetsBeforeStart;
 
   @BeforeEach
   void setUp(final TestServerMock server) {
     this.server = server;
     this.player = server.addPlayer();
-    this.titleResetsBeforeStart = player.getTitleResets();
   }
 
   private ChatInputRequest<Integer> request() {
@@ -52,13 +50,14 @@ class ChatInputRequestTest {
 
   @Test
   void validInput_passesParsedValueToConsumerAndExits() {
-    request().start(player);
+    final Terminable handle = request().start(player);
 
     player.acceptConversationInput("42");
 
     assertThat(accepted).containsExactly(42);
     assertThat(exits).hasValue(1);
-    assertThat(player.getTitleResets()).isGreaterThan(titleResetsBeforeStart);
+    assertThat(handle.isClosed()).isTrue();
+    assertThat(player.getShownTitle()).isNull();
   }
 
   @Test
@@ -85,7 +84,7 @@ class ChatInputRequestTest {
 
     assertThat(accepted).isEmpty();
     assertThat(exits).hasValue(1);
-    assertThat(player.getTitleResets()).isGreaterThan(titleResetsBeforeStart);
+    assertThat(player.getShownTitle()).isNull();
   }
 
   @Test
@@ -123,17 +122,69 @@ class ChatInputRequestTest {
   }
 
   @Test
-  void abandoningReturnedConversation_cancelsRequest() {
-    final Conversation conversation = request().start(player);
+  void close_cancelsRequestOnce() throws Exception {
+    final Terminable handle = request().start(player);
     player.nextPlainMessage();
+    assertThat(handle.isClosed()).isFalse();
 
-    conversation.abandon();
+    handle.close();
+    handle.close();
     player.acceptConversationInput("5");
 
-    assertThat(conversation.getState()).isEqualTo(Conversation.ConversationState.ABANDONED);
+    assertThat(handle.isClosed()).isTrue();
     assertThat(exits).hasValue(1);
     assertThat(accepted).isEmpty();
     assertThat(player.nextPlainMessage()).as("no timeout message").isNull();
-    assertThat(player.getTitleResets()).isGreaterThan(titleResetsBeforeStart);
+    assertThat(player.getShownTitle()).isNull();
+  }
+
+  @Test
+  void close_afterCompletion_doesNothing() throws Exception {
+    final Terminable handle = request().start(player);
+    player.acceptConversationInput("1");
+    player.sendTitle("Unrelated", "", 0, 20, 0);
+
+    handle.close();
+
+    assertThat(exits).hasValue(1);
+    assertThat(player.getShownTitle()).isEqualTo("Unrelated");
+  }
+
+  @Test
+  void consumerStartingAnotherRequest_keepsItsTitleAndTakesNextInput() {
+    final List<Integer> second = new ArrayList<>();
+    request()
+        .onFinish(value -> {
+          accepted.add(value);
+          request().withTitle("&6Second").onFinish(second::add).start(player);
+        })
+        .start(player);
+
+    player.acceptConversationInput("1");
+    assertThat(accepted).containsExactly(1);
+    assertThat(exits).hasValue(1);
+    assertThat(player.getShownTitle()).isEqualTo("§6Second");
+
+    player.acceptConversationInput("2");
+    assertThat(accepted).containsExactly(1);
+    assertThat(second).containsExactly(2);
+    assertThat(exits).hasValue(2);
+    assertThat(player.getShownTitle()).isNull();
+  }
+
+  @Test
+  void throwingConsumer_isReportedAndStillEndsRequest() {
+    final Terminable handle =
+        request()
+            .onFinish(value -> {
+              throw new IllegalStateException("Consumer failed");
+            })
+            .start(player);
+
+    player.acceptConversationInput("1");
+
+    assertThat(handle.isClosed()).isTrue();
+    assertThat(exits).hasValue(1);
+    assertThat(server.drainConsole()).contains("Description: Error whilst handling chat input.");
   }
 }
