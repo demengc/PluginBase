@@ -26,6 +26,7 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.BeforeEach;
@@ -196,8 +197,11 @@ class MenuManagerTest {
 
   @Test
   void quit_cleansUpMenuOpenedAfterEvent() {
-    player.disconnect();
+    server
+        .getPluginManager()
+        .callEvent(new PlayerQuitEvent(player, "", PlayerQuitEvent.QuitReason.DISCONNECTED));
     new TestMenu().open(player);
+    assertThat(MenuManager.getOpenedMenus()).isNotEmpty();
 
     server.getScheduler().performOneTick();
 

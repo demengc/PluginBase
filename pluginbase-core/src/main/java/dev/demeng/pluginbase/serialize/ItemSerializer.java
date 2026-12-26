@@ -109,7 +109,8 @@ public class ItemSerializer {
 
   /**
    * Serializes the item stack into the configuration section. The configuration file is not saved
-   * after serialization.
+   * after serialization. If the configuration uses {@code copyDefaults}, Bukkit adds its defaults
+   * for the section to the saved item.
    *
    * <p>The names and lore are written as editable text if that text recreates them exactly. Text
    * that it cannot recreate, such as custom fonts, translations or a literal {@code &} before a
