@@ -2,6 +2,7 @@ package dev.demeng.pluginbase.locale;
 
 import static dev.demeng.pluginbase.testing.TestConfigs.yaml;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.demeng.pluginbase.locale.reader.ConfigLocaleReader;
 import java.io.IOException;
@@ -11,14 +12,22 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.ListResourceBundle;
 import java.util.Locale;
+import java.util.ResourceBundle;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class SimpleTranslatorTest {
 
@@ -112,6 +121,106 @@ class SimpleTranslatorTest {
     assertThat(translator.get("greeting", Locale.CANADA_FRENCH)).isEqualTo("Bonjour");
     assertThat(translator.get("farewell", Locale.CANADA_FRENCH)).isEqualTo("Bye");
     assertThat(translator.get("farewell", Locale.ROOT)).isEqualTo("Root");
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void addResourceBundle_isIndependentOfTheJavaBundleCache(
+      final boolean javaFirst, @TempDir final Path dir) throws IOException {
+    Files.writeString(dir.resolve("cached.properties"), "greeting=Root\nfarewell=Root");
+    Files.writeString(dir.resolve("cached_en.properties"), "farewell=Bye");
+    Files.writeString(dir.resolve("cached_fr.properties"), "greeting=Bonjour");
+
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toUri().toURL()}, null)) {
+      if (javaFirst) {
+        ResourceBundle.getBundle("cached", Locale.FRENCH, loader);
+      }
+      translator.addResourceBundle(loader, "cached");
+
+      assertThat(translator.get("farewell", Locale.FRENCH)).isEqualTo("Bye");
+      assertThat(ResourceBundle.getBundle("cached", Locale.FRENCH, loader).getString("farewell"))
+          .isEqualTo("Root");
+    }
+  }
+
+  @Test
+  void addResourceBundle_skipsMalformedFileWithWarning(@TempDir final Path dir) throws IOException {
+    Files.writeString(dir.resolve("damaged_fr.properties"), "greeting=\\u12");
+
+    assertSkippedWithWarning(dir);
+  }
+
+  @Test
+  void addResourceBundle_skipsUnreadableFileWithWarning(@TempDir final Path dir)
+      throws IOException {
+    final Path file = Files.writeString(dir.resolve("damaged_fr.properties"), "greeting=Bonjour");
+    assumeTrue(file.toFile().setReadable(false) && !Files.isReadable(file));
+
+    assertSkippedWithWarning(dir);
+  }
+
+  private void assertSkippedWithWarning(final Path dir) throws IOException {
+    Files.writeString(dir.resolve("damaged_en.properties"), "greeting=Hello");
+    final List<LogRecord> records = new ArrayList<>();
+    final Handler handler =
+        new Handler() {
+          @Override
+          public void publish(final LogRecord record) {
+            records.add(record);
+          }
+
+          @Override
+          public void flush() {}
+
+          @Override
+          public void close() {}
+        };
+    final Logger logger = Logger.getLogger(SimpleTranslator.class.getName());
+    logger.addHandler(handler);
+
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toUri().toURL()}, null)) {
+      translator.addResourceBundle(loader, "damaged", Locale.FRENCH, Locale.ENGLISH);
+    } finally {
+      logger.removeHandler(handler);
+    }
+
+    assertThat(translator.get("greeting", Locale.FRENCH)).isEqualTo("Hello");
+    assertThat(records)
+        .singleElement()
+        .satisfies(record -> {
+          assertThat(record.getLevel()).isEqualTo(Level.WARNING);
+          assertThat(record.getMessage()).contains("damaged_fr");
+          assertThat(record.getThrown()).isNotNull();
+        });
+  }
+
+  @Test
+  void getArray_wrapsPlainStringOfPropertiesFile(@TempDir final Path dir) throws IOException {
+    Files.writeString(dir.resolve("array_en.properties"), "lore=Line 1\\nLine 2");
+
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {dir.toUri().toURL()}, null)) {
+      translator.addResourceBundle(loader, "array", Locale.ENGLISH);
+    }
+
+    assertThat(translator.getArray("lore")).containsExactly("Line 1\nLine 2");
+  }
+
+  @Test
+  void getArray_readsStringArrayOfResourceBundle() {
+    translator.add(
+        new ListResourceBundle() {
+          @Override
+          protected Object[][] getContents() {
+            return new Object[][] {{"lore", new String[] {"Line 1", "Line 2"}}};
+          }
+
+          @Override
+          public Locale getLocale() {
+            return Locale.ENGLISH;
+          }
+        });
+
+    assertThat(translator.getArray("lore")).containsExactly("Line 1", "Line 2");
   }
 
   @Test

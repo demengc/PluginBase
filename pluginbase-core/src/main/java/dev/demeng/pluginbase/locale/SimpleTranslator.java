@@ -34,11 +34,11 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -49,31 +49,8 @@ final class SimpleTranslator implements Translator {
   private static final List<LocaleReader> EMPTY_LIST = Collections.emptyList();
   private static final Logger LOGGER = Logger.getLogger(SimpleTranslator.class.getName());
 
-  private static final ResourceBundle.Control LOCALE_PARENTS =
+  private static final ResourceBundle.Control PROPERTIES =
       ResourceBundle.Control.getControl(ResourceBundle.Control.FORMAT_PROPERTIES);
-
-  /**
-   * Loads the bundle of exactly the given locale. By default, a bundle also contains the keys of
-   * its parents, which would hide the default locale behind the root bundle, and a missing locale
-   * resolves to the bundle of the JVM's own locale.
-   */
-  private static final ResourceBundle.Control EXACT_LOCALE =
-      new ResourceBundle.Control() {
-        @Override
-        public List<String> getFormats(final String baseName) {
-          return FORMAT_PROPERTIES;
-        }
-
-        @Override
-        public List<Locale> getCandidateLocales(final String baseName, final Locale locale) {
-          return List.of(locale);
-        }
-
-        @Override
-        public @Nullable Locale getFallbackLocale(final String baseName, final Locale locale) {
-          return null;
-        }
-      };
 
   private final ConcurrentHashMap<Locale, List<LocaleReader>> registeredBundles =
       new ConcurrentHashMap<>();
@@ -226,7 +203,8 @@ final class SimpleTranslator implements Translator {
   }
 
   /**
-   * Adds the bundles of each locale and its parents, once per bundle.
+   * Adds the bundles of each locale and its parents, once per bundle. A bundle that cannot be read
+   * is logged and skipped.
    *
    * @return Whether at least one bundle was found
    */
@@ -240,10 +218,28 @@ final class SimpleTranslator implements Translator {
     boolean found = false;
     for (final Locale candidate : candidates) {
       try {
-        add(ResourceBundle.getBundle(resourceBundle, candidate, loader, EXACT_LOCALE));
-        found = true;
-      } catch (final MissingResourceException ignored) {
-        // Not every locale has a bundle.
+        // ResourceBundle.getBundle shares its cache with the plugin's own calls, and adds the keys
+        // of the parents, which would hide the default locale behind the root bundle. Without the
+        // reload flag, a file that cannot be opened looks like a missing one.
+        final ResourceBundle bundle =
+            PROPERTIES.newBundle(
+                resourceBundle,
+                candidate,
+                ResourceBundle.Control.FORMAT_PROPERTIES.getFirst(),
+                loader,
+                true);
+        if (bundle != null) {
+          add(new ResourceBundleLocaleReader(bundle, candidate));
+          found = true;
+        }
+      } catch (final IOException | ReflectiveOperationException | IllegalArgumentException ex) {
+        LOGGER.log(
+            Level.WARNING,
+            ex,
+            () ->
+                "Could not read resource bundle \""
+                    + PROPERTIES.toBundleName(resourceBundle, candidate)
+                    + "\"");
       }
     }
     return found;
@@ -251,6 +247,6 @@ final class SimpleTranslator implements Translator {
 
   /** Lists the locale followed by its parents, such as fr_CA, fr and the root. */
   private static Stream<Locale> withParents(final Locale locale) {
-    return LOCALE_PARENTS.getCandidateLocales("", locale).stream();
+    return PROPERTIES.getCandidateLocales("", locale).stream();
   }
 }

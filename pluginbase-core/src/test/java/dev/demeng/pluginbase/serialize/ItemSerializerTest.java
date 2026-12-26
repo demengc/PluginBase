@@ -131,6 +131,27 @@ class ItemSerializerTest {
   }
 
   @Test
+  void deserialize_usesConfigurationDefaults() {
+    final YamlConfiguration config = yaml("item: {name: Sword}");
+    config.setDefaults(yaml("item: {material: DIAMOND, amount: 17}"));
+
+    final ItemStack item = ItemSerializer.deserialize(config.getConfigurationSection("item"));
+
+    assertThat(item.getType()).isEqualTo(Material.DIAMOND);
+    assertThat(item.getAmount()).isEqualTo(17);
+  }
+
+  @Test
+  void deserialize_usesEnchantsFromConfigurationDefaults() {
+    final YamlConfiguration config = yaml("item: {material: DIAMOND_SWORD}");
+    config.setDefaults(yaml("item: {enchants: {sharpness: 3}}"));
+
+    final ItemStack item = ItemSerializer.deserialize(config.getConfigurationSection("item"));
+
+    assertThat(item.getEnchantmentLevel(Enchantment.SHARPNESS)).isEqualTo(3);
+  }
+
+  @Test
   void deserialize_allowsLevelsAboveVanillaMaximum() {
     final ItemStack item =
         ItemSerializer.deserialize(yaml("material: STICK\nenchants: {sharpness: 1000}"));

@@ -30,9 +30,11 @@ import java.util.ResourceBundle;
 final class ResourceBundleLocaleReader implements LocaleReader {
 
   private final ResourceBundle resourceBundle;
+  private final Locale locale;
 
-  public ResourceBundleLocaleReader(final ResourceBundle resourceBundle) {
+  ResourceBundleLocaleReader(final ResourceBundle resourceBundle, final Locale locale) {
     this.resourceBundle = resourceBundle;
+    this.locale = locale;
   }
 
   @Override
@@ -47,11 +49,13 @@ final class ResourceBundleLocaleReader implements LocaleReader {
 
   @Override
   public String[] getArray(final String key) {
-    return resourceBundle.getStringArray(key);
+    return resourceBundle.getObject(key) instanceof String[] array
+        ? array
+        : new String[] {resourceBundle.getString(key)};
   }
 
   @Override
   public Locale getLocale() {
-    return resourceBundle.getLocale();
+    return locale;
   }
 }
