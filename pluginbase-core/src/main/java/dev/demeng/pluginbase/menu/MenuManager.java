@@ -109,7 +109,8 @@ public class MenuManager implements TerminableModule {
    * Opens a menu for a player. The player's session is recorded only if the menu's inventory is the
    * player's open top inventory once {@link Player#openInventory(Inventory)} returns, so an open
    * cancelled by another listener leaves no session behind. Reopening the menu the player already
-   * has open keeps the session and does not call {@link IMenu#onClose(InventoryCloseEvent)}.
+   * has open keeps the session and does not call {@link IMenu#onClose(InventoryCloseEvent)}. Does
+   * nothing if the player is offline.
    *
    * @param menu The menu to open
    * @param player The player to open the menu for
@@ -133,6 +134,10 @@ public class MenuManager implements TerminableModule {
   }
 
   private static void open(final Menu menu, final Player player, final boolean replacing) {
+    if (!player.isOnline()) {
+      return;
+    }
+
     final UUID playerUuid = player.getUniqueId();
     final UUID menuUuid = menu.getUuid();
     final UUID previousUuid = openedMenus.get(playerUuid);
