@@ -4,6 +4,7 @@ import static dev.demeng.pluginbase.testing.TestConfigs.yaml;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.demeng.pluginbase.BaseSettings;
+import dev.demeng.pluginbase.locale.Locales;
 import dev.demeng.pluginbase.locale.reader.ConfigLocaleReader;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
@@ -47,6 +48,33 @@ class TextLocalizationTest {
 
     assertThat(Text.localized("welcome", player, "Pierre")).isEqualTo("Bienvenue, Pierre !");
     assertThat(Text.localized("english-only", player)).isEqualTo("Only English");
+  }
+
+  @Test
+  void localized_usesRegionOfPlayerLocaleBeforeItsParent(final TestServerMock server) {
+    BaseManager.getTranslator()
+        .add(
+            new ConfigLocaleReader(
+                yaml("welcome: \"Bienvenue chez nous, {0} !\""), Locale.CANADA_FRENCH));
+    final TestPlayerMock player = server.addPlayer("Pierre");
+
+    player.setLocale(Locale.CANADA_FRENCH);
+    assertThat(Text.localized("welcome", player, "Pierre"))
+        .isEqualTo("Bienvenue chez nous, Pierre !");
+    player.setLocale(Locale.FRANCE);
+    assertThat(Text.localized("welcome", player, "Pierre")).isEqualTo("Bienvenue, Pierre !");
+  }
+
+  @Test
+  void localized_usesBokmaalForNorwegianClients(final TestServerMock server) {
+    BaseManager.getTranslator()
+        .add(
+            new ConfigLocaleReader(
+                yaml("welcome: \"Velkommen, {0}!\""), Locales.NORWEGIAN_BOKMAAL));
+    final TestPlayerMock player = server.addPlayer("Kari");
+    player.setLocale(Locale.of("no", "NO"));
+
+    assertThat(Text.localized("welcome", player, "Kari")).isEqualTo("Velkommen, Kari!");
   }
 
   @Test

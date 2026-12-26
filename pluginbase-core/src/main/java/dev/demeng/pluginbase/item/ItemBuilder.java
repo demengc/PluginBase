@@ -137,7 +137,14 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder damage(final int damage) {
-    return meta(Damageable.class, meta -> meta.setDamage(damage));
+    // The meta of every item is Damageable, including items without durability.
+    return meta(
+        Damageable.class,
+        meta -> {
+          if (stack.getType().getMaxDurability() > 0 || meta.hasMaxDamage()) {
+            meta.setDamage(damage);
+          }
+        });
   }
 
   /**

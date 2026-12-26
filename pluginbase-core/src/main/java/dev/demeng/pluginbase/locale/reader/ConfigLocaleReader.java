@@ -63,6 +63,8 @@ public class ConfigLocaleReader implements LocaleReader {
 
   @Override
   public String[] getArray(final String key) {
-    return config.getStringList(key).toArray(new String[0]);
+    return config.isList(key)
+        ? config.getStringList(key).toArray(new String[0])
+        : new String[] {get(key)};
   }
 }

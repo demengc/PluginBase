@@ -96,7 +96,12 @@ public class MenuManager implements TerminableModule {
         .bindWith(consumer);
 
     Events.subscribe(PlayerQuitEvent.class, EventPriority.MONITOR)
-        .handler(event -> cleanup(event.getPlayer()))
+        .handler(event -> {
+          cleanup(event.getPlayer());
+          // The server ends chat input requests after this event, and a menu can reopen itself a
+          // tick after it is closed. Either can open a menu for the player who is leaving.
+          var _ = Schedulers.sync().runLater(() -> cleanup(event.getPlayer()), 1L);
+        })
         .bindWith(consumer);
   }
 

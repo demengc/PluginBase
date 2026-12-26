@@ -57,7 +57,6 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.inventory.meta.components.CustomModelDataComponent;
@@ -90,6 +89,22 @@ public class ItemSerializer {
   // Bukkit reads an item that it cannot deserialize as null, so an empty slot needs its own value.
   private static final String ENCODED_EMPTY_SLOT = "empty";
 
+  private static final List<String> OPTION_KEYS =
+      List.of(
+          "name",
+          "item-name",
+          "lore",
+          "enchants",
+          "flags",
+          "glow",
+          "unbreakable",
+          "damage",
+          "hide-tooltip",
+          "item-model",
+          "custom-model-data",
+          "skull",
+          "item");
+
   private static final Pattern COLOR_PATTERN = Pattern.compile("#[A-Fa-f0-9]{6}");
 
   /**
@@ -104,23 +119,8 @@ public class ItemSerializer {
    * @param section The section the item stack will be serialized into
    */
   public static void serialize(final ItemStack stack, final ConfigurationSection section) {
-    for (final String key :
-        List.of(
-            "name",
-            "item-name",
-            "lore",
-            "enchants",
-            "flags",
-            "glow",
-            "unbreakable",
-            "damage",
-            "hide-tooltip",
-            "item-model",
-            "custom-model-data",
-            "skull",
-            "item")) {
-      section.set(key, null);
-    }
+    OPTION_KEYS.forEach(key -> section.set(key, null));
+    final boolean hasDefaults = OPTION_KEYS.stream().anyMatch(section::contains);
     section.set("material", stack.getType().name());
     section.set("amount", stack.getAmount());
 
@@ -138,7 +138,8 @@ public class ItemSerializer {
         rest = extractText(rest, section, "lore", meta.getLore());
       }
     }
-    if (!rest.equals(new ItemStack(rest.getType()))) {
+    // The item key also keeps deserialize from adding the configuration's defaults to this item.
+    if (hasDefaults || !rest.equals(new ItemStack(rest.getType()))) {
       // Bukkit drops the key of an item that it cannot deserialize, but keeps the list around it.
       section.set("item", List.of(rest));
     }
@@ -174,7 +175,8 @@ public class ItemSerializer {
   /**
    * Deserializes the configuration section into an item stack.
    *
-   * @param section The configuration section to deserialize
+   * @param source The configuration section to deserialize. The configuration's defaults apply only
+   *     if the section itself has no {@code item} key
    * @param transformer The transformer for the names and lore in the section. Text kept under
    *     {@code item} is not transformed
    * @return The deserialized item stack
@@ -182,7 +184,8 @@ public class ItemSerializer {
    *     be read, such as when it was written on Paper and is read on Spigot
    */
   public static ItemStack deserialize(
-      final ConfigurationSection section, @Nullable final UnaryOperator<String> transformer) {
+      final ConfigurationSection source, @Nullable final UnaryOperator<String> transformer) {
+    final ConfigurationSection section = source.isSet("item") ? withoutDefaults(source) : source;
     final String skull = section.getString("skull");
     final ItemStack stack = readBaseItem(section, skull == null ? "BARRIER" : "PLAYER_HEAD");
     final ItemMeta meta = stack.getItemMeta();
@@ -193,16 +196,25 @@ public class ItemSerializer {
     applyText(section, meta, transformer);
     applyOptions(section, meta);
     stack.setItemMeta(meta);
-    if (!(meta instanceof SkullMeta) || skull == null || skull.isBlank()) {
-      return stack;
-    }
     final ItemBuilder builder = ItemBuilder.create(stack);
+    if (section.isInt("damage")) {
+      builder.damage(section.getInt("damage"));
+    }
+    if (!(meta instanceof SkullMeta) || skull == null || skull.isBlank()) {
+      return builder.get();
+    }
     if (skull.length() == 36) {
       return builder.skullOwner(UUID.fromString(skull)).get();
     }
     return skull.length() <= 16
         ? builder.skullOwner(skull).get()
         : builder.skullTexture(skull).get();
+  }
+
+  private static ConfigurationSection withoutDefaults(final ConfigurationSection section) {
+    final YamlConfiguration copy = new YamlConfiguration();
+    section.getValues(false).forEach(copy::set);
+    return copy;
   }
 
   private static ItemStack readBaseItem(
@@ -274,7 +286,7 @@ public class ItemSerializer {
               ? List.of(line)
               : section.getStringList("lore");
       meta.setLore(
-          lore.stream().flatMap(line -> Arrays.stream(line.split("\\R", -1))).map(format).toList());
+          lore.stream().map(format).flatMap(line -> Arrays.stream(line.split("\\R", -1))).toList());
     }
   }
 
@@ -283,10 +295,8 @@ public class ItemSerializer {
       meta.setUnbreakable(section.getBoolean("unbreakable"));
     }
     if (section.isBoolean("glow")) {
-      meta.setEnchantmentGlintOverride(section.getBoolean("glow"));
-    }
-    if (section.isInt("damage") && meta instanceof Damageable damageable) {
-      damageable.setDamage(section.getInt("damage"));
+      // An explicit false would keep the item from stacking with items that have no override.
+      meta.setEnchantmentGlintOverride(section.getBoolean("glow") ? true : null);
     }
     if (section.isBoolean("hide-tooltip")) {
       meta.setHideTooltip(section.getBoolean("hide-tooltip"));

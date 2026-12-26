@@ -25,7 +25,6 @@
 package dev.demeng.pluginbase.text;
 
 import dev.demeng.pluginbase.BaseSettings.ColorScheme;
-import dev.demeng.pluginbase.locale.Locales;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import java.text.MessageFormat;
 import java.util.Arrays;
@@ -109,8 +108,9 @@ public final class Text {
   // ---------------------------------------------------------------------------------
 
   /**
-   * Gets the locale for the specified console or player. If the player's locale cannot be resolved,
-   * the sender is a console, or the sender is null, the default locale is returned.
+   * Gets the locale for the specified console or player, including the region of the player's
+   * client locale, such as {@code pt_BR}. If the player's locale cannot be resolved, the sender is
+   * a console, or the sender is null, the default locale is returned.
    *
    * @param sender The sender to get the locale of
    * @return The sender's locale or the default locale if the sender's locale could not be resolved
@@ -118,8 +118,8 @@ public final class Text {
   public static Locale getLocale(@Nullable final CommandSender sender) {
 
     if (sender instanceof Player player) {
-      final Locale locale = Locales.get(player.getLocale().trim());
-      if (locale != null) {
+      final Locale locale = Locale.forLanguageTag(player.getLocale().trim().replace('_', '-'));
+      if (!locale.equals(Locale.ROOT)) {
         return locale;
       }
     }

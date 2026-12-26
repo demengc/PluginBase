@@ -195,6 +195,17 @@ class MenuManagerTest {
   }
 
   @Test
+  void quit_cleansUpMenuOpenedAfterEvent() {
+    player.disconnect();
+    new TestMenu().open(player);
+
+    server.getScheduler().performOneTick();
+
+    assertThat(MenuManager.getOpenedMenus()).isEmpty();
+    assertThat(MenuManager.getMenus()).isEmpty();
+  }
+
+  @Test
   void pagedNavigation_movesBetweenPagesOnNextTickAndStopsAtEnds() {
     final PagedMenu menu = pagedMenu(10);
     final List<Menu> pages = menu.getPages();
