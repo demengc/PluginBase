@@ -26,19 +26,19 @@ int level = Keys.LEVEL.getOrDefault(player, 1);
 Keys.LEVEL.remove(player);
 ```
 
-| Method | Without a value |
+| Method | Description |
 |---|---|
-| `get(target)` | Returns `null` |
-| `getOrDefault(target, def)` | Returns the default |
-| `has(target)` | Returns `false` |
-| `set(target, value)` | Stores the value |
-| `remove(target)` | Does nothing |
+| `get(target)` | Returns the value, or `null` if there is none |
+| `getOrDefault(target, def)` | Returns the value, or the default if there is none |
+| `has(target)` | Checks if there is a value |
+| `set(target, value)` | Stores the value, replacing any existing one |
+| `remove(target)` | Removes the value |
 
 `get` throws an `IllegalArgumentException` if the stored value has another type or cannot be converted.
 
 ## Items
 
-The same methods accept an `ItemStack` and update its meta for you. Null and air items have no values. Calling `set` on air throws an `IllegalArgumentException`.
+The same methods accept an `ItemStack` and update its meta for you. Null and air items have no values, and `set` on air throws an `IllegalArgumentException`.
 
 ```java
 ItemStack sword = ItemBuilder.create(Material.DIAMOND_SWORD)

@@ -6,6 +6,8 @@ description: Interactive inventory GUIs with clickable items.
 
 PluginBase provides `Menu` for single-page inventories and `PagedMenu` for paginated inventories. Both extend `IMenu`, which handles opening and close callbacks. `MenuManager` is registered automatically by `BasePlugin`. When the plugin disables, it closes any menus players still have open, without calling `onClose`.
 
+Buttons show the item's names and lore, but hide details such as attributes and enchantments.
+
 ## Single-page menu
 
 Extend `Menu`, call `super(size, title)`, and populate buttons in the constructor or a helper method. Button actions run inside `InventoryClickEvent`. To open or close an inventory from a click, [schedule the change for the next tick](schedulers.md#sync-and-async-task-execution).
@@ -174,10 +176,6 @@ public class SimplePagedMenu extends PagedMenu {
 
 Use `addStaticButton(MenuButton)` or `addButton(int slot, ItemStack, Consumer)` after calling `fill()` to place a button on every page.
 
-## Button tooltips
-
-Menus hide item details such as attributes and enchantments on every button. The names and lore stay visible.
-
 ## MenuButton factory methods
 
 `MenuButton.create(...)` has several overloads:
@@ -192,7 +190,7 @@ Menus hide item details such as attributes and enchantments on every button. The
 
 ## Layout fill methods
 
-All fill methods only affect empty slots. They hide the tooltip of the fill item, except for `custom` fillers from a config, which keep it.
+All fill methods only affect empty slots. They hide the item's tooltip, except for `custom` fillers from a config.
 
 | Method | Parameters | Indexing |
 |---|---|---|

@@ -114,7 +114,6 @@ Pass `null` for either `title` or `subtitle` to send only one.
 
 ```java
 Text.sendActionBar(player, "&aLevel up!");
-Text.sendActionBar(player, "mini:<gradient:red:blue>Level up!</gradient>");
 Text.sendActionBar(player, "");
 ```
 
@@ -122,7 +121,7 @@ Text.sendActionBar(player, "");
 
 ## MiniMessage
 
-Prefix any message string with `"mini:"` to parse it as [MiniMessage](https://docs.papermc.io/adventure/minimessage/) instead of legacy color codes. This works with `tell`, `tellRaw`, `tellLocalized`, `tellLocalizedRaw`, `broadcast`, and `broadcastRaw`, for players and the console alike, and with `sendTitle` and `sendActionBar`. A title and its subtitle are parsed separately, so either can use the prefix without the other.
+Prefix any message string with `"mini:"` to parse it as [MiniMessage](https://docs.papermc.io/adventure/minimessage/) instead of legacy color codes. This works with `tell`, `tellRaw`, `tellLocalized`, `tellLocalizedRaw`, `broadcast`, `broadcastRaw`, `sendTitle`, and `sendActionBar`.
 
 ```java
 Text.tell(player, "mini:<gradient:red:blue>Rainbow text!</gradient>");
@@ -261,10 +260,11 @@ protected void enable() {
 }
 ```
 
-`addResourceBundle(String)` automatically scans for all locales defined in `Locales`. A locale without its own file uses the file of its parent locale, such as `messages_en.properties` for `en_US`, then the root file `messages.properties`. If neither exists, nothing is registered for it. To register only specific locales, pass them explicitly:
+`addResourceBundle(String)` automatically scans for all locales defined in `Locales`. To register a regional file such as `messages_pt_BR.properties`, or only specific locales, pass the locales explicitly:
 
 ```java
-BaseManager.getTranslator().addResourceBundle("messages", Locales.ENGLISH, Locales.SPANISH);
+BaseManager.getTranslator()
+    .addResourceBundle("messages", Locales.ENGLISH, Locales.SPANISH, Locale.of("pt", "BR"));
 ```
 
 ### Lookup Order

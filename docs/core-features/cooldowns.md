@@ -87,8 +87,7 @@ Cooldown restored = Cooldown.of(30, TimeUnit.SECONDS);
 restored.setLastTested(savedTimestamp);
 cooldowns.put(playerId, restored);
 
-// The backing map can also contain inactive timers until eviction. A timer is evicted once it
-// has not been accessed for 10 seconds longer than the cooldown duration.
+// The backing map can also contain inactive timers until eviction.
 Map<UUID, Cooldown> all = cooldowns.getAll();
 ```
 
