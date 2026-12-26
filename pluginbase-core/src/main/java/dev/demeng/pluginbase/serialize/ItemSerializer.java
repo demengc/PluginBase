@@ -37,7 +37,6 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -209,11 +208,13 @@ public class ItemSerializer {
   private static ItemStack readBaseItem(
       final ConfigurationSection section, final String defaultMaterial) {
     final ItemStack saved = readSavedItem(section);
-    final String material = section.getString("material", saved == null ? defaultMaterial : null);
-    if (material == null) {
-      return withAmount(Objects.requireNonNull(saved), section);
+    // getString(key, fallback) would skip the value from the configuration's defaults.
+    final String configured = section.getString("material");
+    if (configured == null && saved != null) {
+      return withAmount(saved, section);
     }
 
+    final String material = configured == null ? defaultMaterial : configured;
     final ItemStack stack =
         ItemBuilder.getMaterialSafe(material)
             .orElseThrow(() -> new IllegalArgumentException("Invalid item material: " + material));
@@ -231,7 +232,10 @@ public class ItemSerializer {
   }
 
   private static ItemStack withAmount(final ItemStack stack, final ConfigurationSection section) {
-    stack.setAmount(section.getInt("amount", stack.getAmount()));
+    final Number amount = section.getObject("amount", Number.class);
+    if (amount != null) {
+      stack.setAmount(amount.intValue());
+    }
     return stack;
   }
 
@@ -296,9 +300,11 @@ public class ItemSerializer {
       meta.setItemModel(key);
     }
     applyModelData(section, meta);
-    if (section.contains("enchants")) {
-      final ConfigurationSection enchants = section.getConfigurationSection("enchants");
-      if (enchants == null) {
+    // getConfigurationSection would return an empty section for one from the configuration's
+    // defaults.
+    final Object enchantments = section.get("enchants");
+    if (enchantments != null) {
+      if (!(enchantments instanceof ConfigurationSection enchants)) {
         throw new IllegalArgumentException("Enchantments must be a section of names and levels");
       }
       for (final String name : enchants.getKeys(false)) {

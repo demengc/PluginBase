@@ -66,12 +66,13 @@ public interface LocaleReader {
   Locale getLocale();
 
   /**
-   * Wraps a {@link ResourceBundle} in a {@link LocaleReader}.
+   * Wraps a {@link ResourceBundle} in a {@link LocaleReader}. Its {@link #getArray(String)} returns
+   * a plain string as a single-element array.
    *
    * @param bundle Bundle to wrap
    * @return The locale reader
    */
   static LocaleReader wrap(final ResourceBundle bundle) {
-    return new ResourceBundleLocaleReader(bundle);
+    return new ResourceBundleLocaleReader(bundle, bundle.getLocale());
   }
 }
