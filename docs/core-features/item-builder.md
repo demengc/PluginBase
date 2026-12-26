@@ -34,7 +34,7 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 | Method | Parameters | Description |
 |---|---|---|
 | `name(String)` | Display name (color codes auto-applied) | Sets the display name |
-| `itemName(String)` | Item name (color codes auto-applied) | Replaces the default name of the item type. It is not italic, cannot be changed in an anvil, and is hidden by a display name |
+| `itemName(String)` | Item name (color codes auto-applied) | Replaces the default name of the item type, which shows when there is no display name |
 | `amount(int)` | Stack size | Sets the stack amount |
 | `damage(int)` | Damage taken | Sets the damage, where 0 is fully repaired |
 | `lore(String...)` | Lore lines (color codes auto-applied) | Replaces lore; each string is one line |
@@ -48,13 +48,13 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 | `unenchant(Enchantment)` | Enchantment to remove | Removes a specific enchantment |
 | `clearEnchants()` | | Removes all enchantments |
 | `flags(ItemFlag...)` | Flags to add | Adds item flags |
-| `hideAllFlags()` | | Hides every detail that has an item flag, but keeps the names and lore visible |
+| `hideAllFlags()` | | Hides all details, such as attributes and enchantments, except the names and lore |
 | `clearFlags()` | | Removes all item flags |
 | `hideTooltip(boolean)` | true/false | Hides the entire tooltip, including the name |
 | `unbreakable(boolean)` | true/false | Sets unbreakable state |
 | `glow(Boolean)` | true/false/null | Overrides the enchantment glint; null clears the override |
 | `itemModel(NamespacedKey)` | Item model key | Sets the [item model](#item-models); null clears it |
-| `modelData(float...)` | Numbers | Sets the numbers of the [custom model data](#item-models) |
+| `modelData(float...)` | Numbers | Sets the numbers of the [custom model data](#item-models), keeping its other values |
 | `modelData(Consumer<CustomModelDataComponent>)` | Editor | Edits the numbers, flags, strings, and colors of the custom model data |
 | `clearModelData()` | | Removes the custom model data |
 | `data(DataKey<T>, T)` | Key, value | Stores a [persistent value](persistent-data.md) |
@@ -66,8 +66,8 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 | Method | Parameters | Description |
 |---|---|---|
 | `skullOwner(String)` | Player name | Sets skull owner by name (player heads only) |
-| `skullOwner(UUID)` | Player UUID | Sets skull owner by UUID (player heads only). The skin of an offline player is looked up by the game when the head is shown |
-| `skullTexture(String)` | Base64-encoded texture | Sets a custom skull texture using a Bukkit player profile (player heads only). Logs an error and leaves the item unchanged if the texture is invalid |
+| `skullOwner(UUID)` | Player UUID | Sets skull owner by UUID (player heads only) |
+| `skullTexture(String)` | Base64-encoded texture | Sets a custom skull texture (player heads only). Logs an error and leaves the item unchanged if the texture is invalid |
 | `armorColor(Color)` | Bukkit `Color` | Sets leather armor color (leather armor only) |
 
 ### Utilities
@@ -121,8 +121,8 @@ ItemBuilder.create(Material.LEATHER_CHESTPLATE)
 
 A resource pack can change the look of an item in two ways:
 
-- `itemModel` picks which item definition is used. The key `myserver:wand` points to `assets/myserver/items/wand.json`. Use it to give an item its own model, regardless of its material.
-- `modelData` passes values to that definition, which can use them to choose between models or tints. Use it for variants of one item, such as charge levels, or for packs that add models to a vanilla item.
+- `itemModel` picks the item definition. The key `myserver:wand` points to `assets/myserver/items/wand.json`.
+- `modelData` passes values to the definition, which can use them to choose between models or tints.
 
 ```java
 ItemBuilder.create(Material.STICK)
@@ -141,11 +141,9 @@ ItemBuilder.create(Material.STICK)
     .get();
 ```
 
-`modelData(float...)` replaces the numbers and keeps any flags, strings, and colors.
-
 ## Glow effect
 
-`glow(true)` shows the enchantment glint. `glow(false)` hides it, even on enchanted items. `glow(null)` returns to the default, which shows it only on enchanted items. All of them preserve existing enchantments and item flags.
+`glow(true)` shows the enchantment glint, `glow(false)` hides it even on enchanted items, and `glow(null)` restores the default.
 
 ```java
 ItemBuilder.create(Material.DIAMOND)
@@ -182,48 +180,37 @@ Use a case-insensitive item name such as `BLUE_WOOL` or a key such as `minecraft
 
 ## Items in YAML
 
-`ItemSerializer.deserialize(section)` reads an item from a configuration section. Use modern item and enchantment names.
+`ItemSerializer.deserialize(section)` reads an item from a configuration section:
 
 ```yaml
-material: minecraft:diamond_sword
+material: diamond_sword
 amount: 1
 name: "&bBlade"
+item-name: "Sword"
 lore:
   - "&7Sharp"
 enchants:
   sharpness: 3
-flags: [HIDE_ATTRIBUTES]
+flags: [HIDE_ATTRIBUTES] # ALL hides everything except the names and lore
+hide-tooltip: false
 unbreakable: true
 glow: true
-custom-model-data: 12
-```
-
-These options are also available:
-
-| Key | Value |
-|---|---|
-| `item-name` | Item name, which replaces the default name of the item type |
-| `damage` | Damage taken |
-| `skull` | Player name, UUID, or Base64 texture |
-| `hide-tooltip` | `true` to hide the entire tooltip |
-| `item-model` | Key of the [item model](#item-models), such as `myserver:wand` |
-| `custom-model-data` | A number, a list of numbers, or a section as shown below |
-
-`flags: [ALL]` hides every detail that has an item flag, but keeps the names and lore visible.
-
-```yaml
-custom-model-data:
+damage: 10
+item-model: myserver:wand
+custom-model-data: # Or a number, or a list of numbers
   floats: [1, 2.5]
   flags: [true]
   strings: [ruby]
   colors: ["#FF8000"]
 ```
 
-An invalid material, enchantment, flag, item model, or custom model data value throws an `IllegalArgumentException`. For translated items, use `ItemSerializer.deserializeLocalized(section, player)` to resolve `#{key}` in text fields.
+For player heads, set `skull` to a player name, UUID, or Base64 texture.
+
+An invalid material, enchantment, flag, item model, or custom model data value throws an `IllegalArgumentException`. For translated items, use `ItemSerializer.deserializeLocalized(section, player)` to resolve `#{key}` in the names and lore.
 
 ### Saving items
 
-`ItemSerializer.serialize(stack, section)` writes an item that `deserialize` can read back. The material, amount, names, and lore are written as editable keys. All other data goes under `item`, in Bukkit's own format:
+`ItemSerializer.serialize(stack, section)` writes an item that `deserialize` can read back. The material, amount, names, and lore are written as editable keys, and everything else under `item` in Bukkit's own format:
 
 ```yaml
 material: DIAMOND_SWORD
@@ -234,11 +221,9 @@ item:
     # ...
 ```
 
-- **Editing a saved item:** the other keys apply on top of `item`, so you can change the amount or add `enchants` by hand. Changing `material` keeps the data that the new material supports.
-- **Text under `item`:** names and lore that color codes cannot recreate exactly stay under `item`. Examples are custom fonts, translated text, and a literal `&` before a color code character, as in `R&D`. Placeholders and `#{key}` are not replaced there.
-- **Unreadable data:** `deserialize` throws an `IllegalArgumentException` if `item` cannot be read, for example because it was saved on Paper and is loaded on Spigot.
+Keys that you change or add by hand apply on top of `item`. Names and lore that color codes can't represent, such as custom fonts and translated text, stay under `item`.
 
-On Spigot, a head that only has a player name loses it when saved. Use the UUID or a texture instead.
+Items saved on Paper can't be loaded on Spigot, and `deserialize` throws an `IllegalArgumentException` for them. On Spigot, a head that only has a player name loses it when saved, so use the UUID or a texture.
 
 ### Storing items in a database
 
@@ -249,4 +234,4 @@ String encoded = ItemSerializer.encode(player.getInventory().getContents());
 player.getInventory().setContents(ItemSerializer.decode(encoded));
 ```
 
-Call both on the main thread, then pass the string to your async query. Use a large text column such as `MEDIUMTEXT`, since a full inventory can exceed 64 KB. `decode` throws an `IllegalArgumentException` if the string is malformed, was cut off, or contains an item that cannot be read, so lost items are never mistaken for empty slots. Data written on Paper may not be readable on Spigot.
+Call both on the main thread, then pass the string to your async query. Use a large text column such as `MEDIUMTEXT`, since a full inventory can exceed 64 KB. `decode` throws an `IllegalArgumentException` if the data is damaged, cut off, or from an incompatible server, such as Paper data on Spigot.

@@ -88,7 +88,7 @@ public class GameArena {
 }
 ```
 
-`close()` closes members in reverse binding order and throws `CompositeClosingException` if any failed. Its stack trace includes every failure as a suppressed exception, and `getCauses()` returns them. Use `closeAndReportException()` to log those failures instead.
+`close()` closes members in reverse binding order and throws `CompositeClosingException` if any failed, with every failure in `getCauses()`. Use `closeAndReportException()` to log those failures instead.
 
 `CompositeTerminable` also provides:
 

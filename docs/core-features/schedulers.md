@@ -45,7 +45,7 @@ Schedulers.sync().runLater(() -> {
 }, 20L);
 
 Schedulers.sync().runRepeating(() -> {
-    player.sendActionBar("Repeating message");
+    Text.sendActionBar(player, "Repeating message");
 }, 0L, 20L);
 ```
 

@@ -32,7 +32,7 @@ SqlCredentials credentials = SqlCredentials.of(getConfig().getConfigurationSecti
 
 ### Encryption
 
-With `ssl` off (the default), the default JDBC URL leaves TLS to the driver. MySQL Connector/J encrypts the connection if the server offers TLS and falls back to plain text if it doesn't. Either way, it **doesn't verify the server**, so an attacker who can intercept the connection can still read or change everything on it. That's fine for a database on the same machine or a trusted private network. To connect to a remote database, enable verified TLS by passing `true` as the last argument (or setting `ssl: true` in the config section):
+By default, the connection is encrypted only if the server offers TLS, and it **doesn't verify the server**, so an attacker who can intercept it can still read or change your data. That's fine for a database on the same machine or a trusted private network. To connect to a remote database, enable verified TLS by passing `true` as the last argument (or setting `ssl: true` in the config section):
 
 ```java
 SqlCredentials credentials = SqlCredentials.of(
@@ -42,8 +42,6 @@ SqlCredentials credentials = SqlCredentials.of(
 ```
 
 With `ssl` enabled, the driver is given `sslMode=VERIFY_IDENTITY`: the connection fails unless the server presents a certificate trusted by the JVM whose host name matches `host`. This applies to custom JDBC URLs as well, and requires MySQL Connector/J 8.0.13 or newer (the default `Sql.MYSQL_DRIVER`). Other drivers, such as PostgreSQL or MariaDB, don't understand this property, so configure TLS in their JDBC URL instead.
-
-If the server has TLS turned off, the driver can reject logins that use MySQL's `caching_sha2_password` authentication with `Public Key Retrieval is not allowed`. Turning TLS on at the server fixes this.
 
 ### Creating a connection
 
@@ -57,7 +55,7 @@ Sql sql = new Sql(null, null, credentials);
 Sql sql = new Sql(Sql.MYSQL_DRIVER, Sql.DEFAULT_JDBC_URL, credentials);
 ```
 
-`DEFAULT_JDBC_URL` is `jdbc:mysql://{host}:{port}/{database}`. The `{host}`, `{port}`, and `{database}` placeholders are replaced automatically from the credentials. See [Encryption](#encryption) for how it uses TLS. You can provide a custom JDBC URL with the same placeholders, or a fully hardcoded URL.
+`DEFAULT_JDBC_URL` is `jdbc:mysql://{host}:{port}/{database}`. The `{host}`, `{port}`, and `{database}` placeholders are replaced automatically from the credentials. You can provide a custom JDBC URL with the same placeholders, or a fully hardcoded URL.
 
 ### Constants
 
@@ -133,6 +131,8 @@ sql.execute("CREATE TABLE IF NOT EXISTS players ("
     + "last_login BIGINT"
     + ")");
 ```
+
+To store items or a whole inventory in a text column, use [`ItemSerializer.encode` and `decode`](../core-features/item-builder.md#storing-items-in-a-database).
 
 ## Querying data
 
@@ -312,10 +312,6 @@ try {
 ```
 
 The callback can return a value, which `transaction` passes back. Return `null` when there is nothing to return. `transactionAsync` does the same on an async thread and returns a `Promise<R>`.
-
-## Storing items
-
-To keep items or a whole inventory in a text column, use [`ItemSerializer.encode` and `decode`](../core-features/item-builder.md#storing-items-in-a-database).
 
 ## Low-level access
 

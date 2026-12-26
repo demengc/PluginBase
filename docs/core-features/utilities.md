@@ -48,7 +48,7 @@ if (level != null) {
 | `hasPermission(CommandSender, String)` | Returns `true` if the sender has the permission, or if the permission is null/empty/`"none"`. |
 | `checkClass(String)` | Returns the `Class<?>` if it exists on the classpath, otherwise `null`. |
 | `forEachInt(String, IntConsumer)` | Parses an integer sequence (`"1"`, `"1-5"`, or `"1,3,7"`) and runs the consumer for each value. |
-| `error(Throwable, String, boolean, CommandSender...)` | Logs the exception, if any, with its stack trace through the plugin's logger, then prints a summary to the console. Optionally disables the plugin and notifies players. |
+| `error(Throwable, String, boolean, CommandSender...)` | Logs the exception, if any, and a summary to the console. Optionally disables the plugin and notifies players. |
 
 ```java
 Common.error(ex, "Failed to load data", true);
@@ -160,7 +160,7 @@ ChatInputRequest.create(Common::checkInt)
     .bindWith(this);
 ```
 
-The parser passed to `create` returns `null` for invalid input. If the parser or `onFinish` throws, the error is logged and the request ends. Everything else is optional:
+The parser passed to `create` returns `null` for invalid input. Everything else is optional:
 
 | Method | Default | Description |
 |---|---|---|
@@ -169,13 +169,13 @@ The parser passed to `create` returns `null` for invalid input. If the parser or
 | `withInitialMessage(String)` | Empty line | Message sent when input is requested. |
 | `withRetryMessage(String)` | `Invalid input! Please try again.` | Message sent in red after invalid input. |
 | `withTimeoutMessage(String)` | `You did not respond in time!` | Message sent in red when the player types nothing for 5 minutes. |
-| `withExitValue(String)` | `cancel` | Input that cancels the request. Must match exactly, including case. |
-| `onFinish(Consumer)` | None | Receives the parsed value. The title is cleared first. It can start another request. |
-| `onExit(Runnable)` | None | Runs once when the request ends, whether it was answered, cancelled, timed out, or the player quit. |
+| `withExitValue(String)` | `cancel` | Input that cancels the request, case-sensitive. |
+| `onFinish(Consumer)` | None | Receives the parsed value. Can start another request. |
+| `onExit(Runnable)` | None | Runs when the request ends for any reason, including after `onFinish`. |
 
-`start(Player)` returns a `Terminable`. Closing it cancels the request, and does nothing if the request has already ended. Bind it to the plugin so that open requests are cancelled on disable. One request can be started for several players at once.
+`start(Player)` returns a `Terminable` that cancels the request when closed. Bind it to the plugin to cancel open requests on disable.
 
-The player's messages are echoed back to them but never reach chat or the chat events, so other plugins can't see or change the input. If a player already has a request in progress, the next one asks for input once that one ends.
+The player's input is not sent to chat, and chat plugins can't intercept it. If the player already has a request in progress, the next one starts once it ends.
 
 ## UpdateChecker
 
@@ -234,7 +234,7 @@ String formatted = Time.formatDuration(Time.DurationFormatter.LONG, millis);
 | `toSqlTimestamp(long)` | Converts epoch millis to `java.sql.Timestamp`. |
 | `fromSqlTimestamp(String)` | Parses an SQL timestamp string to epoch millis. |
 
-The patterns come from `dateTimeFormat()` and `dateFormat()` in your [`BaseSettings`](../overview/getting-started.md) and use [`DateTimeFormatter`](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/format/DateTimeFormatter.html#patterns) syntax. Square brackets, braces and `#` are reserved, so quote them to print them, such as `'['HH:mm']'`. Changes to the settings apply to the next call, and times are shown in the system time zone.
+The patterns come from `dateTimeFormat()` and `dateFormat()` in your [`BaseSettings`](../overview/getting-started.md) and use [`DateTimeFormatter`](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/format/DateTimeFormatter.html#patterns) syntax. Times are shown in the system time zone.
 
 ```java
 String dateTime = Time.formatDateTime(System.currentTimeMillis());

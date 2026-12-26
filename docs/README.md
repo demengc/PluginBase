@@ -30,7 +30,8 @@ PluginBase streamlines Spigot plugin development by providing ready-to-use compo
 
 ## Requirements
 
-Use Java 25 or later to build your plugin and run Spigot or Paper.
+PluginBase supports only the latest Minecraft release, on Spigot and Paper. Use Java 25 or later to
+build your plugin and run the server.
 
 Adventure-based APIs (`Text.parseMini`, `Text.tellComponent`, `mini:` message prefix) require
 Paper at runtime and throw `UnsupportedOperationException` on vanilla Spigot. All other features
