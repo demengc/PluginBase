@@ -325,7 +325,7 @@ The same `args` are applied to every placeholder in the string.
 
 ### Loading Bundles from the Data Folder
 
-`addResourceBundleFromFolder(String)` loads `.properties` files from the `plugins/<YourPlugin>/locales/` directory instead of from the JAR's classpath. This lets server administrators add or override translations at runtime.
+`addResourceBundleFromFolder(String)` loads `.properties` files from the `plugins/<YourPlugin>/locales/` directory instead of from the JAR's classpath. This lets server administrators add or override translations at runtime. Only the locales in `Locales` are loaded, so regional files such as `messages_pt_BR.properties` are ignored.
 
 ```java
 BaseManager.getTranslator().addResourceBundleFromFolder("messages");

@@ -194,7 +194,7 @@ enchants:
 flags: [HIDE_ATTRIBUTES] # ALL hides everything except the names and lore
 hide-tooltip: false
 unbreakable: true
-glow: true
+glow: true # false restores the default glint
 damage: 10
 item-model: myserver:wand
 custom-model-data: # Or a number, or a list of numbers

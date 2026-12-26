@@ -188,6 +188,8 @@ Use `addStaticButton(MenuButton)` or `addButton(int slot, ItemStack, Consumer)` 
 | `create(int slot, ConfigurationSection section, Consumer action)` | Overrides config slot, no subtraction |
 | `create(int slot, ConfigurationSection section, UnaryOperator translator, Consumer action)` | Same as above, with string translator |
 
+Config sections use the [item format](item-builder.md#items-in-yaml).
+
 ## Layout fill methods
 
 All fill methods only affect empty slots. They hide the item's tooltip, except for `custom` fillers from a config.
