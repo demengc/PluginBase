@@ -257,7 +257,7 @@ public class BaseExceptionHandler extends BukkitExceptionHandler {
               Text.localizedOrDefault(
                   actor.sender(),
                   "commands.input-parse.invalid-escape",
-                  "&cInvalid input. Use &e\\\\\\\\\\\\\\\\ &cto include a backslash."));
+                  "&cInvalid input. Use &e\\\\ &cto include a backslash."));
       case UNCLOSED_QUOTE ->
           Text.tell(
               actor.sender(),

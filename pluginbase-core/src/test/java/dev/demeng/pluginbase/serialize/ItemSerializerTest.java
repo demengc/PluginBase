@@ -27,6 +27,7 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
@@ -88,7 +89,6 @@ class ItemSerializerTest {
                   minecraft:sharpness: 3
                   UNBREAKING: 2
                 flags: [HIDE_ATTRIBUTES]
-                glow: false
                 unbreakable: true
                 damage: 7
                 custom-model-data: 12
@@ -98,7 +98,6 @@ class ItemSerializerTest {
     assertThat(meta.getEnchantLevel(Enchantment.SHARPNESS)).isEqualTo(3);
     assertThat(meta.getEnchantLevel(Enchantment.UNBREAKING)).isEqualTo(2);
     assertThat(meta.getItemFlags()).containsExactly(ItemFlag.HIDE_ATTRIBUTES);
-    assertThat(meta.getEnchantmentGlintOverride()).isFalse();
     assertThat(meta.isUnbreakable()).isTrue();
     assertThat(((Damageable) meta).getDamage()).isEqualTo(7);
     assertThat(meta.getCustomModelDataComponent().getFloats()).containsExactly(12f);
@@ -149,6 +148,35 @@ class ItemSerializerTest {
     final ItemStack item = ItemSerializer.deserialize(config.getConfigurationSection("item"));
 
     assertThat(item.getEnchantmentLevel(Enchantment.SHARPNESS)).isEqualTo(3);
+  }
+
+  @Test
+  void serialize_replacesConfigurationDefaults() {
+    final YamlConfiguration config = yaml("key: {material: DIAMOND_SWORD}");
+    config.setDefaults(yaml("key: {name: Old, lore: [Old], enchants: {sharpness: 3}}"));
+    final ConfigurationSection section = config.getConfigurationSection("key");
+
+    ItemSerializer.serialize(new ItemStack(Material.DIAMOND), section);
+
+    assertThat(ItemSerializer.deserialize(section)).isEqualTo(new ItemStack(Material.DIAMOND));
+  }
+
+  @Test
+  void deserialize_disabledOptionsKeepItemStackable() {
+    final ItemStack item =
+        ItemSerializer.deserialize(yaml("material: DIAMOND\nglow: false\ndamage: 0"));
+
+    assertThat(item).isEqualTo(new ItemStack(Material.DIAMOND));
+  }
+
+  @Test
+  void deserialize_splitsTransformedLore() {
+    final ItemStack item =
+        ItemSerializer.deserialize(
+            yaml("material: DIAMOND\nlore: ['%lore%']"),
+            str -> str.replace("%lore%", "First\nSecond"));
+
+    assertThat(item.getItemMeta().getLore()).containsExactly("First", "Second");
   }
 
   @Test

@@ -131,7 +131,7 @@ public interface Translator {
    * <p>For example, if you have the following files:
    *
    * <ul>
-   *   <li>foo_en_US.properties
+   *   <li>foo_en.properties
    *   <li>foo_fr.properties
    *   <li>foo_de.properties
    * </ul>
@@ -149,7 +149,7 @@ public interface Translator {
    * <p>For example, if you have the following files:
    *
    * <ul>
-   *   <li>foo_en_US.properties
+   *   <li>foo_en.properties
    *   <li>foo_fr.properties
    *   <li>foo_de.properties
    * </ul>
@@ -170,7 +170,7 @@ public interface Translator {
    * <p>For example, if you have the following files:
    *
    * <ul>
-   *   <li>foo_en_US.properties
+   *   <li>foo_en.properties
    *   <li>foo_fr.properties
    *   <li>foo_de.properties
    * </ul>
