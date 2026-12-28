@@ -3,9 +3,11 @@ package dev.demeng.pluginbase.menu;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.demeng.pluginbase.Events;
+import dev.demeng.pluginbase.input.ChatInputRequest;
 import dev.demeng.pluginbase.menu.layout.Menu;
 import dev.demeng.pluginbase.menu.layout.PagedMenu;
 import dev.demeng.pluginbase.menu.model.MenuButton;
+import dev.demeng.pluginbase.terminable.Terminable;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestPlayerMock;
 import dev.demeng.pluginbase.testing.TestServerMock;
@@ -19,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -26,6 +29,7 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -270,17 +274,38 @@ class MenuManagerTest {
   }
 
   @Test
-  void quit_cleansUpMenuOpenedAfterEvent() {
+  void quit_cleansUpMenuOpenedByChatExitAfterEvent() throws Exception {
+    final Terminable request =
+        ChatInputRequest.create(input -> input)
+            .onExit(() -> new TestMenu().open(player))
+            .start(player);
     server
         .getPluginManager()
-        .callEvent(new PlayerQuitEvent(player, "", PlayerQuitEvent.QuitReason.DISCONNECTED));
-    new TestMenu().open(player);
+        .callEvent(
+            new PlayerQuitEvent(
+                player, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED));
+    request.close();
     assertThat(MenuManager.getOpenedMenus()).isNotEmpty();
 
     server.getScheduler().performOneTick();
 
     assertThat(MenuManager.getOpenedMenus()).isEmpty();
     assertThat(MenuManager.getMenus()).isEmpty();
+  }
+
+  @Test
+  void sameTickReconnect_keepsNewMenuProtectedAndNavigable() {
+    final PagedMenu menu = pagedMenu(10);
+    Events.subscribe(PlayerJoinEvent.class).handler(event -> menu.open(1, event.getPlayer()));
+
+    player.disconnect();
+    player.reconnect();
+    server.getScheduler().performOneTick();
+
+    assertThat(openTopInventory()).isSameAs(menu.getPages().get(1).getInventory());
+    assertThat(simulation.simulateInventoryClick(7).isCancelled()).isTrue();
+    server.getScheduler().performOneTick();
+    assertThat(openTopInventory()).isSameAs(menu.getPages().getFirst().getInventory());
   }
 
   @Test

@@ -47,6 +47,7 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.jspecify.annotations.Nullable;
@@ -82,6 +83,9 @@ public class MenuManager implements TerminableModule {
   /** A closed menu must not receive events while it waits to reopen on the next tick. */
   private static final Map<UUID, Promise<Void>> pendingReopens = new HashMap<>();
 
+  /** Chat input can open a menu after quit. Finish cleanup by the next tick or the next join. */
+  private static final Map<UUID, PlayerQuitEvent> pendingQuits = new HashMap<>();
+
   @Override
   public void setup(final TerminableConsumer consumer) {
 
@@ -108,10 +112,25 @@ public class MenuManager implements TerminableModule {
 
     Events.subscribe(PlayerQuitEvent.class, EventPriority.MONITOR)
         .handler(event -> {
-          cancelReopen(event.getPlayer().getUniqueId());
-          cleanup(event.getPlayer());
-          // Ending chat input after this event can open a menu for the departing player.
-          var _ = Schedulers.sync().runLater(() -> cleanup(event.getPlayer()), 1L);
+          final UUID playerUuid = event.getPlayer().getUniqueId();
+          endSession(event.getPlayer());
+          pendingQuits.put(playerUuid, event);
+          final Runnable cleanup =
+              () -> {
+                if (pendingQuits.remove(playerUuid, event)) {
+                  endSession(event.getPlayer());
+                }
+              };
+          var _ = Schedulers.sync().runLater(cleanup, 1L);
+        })
+        .bindWith(consumer);
+
+    Events.subscribe(PlayerJoinEvent.class, EventPriority.LOWEST)
+        .handler(event -> {
+          final PlayerQuitEvent quit = pendingQuits.remove(event.getPlayer().getUniqueId());
+          if (quit != null) {
+            endSession(quit.getPlayer());
+          }
         })
         .bindWith(consumer);
   }
@@ -282,6 +301,7 @@ public class MenuManager implements TerminableModule {
     openedMenus.clear();
     openedPages.clear();
     switching.clear();
+    pendingQuits.clear();
     pendingReopens.values().forEach(Promise::cancel);
     pendingReopens.clear();
 
@@ -294,7 +314,8 @@ public class MenuManager implements TerminableModule {
     });
   }
 
-  private static void cleanup(final Player p) {
+  private static void endSession(final Player p) {
+    cancelReopen(p.getUniqueId());
     cleanup(p, openedMenus.get(p.getUniqueId()));
   }
 
