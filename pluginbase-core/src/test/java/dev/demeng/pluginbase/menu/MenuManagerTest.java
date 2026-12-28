@@ -7,6 +7,7 @@ import dev.demeng.pluginbase.input.ChatInputRequest;
 import dev.demeng.pluginbase.menu.layout.Menu;
 import dev.demeng.pluginbase.menu.layout.PagedMenu;
 import dev.demeng.pluginbase.menu.model.MenuButton;
+import dev.demeng.pluginbase.plugin.BasePlugin;
 import dev.demeng.pluginbase.terminable.Terminable;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestPlayerMock;
@@ -279,15 +280,39 @@ class MenuManagerTest {
         ChatInputRequest.create(input -> input)
             .onExit(() -> new TestMenu().open(player))
             .start(player);
-    server
-        .getPluginManager()
-        .callEvent(
-            new PlayerQuitEvent(
-                player, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED));
+    fireQuitEvent();
     request.close();
     assertThat(MenuManager.getOpenedMenus()).isNotEmpty();
 
     server.getScheduler().performOneTick();
+
+    assertThat(MenuManager.getOpenedMenus()).isEmpty();
+    assertThat(MenuManager.getMenus()).isEmpty();
+  }
+
+  @Test
+  void sameTickReconnect_keepsMenuOpenedByEarlierJoinListener() {
+    final PagedMenu menu = pagedMenu(10);
+    fireQuitEvent();
+
+    // An earlier LOWEST listener has already opened a menu when our join handler runs.
+    menu.open(1, player);
+    server.getPluginManager().callEvent(new PlayerJoinEvent(player, Component.empty()));
+    server.getScheduler().performOneTick();
+
+    assertThat(simulation.simulateInventoryClick(7).isCancelled()).isTrue();
+    server.getScheduler().performOneTick();
+    assertThat(openTopInventory()).isSameAs(menu.getPages().getFirst().getInventory());
+  }
+
+  @Test
+  void sameTickReconnect_discardsMenuOpenedForDepartingPlayer() {
+    fireQuitEvent();
+    new TestMenu().open(player);
+    final TestPlayerMock joining =
+        new TestPlayerMock(server, player.getName(), player.getUniqueId());
+
+    server.getPluginManager().callEvent(new PlayerJoinEvent(joining, Component.empty()));
 
     assertThat(MenuManager.getOpenedMenus()).isEmpty();
     assertThat(MenuManager.getMenus()).isEmpty();
@@ -384,6 +409,34 @@ class MenuManagerTest {
   }
 
   @Test
+  void pagedNavigation_directPageReopenOnlyAcceptsNewClicks() {
+    final PagedMenu menu = pagedMenu(15);
+    menu.open(1, player);
+    simulation.simulateInventoryClick(7);
+
+    menu.getPages().get(1).open(player);
+    simulation.simulateInventoryClick(8);
+    server.getScheduler().performOneTick();
+
+    assertThat(openTopInventory()).isSameAs(menu.getPages().getLast().getInventory());
+  }
+
+  @Test
+  void pagedNavigation_cancelledTaskDoesNotBlockLaterClicks(final BasePlugin plugin) {
+    final PagedMenu menu = pagedMenu(10);
+    menu.open(player);
+    simulation.simulateInventoryClick(8);
+    server.getScheduler().cancelTasks(plugin);
+    server.getScheduler().performOneTick();
+    assertThat(openTopInventory()).isSameAs(menu.getPages().getFirst().getInventory());
+
+    simulation.simulateInventoryClick(8);
+    server.getScheduler().performOneTick();
+
+    assertThat(openTopInventory()).isSameAs(menu.getPages().getLast().getInventory());
+  }
+
+  @Test
   void pagedNavigation_replacingOneViewKeepsNewClicksAndOtherViewersClicks() {
     final PagedMenu menu = pagedMenu(15);
     final TestPlayerMock other = server.addPlayer();
@@ -426,6 +479,14 @@ class MenuManagerTest {
     assertThat(MenuManager.getMenus()).isEmpty();
     assertThat(MenuManager.getOpenedMenus()).isEmpty();
     assertThat(MenuManager.getOpenedPages()).isEmpty();
+  }
+
+  private void fireQuitEvent() {
+    server
+        .getPluginManager()
+        .callEvent(
+            new PlayerQuitEvent(
+                player, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED));
   }
 
   private Inventory openTopInventory() {

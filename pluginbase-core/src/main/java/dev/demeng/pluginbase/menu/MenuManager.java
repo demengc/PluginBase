@@ -84,7 +84,7 @@ public class MenuManager implements TerminableModule {
   private static final Map<UUID, Promise<Void>> pendingReopens = new HashMap<>();
 
   /** Chat input can open a menu after quit. Finish cleanup by the next tick or the next join. */
-  private static final Map<UUID, PlayerQuitEvent> pendingQuits = new HashMap<>();
+  private static final Map<UUID, Promise<Void>> pendingQuits = new HashMap<>();
 
   @Override
   public void setup(final TerminableConsumer consumer) {
@@ -113,23 +113,29 @@ public class MenuManager implements TerminableModule {
     Events.subscribe(PlayerQuitEvent.class, EventPriority.MONITOR)
         .handler(event -> {
           final UUID playerUuid = event.getPlayer().getUniqueId();
-          endSession(event.getPlayer());
-          pendingQuits.put(playerUuid, event);
+          endSession(playerUuid);
           final Runnable cleanup =
               () -> {
-                if (pendingQuits.remove(playerUuid, event)) {
-                  endSession(event.getPlayer());
-                }
+                pendingQuits.remove(playerUuid);
+                endSession(playerUuid);
               };
-          var _ = Schedulers.sync().runLater(cleanup, 1L);
+          pendingQuits.put(playerUuid, Schedulers.sync().runLater(cleanup, 1L));
         })
         .bindWith(consumer);
 
     Events.subscribe(PlayerJoinEvent.class, EventPriority.LOWEST)
         .handler(event -> {
-          final PlayerQuitEvent quit = pendingQuits.remove(event.getPlayer().getUniqueId());
-          if (quit != null) {
-            endSession(quit.getPlayer());
+          final Player player = event.getPlayer();
+          final UUID playerUuid = player.getUniqueId();
+          final Promise<Void> pending = pendingQuits.remove(playerUuid);
+          if (pending == null) {
+            return;
+          }
+          pending.cancel();
+          // Another LOWEST listener may have opened a menu for the new connection already.
+          final Menu menu = menus.get(openedMenus.get(playerUuid));
+          if (menu == null || !isViewing(player, menu)) {
+            endSession(playerUuid);
           }
         })
         .bindWith(consumer);
@@ -188,7 +194,7 @@ public class MenuManager implements TerminableModule {
       }
     }
 
-    if (menu.getInventory().equals(player.getOpenInventory().getTopInventory())) {
+    if (isViewing(player, menu)) {
       openedMenus.put(playerUuid, menuUuid);
       if (sameSession && !openedMenus.containsValue(previousUuid)) {
         menus.remove(previousUuid);
@@ -197,7 +203,7 @@ public class MenuManager implements TerminableModule {
     }
 
     if (sameSession) {
-      cleanup(player, previousUuid);
+      cleanup(playerUuid, previousUuid);
     }
 
     if (!openedMenus.containsValue(menuUuid)) {
@@ -260,7 +266,7 @@ public class MenuManager implements TerminableModule {
 
     final Menu menu = menus.get(inventoryUuid);
     final Integer page = openedPages.get(playerUuid);
-    cleanup(p, inventoryUuid);
+    cleanup(playerUuid, inventoryUuid);
     if (menu == null || !menu.onClose(event) || openedMenus.containsKey(playerUuid)) {
       return;
     }
@@ -301,26 +307,29 @@ public class MenuManager implements TerminableModule {
     openedMenus.clear();
     openedPages.clear();
     switching.clear();
+    pendingQuits.values().forEach(Promise::cancel);
     pendingQuits.clear();
     pendingReopens.values().forEach(Promise::cancel);
     pendingReopens.clear();
 
     viewed.forEach((playerUuid, menu) -> {
       final Player player = Bukkit.getPlayer(playerUuid);
-      if (player != null
-          && menu.getInventory().equals(player.getOpenInventory().getTopInventory())) {
+      if (player != null && isViewing(player, menu)) {
         player.closeInventory();
       }
     });
   }
 
-  private static void endSession(final Player p) {
-    cancelReopen(p.getUniqueId());
-    cleanup(p, openedMenus.get(p.getUniqueId()));
+  private static boolean isViewing(final Player player, final Menu menu) {
+    return menu.getInventory().equals(player.getOpenInventory().getTopInventory());
   }
 
-  private static void cleanup(final Player p, @Nullable final UUID menuUuid) {
-    final UUID playerUuid = p.getUniqueId();
+  private static void endSession(final UUID playerUuid) {
+    cancelReopen(playerUuid);
+    cleanup(playerUuid, openedMenus.get(playerUuid));
+  }
+
+  private static void cleanup(final UUID playerUuid, @Nullable final UUID menuUuid) {
     openedMenus.remove(playerUuid);
     openedPages.remove(playerUuid);
 
