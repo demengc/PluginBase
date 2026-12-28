@@ -65,7 +65,9 @@ public interface SubscriptionBuilder<T> {
    * Sets the number of calls until the handler will automatically be unregistered
    *
    * <p>The call counter is only incremented if the event call passes all filters and if the handler
-   * completes without throwing an exception.
+   * completes without throwing an exception. Each call in progress reserves one of the remaining
+   * calls. If none are available, nested or concurrent events skip the handler. A failed call
+   * releases its reservation.
    *
    * @param maxCalls the number of times the handler will be called until being unregistered.
    * @return the builder instance

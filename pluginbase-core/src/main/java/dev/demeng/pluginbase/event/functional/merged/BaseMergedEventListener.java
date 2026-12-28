@@ -46,6 +46,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.plugin.EventExecutor;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
+import org.jspecify.annotations.Nullable;
 
 class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor, Listener {
 
@@ -61,6 +62,7 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
   private final BiConsumer<MergedSubscription<T>, ? super T>[] handlers;
 
   private final AtomicLong callCount = new AtomicLong(0);
+  private final @Nullable AtomicLong remainingCalls;
   private final AtomicBoolean active = new AtomicBoolean(true);
 
   @SuppressWarnings("unchecked")
@@ -70,6 +72,7 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
     this.handledClass = builder.handledClass;
     this.mappings = ImmutableMap.copyOf(builder.mappings);
     this.exceptionConsumer = builder.exceptionConsumer;
+    this.remainingCalls = builder.maxCalls == 0 ? null : new AtomicLong(builder.maxCalls);
 
     this.filters = builder.filters.toArray(new Predicate[builder.filters.size()]);
     this.preExpiryTests =
@@ -143,7 +146,7 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
       }
     }
 
-    // begin "handling" of the event
+    AtomicLong reservation = null;
     try {
       // check the filters
       for (final Predicate<T> filter : this.filters) {
@@ -160,7 +163,14 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
         }
       }
 
-      // call the handler
+      // Reserve before invoking user code without counting an unfinished call.
+      if (this.remainingCalls != null) {
+        if (this.remainingCalls.getAndUpdate(n -> n == 0 ? 0 : n - 1) == 0) {
+          return;
+        }
+        reservation = this.remainingCalls;
+      }
+
       for (final BiConsumer<MergedSubscription<T>, ? super T> handler : this.handlers) {
         handler.accept(this, handledInstance);
       }
@@ -168,6 +178,9 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
       // increment call counter
       this.callCount.incrementAndGet();
     } catch (final Throwable t) {
+      if (reservation != null) {
+        reservation.incrementAndGet();
+      }
       this.exceptionConsumer.accept(event, t);
     }
 

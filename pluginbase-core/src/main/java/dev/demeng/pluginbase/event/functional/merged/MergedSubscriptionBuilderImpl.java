@@ -48,6 +48,8 @@ class MergedSubscriptionBuilderImpl<T> implements MergedSubscriptionBuilder<T> {
 
   BiConsumer<? super Event, Throwable> exceptionConsumer = DEFAULT_EXCEPTION_CONSUMER;
 
+  long maxCalls;
+
   final List<Predicate<T>> filters = new ArrayList<>();
   final List<BiPredicate<MergedSubscription<T>, T>> preExpiryTests = new ArrayList<>(0);
   final List<BiPredicate<MergedSubscription<T>, T>> midExpiryTests = new ArrayList<>(0);
@@ -71,6 +73,13 @@ class MergedSubscriptionBuilderImpl<T> implements MergedSubscriptionBuilder<T> {
     Objects.requireNonNull(function, "function");
 
     this.mappings.put(eventClass, new MergedHandlerMapping<>(priority, function));
+    return this;
+  }
+
+  @Override
+  public MergedSubscriptionBuilder<T> expireAfter(final long maxCalls) {
+    MergedSubscriptionBuilder.super.expireAfter(maxCalls);
+    this.maxCalls = this.maxCalls == 0 ? maxCalls : Math.min(this.maxCalls, maxCalls);
     return this;
   }
 
