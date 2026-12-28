@@ -32,9 +32,11 @@ import dev.demeng.pluginbase.menu.model.MenuButton;
 import dev.demeng.pluginbase.serialize.ItemSerializer;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -59,6 +61,9 @@ public abstract class PagedMenu implements IMenu {
 
   /** The single-paged menus (pages) related to this paged menu. */
   private final List<Menu> pages = new ArrayList<>();
+
+  /** A page UUID survives reopening, so only the current view's first click may navigate. */
+  private final Map<UUID, InventoryClickEvent> pendingNavigation = new HashMap<>();
 
   public List<Menu> getPages() {
     return Collections.unmodifiableList(pages);
@@ -251,6 +256,7 @@ public abstract class PagedMenu implements IMenu {
   public void open(final int index, final Player... players) {
     final Menu page = pages.get(index);
     for (final Player player : players) {
+      pendingNavigation.remove(player.getUniqueId());
       if (isViewingPage(player)) {
         MenuManager.replace(page, player);
       } else {
@@ -278,7 +284,7 @@ public abstract class PagedMenu implements IMenu {
     /**
      * Moves the clicking player by the offset from their recorded page. The page is opened on the
      * next tick, as Bukkit does not support opening inventories during a click event, and only if
-     * the player is still online and viewing this page by then.
+     * the player is still online and has kept this page open.
      */
     private void navigate(final InventoryClickEvent event, final int offset) {
       final Player player = (Player) event.getWhoClicked();
@@ -295,10 +301,15 @@ public abstract class PagedMenu implements IMenu {
         return;
       }
 
+      if (pendingNavigation.putIfAbsent(playerUuid, event) != null) {
+        return;
+      }
+
       final UUID pageUuid = Page.this.getUuid();
       final Runnable openTarget =
           () -> {
-            if (player.isOnline()
+            if (pendingNavigation.remove(playerUuid, event)
+                && player.isOnline()
                 && pageUuid.equals(MenuManager.getOpenedMenus().get(playerUuid))) {
               PagedMenu.this.open(targetPage, player);
             }
@@ -309,6 +320,7 @@ public abstract class PagedMenu implements IMenu {
 
     @Override
     public boolean onClose(final InventoryCloseEvent event) {
+      pendingNavigation.remove(event.getPlayer().getUniqueId());
       return PagedMenu.this.onClose(event);
     }
   }
