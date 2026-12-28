@@ -6,6 +6,8 @@ dependencies {
     compileOnly(project(":pluginbase-core"))
 
     implementation(libs.mongodb.driver.sync)
+
+    testImplementation(project(":pluginbase-core"))
 }
 
 tasks.shadowJar {
