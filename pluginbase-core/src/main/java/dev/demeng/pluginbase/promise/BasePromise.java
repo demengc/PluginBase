@@ -179,8 +179,9 @@ final class BasePromise<V> implements Promise<V> {
     try {
       executor.accept(new TrackedTask(task));
     } catch (final Throwable t) {
-      PendingPromises.remove(this);
-      completeExceptionally(t);
+      if (PendingPromises.claim(this)) {
+        completeExceptionally(t);
+      }
     }
   }
 
@@ -530,8 +531,9 @@ final class BasePromise<V> implements Promise<V> {
 
     @Override
     public void run() {
-      PendingPromises.remove(BasePromise.this);
-      this.task.run();
+      if (PendingPromises.claim(BasePromise.this)) {
+        this.task.run();
+      }
     }
   }
 
