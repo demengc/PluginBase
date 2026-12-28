@@ -27,6 +27,8 @@ package dev.demeng.pluginbase;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import java.io.File;
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
 import lombok.Getter;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -73,12 +75,13 @@ public class YamlConfig {
     }
 
     this.file = configFile;
-    this.config = new YamlConfiguration();
+    this.config = new ReloadableConfiguration();
     reload();
   }
 
   /**
-   * Reloads the configuration file.
+   * Reloads the configuration in place. If loading fails, the current values and comments,
+   * including unsaved edits, are preserved.
    *
    * @throws InvalidConfigurationException If there was a formatting/parsing error in the config
    * @throws IOException If the file could not be reloaded
@@ -104,5 +107,28 @@ public class YamlConfig {
    */
   public boolean isOutdated(final int currentVersion) {
     return config.getInt(VERSION_KEY, -1) < currentVersion;
+  }
+
+  private static final class ReloadableConfiguration extends YamlConfiguration {
+
+    @Override
+    public void loadFromString(final String contents) throws InvalidConfigurationException {
+      // Bukkit clears the root before constructing serialized values, which can still throw.
+      // Keep the original sections attached to the same configuration used by locale readers.
+      final var entries = new LinkedHashMap<>(map);
+      final List<String> header = options().getHeader();
+      final List<String> footer = options().getFooter();
+      try {
+        super.loadFromString(contents);
+      } catch (final InvalidConfigurationException | RuntimeException ex) {
+        map.clear();
+        map.putAll(entries);
+        options().setHeader(header).setFooter(footer);
+        if (ex instanceof InvalidConfigurationException invalid) {
+          throw invalid;
+        }
+        throw new InvalidConfigurationException(ex);
+      }
+    }
   }
 }
