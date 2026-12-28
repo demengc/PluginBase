@@ -44,7 +44,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.Getter;
 import org.intellij.lang.annotations.Language;
-import org.jetbrains.annotations.VisibleForTesting;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -74,6 +73,23 @@ public class Sql implements ISql {
   @Getter private final SqlStream stream;
 
   /**
+   * Opens a new pool using the supplied configuration. HikariCP applies its usual validation and
+   * defaults. PluginBase adds no MySQL properties or pool settings and does not access Bukkit.
+   *
+   * @param config The HikariCP configuration for the new pool
+   * @return The SQL manager that owns the pool. Call {@link #close()} to shut it down.
+   */
+  public static Sql open(final HikariConfig config) {
+    final HikariDataSource source = new HikariDataSource(config);
+    try {
+      return new Sql(source);
+    } catch (final RuntimeException | Error ex) {
+      source.close();
+      throw ex;
+    }
+  }
+
+  /**
    * Creates a new SQL database manager instance with the optimized settings. Initializes a new
    * Hikari data source and SQL stream.
    *
@@ -99,13 +115,37 @@ public class Sql implements ISql {
     this.stream = SqlStream.connect(this.source);
   }
 
-  @VisibleForTesting
-  static HikariConfig createConfig(
+  /**
+   * Creates a configuration with PluginBase's pool sizes, maximum lifetime and connection timeout.
+   * Set the JDBC URL or data source before calling {@link #open(HikariConfig)}.
+   *
+   * @return A new configuration without a driver, credentials or database-specific properties
+   */
+  public static HikariConfig createConfig() {
+    final HikariConfig hikari = new HikariConfig();
+    hikari.setMaximumPoolSize(MAXIMUM_POOL_SIZE);
+    hikari.setMinimumIdle(MINIMUM_IDLE);
+    hikari.setMaxLifetime(MAX_LIFETIME);
+    hikari.setConnectionTimeout(CONNECTION_TIMEOUT);
+    return hikari;
+  }
+
+  /**
+   * Creates the credentials-based constructor's configuration without assigning a pool name.
+   * Includes the pool settings from {@link #createConfig()} and MySQL properties even when a custom
+   * driver or URL is supplied. Enable SSL in the credentials to require verified TLS with MySQL.
+   *
+   * @param driverClass The driver class name, or null for {@link #MYSQL_DRIVER}
+   * @param jdbcUrl The JDBC URL, or null for {@link #DEFAULT_JDBC_URL}
+   * @param credentials The credentials used for authentication and URL placeholders
+   * @return A new configuration to customize before calling {@link #open(HikariConfig)}
+   */
+  public static HikariConfig createConfig(
       @Nullable final String driverClass,
       @Nullable final String jdbcUrl,
       final SqlCredentials credentials) {
 
-    final HikariConfig hikari = new HikariConfig();
+    final HikariConfig hikari = createConfig();
 
     hikari.setDriverClassName(Objects.requireNonNullElse(driverClass, MYSQL_DRIVER));
     hikari.setJdbcUrl(
@@ -116,12 +156,6 @@ public class Sql implements ISql {
 
     hikari.setUsername(credentials.getUser());
     hikari.setPassword(credentials.getPassword());
-
-    hikari.setMaximumPoolSize(MAXIMUM_POOL_SIZE);
-    hikari.setMinimumIdle(MINIMUM_IDLE);
-
-    hikari.setMaxLifetime(MAX_LIFETIME);
-    hikari.setConnectionTimeout(CONNECTION_TIMEOUT);
 
     final Map<String, String> properties = new HashMap<>();
     properties.put("characterEncoding", "utf8");
@@ -155,7 +189,6 @@ public class Sql implements ISql {
    *
    * @param source The data source, which this instance closes when it is closed
    */
-  @VisibleForTesting
   Sql(final HikariDataSource source) {
     this.source = source;
     this.stream = SqlStream.connect(source);

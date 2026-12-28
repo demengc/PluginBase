@@ -66,7 +66,7 @@ class SqlStrictTest {
       final HikariConfig config = new HikariConfig();
       config.setJdbcUrl("jdbc:h2:mem:" + UUID.randomUUID());
       config.setMaximumPoolSize(2);
-      sql = new Sql(new HikariDataSource(config));
+      sql = Sql.open(config);
       sql.executeStrict("CREATE TABLE players (id INT PRIMARY KEY, name VARCHAR(16) NOT NULL)");
     }
 
