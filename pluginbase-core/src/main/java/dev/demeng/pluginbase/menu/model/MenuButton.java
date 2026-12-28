@@ -74,10 +74,15 @@ public class MenuButton {
     return new MenuButton(slot, stack, consumer);
   }
 
+  private static int configuredSlot(final ConfigurationSection section) {
+    final int slot = section.getInt("slot");
+    return slot > 0 ? slot - 1 : slot;
+  }
+
   /**
-   * Creates a new menu button from a configuration section. The slot value must be an integer named
-   * {@code slot}. See {@link ItemSerializer} for the format of item stacks. The slot will always be
-   * subtracted by 1.
+   * Creates a new menu button from a configuration section. Positive {@code slot} values are
+   * one-based. Zero and negative values are preserved. See {@link ItemSerializer} for the format of
+   * item stacks.
    *
    * @param section The configuration section containing the button information
    * @param translator The translator for strings in the item
@@ -89,19 +94,13 @@ public class MenuButton {
       @Nullable final UnaryOperator<String> translator,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
 
-    int slot = section.getInt("slot", 0);
-
-    if (slot > 0) {
-      slot--;
-    }
-
-    return create(slot, ItemSerializer.deserialize(section, translator), consumer);
+    return create(configuredSlot(section), section, translator, consumer);
   }
 
   /**
-   * Creates a new menu button from a configuration section. The slot value must be an integer named
-   * {@code slot}. See {@link ItemSerializer} for the format of item stacks. The slot will always be
-   * subtracted by 1.
+   * Creates a new menu button from a configuration section. Positive {@code slot} values are
+   * one-based. Zero and negative values are preserved. See {@link ItemSerializer} for the format of
+   * item stacks.
    *
    * @param section The configuration section containing the button information
    * @param consumer The consumer for the button
@@ -154,8 +153,8 @@ public class MenuButton {
 
   /**
    * Creates a new menu button from a configuration section with localization support. Translation
-   * key placeholders ({@code #{key}}) in item strings will be resolved using the given locale. The
-   * slot will always be subtracted by 1.
+   * key placeholders ({@code #{key}}) in item strings will be resolved using the given locale.
+   * Positive {@code slot} values are one-based.
    *
    * @param section The configuration section containing the button information
    * @param locale The locale to use for localization
@@ -169,18 +168,13 @@ public class MenuButton {
       @Nullable final UnaryOperator<String> transformer,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
 
-    int slot = section.getInt("slot", 0);
-    if (slot > 0) {
-      slot--;
-    }
-    return create(
-        slot, ItemSerializer.deserializeLocalized(section, locale, transformer), consumer);
+    return createLocalized(configuredSlot(section), section, locale, transformer, consumer);
   }
 
   /**
    * Creates a new menu button from a configuration section with localization support. Translation
-   * key placeholders ({@code #{key}}) in item strings will be resolved using the given locale. The
-   * slot will always be subtracted by 1.
+   * key placeholders ({@code #{key}}) in item strings will be resolved using the given locale.
+   * Positive {@code slot} values are one-based.
    *
    * @param section The configuration section containing the button information
    * @param locale The locale to use for localization
@@ -196,7 +190,7 @@ public class MenuButton {
 
   /**
    * Creates a new menu button from a configuration section with localization support, using the
-   * sender's locale. The slot will always be subtracted by 1.
+   * sender's locale. Positive {@code slot} values are one-based.
    *
    * @param section The configuration section containing the button information
    * @param sender The command sender whose locale will be used
@@ -210,17 +204,12 @@ public class MenuButton {
       @Nullable final UnaryOperator<String> transformer,
       @Nullable final Consumer<InventoryClickEvent> consumer) {
 
-    int slot = section.getInt("slot", 0);
-    if (slot > 0) {
-      slot--;
-    }
-    return create(
-        slot, ItemSerializer.deserializeLocalized(section, sender, transformer), consumer);
+    return createLocalized(configuredSlot(section), section, sender, transformer, consumer);
   }
 
   /**
    * Creates a new menu button from a configuration section with localization support, using the
-   * sender's locale. The slot will always be subtracted by 1.
+   * sender's locale. Positive {@code slot} values are one-based.
    *
    * @param section The configuration section containing the button information
    * @param sender The command sender whose locale will be used
