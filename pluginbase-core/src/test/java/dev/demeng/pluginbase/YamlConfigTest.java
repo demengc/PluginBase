@@ -1,11 +1,15 @@
 package dev.demeng.pluginbase;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestPlugin;
 import java.io.File;
 import java.nio.file.Files;
+import java.util.List;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +36,24 @@ class YamlConfigTest {
     assertThat(config.getConfig().getString("greeting")).isEqualTo("Edited");
     assertThat(config.isOutdated(2)).isTrue();
     assertThat(config.isOutdated(1)).isFalse();
+  }
+
+  @Test
+  void reload_keepsLiveValuesWhenASerializedObjectCannotBeRead() throws Exception {
+    final YamlConfig config = new YamlConfig("settings");
+    final FileConfiguration live = config.getConfig();
+    live.set("greeting", "Unsaved");
+    live.options().setHeader(List.of("Settings")).setFooter(List.of("End"));
+    final String before = live.saveToString();
+    Files.writeString(config.getFile().toPath(), "greeting: Partial\nitem: {==: UnknownItem}\n");
+
+    assertThatThrownBy(config::reload).isInstanceOf(InvalidConfigurationException.class);
+    assertThat(live.saveToString()).isEqualTo(before);
+
+    Files.writeString(config.getFile().toPath(), "greeting: Fixed\n");
+    config.reload();
+    assertThat(live.getString("greeting")).isEqualTo("Fixed");
+    assertThat(live.contains("config-version")).isFalse();
   }
 
   @Test
