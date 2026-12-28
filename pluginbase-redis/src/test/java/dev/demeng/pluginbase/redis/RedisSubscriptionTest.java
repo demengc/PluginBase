@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -165,6 +167,26 @@ class RedisSubscriptionTest {
     assertThat(this.redis.isSubscribed("a")).isFalse();
     assertThat(this.redis.isSubscribed("b")).isTrue();
     assertThat(this.redis.isSubscribed("c")).isTrue();
+  }
+
+  @Test
+  void unsubscribe_whenWriteFailsWhileReading_reconnectsWithRemainingChannels() {
+    final FakeServerConnection first = new FakeServerConnection();
+    final FakeServerConnection second = new FakeServerConnection();
+    when(this.connections.get()).thenReturn(first.mock, second.mock);
+
+    this.redis = new Redis("server", this.client, this.connections, this.executor, "a", "b");
+    // Both confirmations have been processed and the worker is waiting for another reply.
+    verify(first.mock, timeout(TIMEOUT_MILLIS).times(3)).getUnflushedObject();
+    doThrow(new JedisConnectionException("Write failed"))
+        .when(first.mock)
+        .sendCommand(any(CommandArguments.class));
+
+    this.redis.unsubscribe("a");
+
+    awaitUntil(() -> second.subscribed().equals(Set.of("b")));
+    verify(first.mock).close();
+    assertThat(this.workers).hasSize(1);
   }
 
   @Test
