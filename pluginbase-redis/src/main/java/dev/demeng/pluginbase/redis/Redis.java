@@ -351,6 +351,10 @@ public class Redis implements IRedis {
         this.requested.removeAll(extra);
       }
     } catch (final JedisException ex) {
+      // A failed write does not wake a worker already blocked on a read. Drop the connection
+      // so the worker can resubscribe from the current channel set.
+      this.subscription = null;
+      this.disconnectSubscription();
       Text.log(Level.WARNING, "Failed to update Redis channel subscriptions.");
     }
   }
