@@ -40,6 +40,8 @@ CooldownMap<UUID> cooldowns = CooldownMap.create(
 
 When the cooldown **is** active, both methods return `false` and neither resets the timer.
 
+`test()` checks and resets a `Cooldown` atomically. If several threads call `test(key)` on the same map entry, only one can start the cooldown before it expires. Calling `testSilently()` and then `reset()` separately leaves time for another caller to start the cooldown.
+
 ```java
 UUID playerId = player.getUniqueId();
 
