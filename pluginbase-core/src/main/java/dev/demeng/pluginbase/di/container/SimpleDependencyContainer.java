@@ -52,6 +52,9 @@ final class SimpleDependencyContainer implements DependencyContainer {
   /** Serializes component creation so each component is constructed once. */
   private final Object creationLock = new Object();
 
+  // Shutdown must be able to proceed while a component constructor waits on the server thread.
+  private final Object lifecycleLock = new Object();
+
   /** Manages cleanup of AutoCloseable instances. */
   private final CompositeTerminable terminables = CompositeTerminable.create();
 
@@ -80,21 +83,23 @@ final class SimpleDependencyContainer implements DependencyContainer {
       throw new TypeMismatchException(type, instance.getClass());
     }
 
-    // Warn if duplicate registration
-    if (this.instances.containsKey(type)) {
+    final boolean replaced;
+    synchronized (this.lifecycleLock) {
+      checkNotClosed();
+      bindIfCloseable(instance);
+      replaced = this.instances.put(type, instance) != null;
+    }
+    if (replaced) {
       BaseManager.getLogger()
           .warning("Overwriting existing registration for type: " + type.getName());
     }
+    return this;
+  }
 
-    // Register instance
-    this.instances.put(type, instance);
-
-    // Bind AutoCloseable instances for cleanup
+  private void bindIfCloseable(final Object instance) {
     if (instance instanceof AutoCloseable autoCloseable) {
       this.terminables.bind(autoCloseable);
     }
-
-    return this;
   }
 
   @Override
@@ -125,13 +130,32 @@ final class SimpleDependencyContainer implements DependencyContainer {
       // Avoid computeIfAbsent because ConcurrentHashMap throws on reentrant calls,
       // which prevents the path-based circular dependency detection from working.
       synchronized (this.creationLock) {
+        checkNotClosed();
         final Object cached = this.instances.get(type);
         if (cached != null) {
           return (T) cached;
         }
 
-        this.instances.putIfAbsent(type, createInstance(type, path));
-        return (T) this.instances.get(type);
+        final T created = createInstance(type, path);
+        synchronized (this.lifecycleLock) {
+          if (!this.closed) {
+            bindIfCloseable(created);
+            final Object registered = this.instances.putIfAbsent(type, created);
+            return registered == null ? created : (T) registered;
+          }
+        }
+
+        final var failure =
+            new IllegalStateException(
+                "DependencyContainer closed during construction of " + type.getName());
+        if (created instanceof AutoCloseable resource) {
+          try {
+            resource.close();
+          } catch (final Exception ex) {
+            failure.addSuppressed(ex);
+          }
+        }
+        throw failure;
       }
 
     } finally {
@@ -151,17 +175,14 @@ final class SimpleDependencyContainer implements DependencyContainer {
 
   @Override
   public void close() throws Exception {
-    if (this.closed) {
-      return;
-    }
-
-    this.closed = true;
-
-    try {
-      this.terminables.close();
-    } finally {
+    synchronized (this.lifecycleLock) {
+      if (this.closed) {
+        return;
+      }
+      this.closed = true;
       this.instances.clear();
     }
+    this.terminables.close();
   }
 
   @Override
@@ -202,15 +223,7 @@ final class SimpleDependencyContainer implements DependencyContainer {
         dependencies[i] = getInstance(parameterTypes[i]);
       }
 
-      // Create instance
-      final T instance = constructor.newInstance(dependencies);
-
-      // Bind AutoCloseable instances to the terminable registry
-      if (instance instanceof AutoCloseable autoCloseable) {
-        this.terminables.bind(autoCloseable);
-      }
-
-      return instance;
+      return constructor.newInstance(dependencies);
 
     } catch (final DependencyException e) {
       // Re-throw DI exceptions as-is

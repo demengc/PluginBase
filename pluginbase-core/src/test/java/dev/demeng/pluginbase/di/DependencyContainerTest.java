@@ -86,8 +86,9 @@ class DependencyContainerTest {
   }
 
   @Component
-  static class SlowComponent {
+  static class SlowComponent implements AutoCloseable {
     static final AtomicInteger constructions = new AtomicInteger();
+    static final AtomicInteger closes = new AtomicInteger();
     static volatile CountDownLatch entered;
     static volatile CountDownLatch release;
 
@@ -95,6 +96,11 @@ class DependencyContainerTest {
       constructions.incrementAndGet();
       entered.countDown();
       release.await(5, TimeUnit.SECONDS);
+    }
+
+    @Override
+    public void close() {
+      closes.incrementAndGet();
     }
   }
 
@@ -222,6 +228,25 @@ class DependencyContainerTest {
 
     assertThatThrownBy(container::close).isInstanceOf(CompositeClosingException.class);
     assertThat(container.hasInstance(FailingCloseable.class)).isFalse();
+  }
+
+  @Test
+  void close_duringConstruction_closesLateComponentAndRejectsLookup() throws Exception {
+    DependencyContainer container = DependencyContainer.builder().build();
+    SlowComponent.entered = new CountDownLatch(1);
+    SlowComponent.release = new CountDownLatch(1);
+    SlowComponent.closes.set(0);
+    var lookup = CompletableFuture.supplyAsync(() -> container.getInstance(SlowComponent.class));
+    try {
+      assertThat(SlowComponent.entered.await(5, TimeUnit.SECONDS)).isTrue();
+      container.close();
+    } finally {
+      SlowComponent.release.countDown();
+    }
+
+    assertThatThrownBy(() -> lookup.get(5, TimeUnit.SECONDS))
+        .hasCauseInstanceOf(IllegalStateException.class);
+    assertThat(SlowComponent.closes).hasValue(1);
   }
 
   @Test
