@@ -29,6 +29,16 @@ class SqlConfigTest {
   }
 
   @Test
+  void open_rejectsDisabledAutoCommitBeforeStartingPool() {
+    final HikariConfig config = Sql.createConfig();
+    config.setAutoCommit(false);
+
+    assertThatThrownBy(() -> Sql.open(config))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("auto-commit");
+  }
+
+  @Test
   void open_preservesCustomSettingsAndOwnsPool() {
     final HikariConfig config = Sql.createConfig();
     config.setJdbcUrl("jdbc:h2:mem:configured");

@@ -78,8 +78,14 @@ public class Sql implements ISql {
    *
    * @param config The HikariCP configuration for the new pool
    * @return The SQL manager that owns the pool. Call {@link #close()} to shut it down.
+   * @throws IllegalArgumentException if auto-commit is disabled, since writes outside a transaction
+   *     rely on it
    */
   public static Sql open(final HikariConfig config) {
+    if (!config.isAutoCommit()) {
+      throw new IllegalArgumentException("Sql requires auto-commit to be enabled");
+    }
+
     final HikariDataSource source = new HikariDataSource(config);
     try {
       return new Sql(source);

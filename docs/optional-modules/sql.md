@@ -57,29 +57,6 @@ Sql sql = new Sql(Sql.MYSQL_DRIVER, Sql.DEFAULT_JDBC_URL, credentials);
 
 `DEFAULT_JDBC_URL` is `jdbc:mysql://{host}:{port}/{database}`. The `{host}`, `{port}`, and `{database}` placeholders are replaced automatically from the credentials. You can provide a custom JDBC URL with the same placeholders, or a fully hardcoded URL.
 
-### Customizing the pool
-
-For H2, MariaDB or another JDBC driver, start with `Sql.createConfig()`. It sets the same pool sizes, 10-second connection timeout and 30-minute maximum lifetime as the constructor. You supply the driver settings and credentials.
-
-The published `pluginbase-sql` JAR shades HikariCP. Import its bundled `HikariConfig` as shown below, or use `var` with `Sql.createConfig()`.
-
-```java
-import dev.demeng.pluginbase.sql.Sql;
-import dev.demeng.pluginbase.sql.lib.hikari.HikariConfig;
-
-// In your setup method
-HikariConfig config = Sql.createConfig();
-config.setJdbcUrl("jdbc:h2:mem:players");
-config.setPoolName("players");
-config.setMaximumPoolSize(4);
-config.setMinimumIdle(1);
-Sql sql = Sql.open(config);
-```
-
-For MySQL, start with `Sql.createConfig(null, null, credentials)` to include the constructor's URL, credentials and MySQL properties. This overload adds MySQL properties even with a custom driver or URL. For HikariCP's own defaults, start with `new HikariConfig()`.
-
-`Sql.open(config)` creates a new pool without accessing Bukkit or adding any settings. HikariCP still validates the configuration and supplies defaults for unset values, including the pool name. The returned `Sql` owns the pool. Call `sql.close()` when finished or [bind it to your plugin](#cleanup).
-
 ### Constants
 
 | Constant | Value |
@@ -90,6 +67,19 @@ For MySQL, start with `Sql.createConfig(null, null, credentials)` to include the
 ### JDBC driver
 
 `pluginbase-sql` does not ship a JDBC driver. The default requires MySQL Connector/J (`com.mysql.cj.jdbc.Driver`). If your server doesn't supply the driver you need, shade it into your plugin or declare it under `libraries` in `plugin.yml` where supported.
+
+### Customizing the pool
+
+`Sql.createConfig(null, null, credentials)` includes the constructor's MySQL defaults. For H2 or MariaDB, use `Sql.createConfig()` to keep PluginBase's pool sizes, connection timeout and maximum lifetime without MySQL properties.
+
+```java
+var config = Sql.createConfig();
+config.setJdbcUrl("jdbc:h2:mem:players");
+config.setConnectionTimeout(5_000);
+Sql sql = Sql.open(config);
+```
+
+`Sql.open(config)` creates a pool without accessing Bukkit or adding settings. Leave auto-commit enabled and use [`sql.transaction(...)`](#transactions) for atomic writes. The shaded JAR uses `dev.demeng.pluginbase.sql.lib.hikari.HikariConfig`.
 
 ## Best-effort and strict modes
 
@@ -352,7 +342,7 @@ HikariDataSource hikari = sql.getHikari();
 
 ## Cleanup
 
-`Sql` implements `ISql`, which extends `Terminable` (which extends `AutoCloseable`). Calling `close()` shuts down the HikariCP connection pool. If the `Sql` instance is bound to a `TerminableConsumer` (such as the plugin itself), it will be closed automatically when the plugin disables.
+Each `Sql` instance owns its pool. Call `sql.close()` when finished, or use `sql.bindWith(this)` in a `BasePlugin` to close it automatically when the plugin disables.
 
 ## Player data example
 
