@@ -64,7 +64,7 @@ class BasePluginTest {
   }
 
   @Test
-  void load_failureReleasesResourcesBeforeThePluginIsEnabled(
+  void load_failureReleasesResourcesAndKeepsPluginDisabled(
       final TestServerMock server, final TestPlugin plugin) {
     server.getPluginManager().disablePlugin(plugin);
     final var description =
@@ -79,8 +79,13 @@ class BasePluginTest {
     assertThat(failed.pending.isCancelled()).isTrue();
     assertThat(BaseExecutors.asyncBase().isShutdown()).isTrue();
     assertThatThrownBy(BaseManager::getPlugin).isInstanceOf(BaseException.class);
-    assertThatThrownBy(failed::onEnable).isInstanceOf(IllegalStateException.class);
-    failed.onDisable();
+
+    assertThatThrownBy(() -> server.getPluginManager().enablePlugin(failed))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("Cannot enable a plugin that failed to load");
+    assertThat(failed.isEnabled()).isFalse();
+    assertThat(failed.closes).isEqualTo(1);
+    assertThat(failed.disableCalls).isZero();
   }
 
   @Test
@@ -130,16 +135,19 @@ class BasePluginTest {
   public static class FailingLoadPlugin extends BasePlugin {
 
     private Promise<Integer> pending;
+    private int closes;
+    private int disableCalls;
 
     @Override
     protected void load() {
+      bind(() -> closes++);
       pending = Promise.supplyingDelayedAsync(() -> 1, 1, TimeUnit.HOURS);
       throw new IllegalStateException("load failed");
     }
 
     @Override
     protected void disable() {
-      throw new AssertionError("The plugin never loaded");
+      disableCalls++;
     }
   }
 
