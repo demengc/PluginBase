@@ -118,16 +118,18 @@ public class YamlConfig {
       final var entries = new LinkedHashMap<>(map);
       final List<String> header = options().getHeader();
       final List<String> footer = options().getFooter();
+      boolean loaded = false;
       try {
         super.loadFromString(contents);
-      } catch (final InvalidConfigurationException | RuntimeException ex) {
-        map.clear();
-        map.putAll(entries);
-        options().setHeader(header).setFooter(footer);
-        if (ex instanceof InvalidConfigurationException invalid) {
-          throw invalid;
-        }
+        loaded = true;
+      } catch (final RuntimeException ex) {
         throw new InvalidConfigurationException(ex);
+      } finally {
+        if (!loaded) {
+          map.clear();
+          map.putAll(entries);
+          options().setHeader(header).setFooter(footer);
+        }
       }
     }
   }
