@@ -298,6 +298,8 @@ class MenuManagerTest {
     final PagedMenu menu = pagedMenu(10);
     Events.subscribe(PlayerJoinEvent.class).handler(event -> menu.open(1, event.getPlayer()));
 
+    menu.open(1, player);
+    simulation.simulateInventoryClick(7);
     player.disconnect();
     player.reconnect();
     server.getScheduler().performOneTick();
@@ -366,6 +368,36 @@ class MenuManagerTest {
 
     assertThat(player.getOpenInventory().getType()).isEqualTo(InventoryType.CRAFTING);
     assertThat(MenuManager.getOpenedMenus()).isEmpty();
+  }
+
+  @Test
+  void pagedNavigation_doesNotMoveAReopenedPage() {
+    final PagedMenu menu = pagedMenu(10);
+    menu.open(player);
+    simulation.simulateInventoryClick(8);
+
+    player.closeInventory();
+    menu.open(player);
+    server.getScheduler().performOneTick();
+
+    assertThat(openTopInventory()).isSameAs(menu.getPages().getFirst().getInventory());
+  }
+
+  @Test
+  void pagedNavigation_replacingOneViewKeepsNewClicksAndOtherViewersClicks() {
+    final PagedMenu menu = pagedMenu(15);
+    final TestPlayerMock other = server.addPlayer();
+    menu.open(1, player, other);
+    simulation.simulateInventoryClick(7);
+    new PlayerSimulation(other).simulateInventoryClick(7);
+
+    menu.open(1, player);
+    simulation.simulateInventoryClick(8);
+    server.getScheduler().performOneTick();
+
+    assertThat(openTopInventory()).isSameAs(menu.getPages().getLast().getInventory());
+    assertThat(other.getOpenInventory().getTopInventory())
+        .isSameAs(menu.getPages().getFirst().getInventory());
   }
 
   @Test
