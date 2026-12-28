@@ -62,12 +62,13 @@ public final class BaseManager {
    * @throws RuntimeException If the plugin is not set
    */
   public static JavaPlugin getPlugin() {
+    final JavaPlugin current = plugin;
 
-    if (plugin == null) {
+    if (current == null) {
       throw new BaseException("Main class is not set");
     }
 
-    return plugin;
+    return current;
   }
 
   /**

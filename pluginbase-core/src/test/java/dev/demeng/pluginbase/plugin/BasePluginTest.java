@@ -8,12 +8,14 @@ import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.Services;
 import dev.demeng.pluginbase.event.SingleSubscription;
 import dev.demeng.pluginbase.exceptions.BaseException;
+import dev.demeng.pluginbase.promise.Promise;
 import dev.demeng.pluginbase.scheduler.BaseExecutors;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestPlugin;
 import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -62,6 +64,26 @@ class BasePluginTest {
   }
 
   @Test
+  void load_failureReleasesResourcesBeforeThePluginIsEnabled(
+      final TestServerMock server, final TestPlugin plugin) {
+    server.getPluginManager().disablePlugin(plugin);
+    final var description =
+        new PluginDescriptionFile("Broken", "1.0.0", FailingLoadPlugin.class.getName());
+
+    assertThatThrownBy(() -> MockBukkit.loadWith(FailingLoadPlugin.class, description))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("load failed");
+
+    final var failed = (FailingLoadPlugin) server.getPluginManager().getPlugin("Broken");
+    assertThat(failed.getDependencyContainer().isClosed()).isTrue();
+    assertThat(failed.pending.isCancelled()).isTrue();
+    assertThat(BaseExecutors.asyncBase().isShutdown()).isTrue();
+    assertThatThrownBy(BaseManager::getPlugin).isInstanceOf(BaseException.class);
+    assertThatThrownBy(failed::onEnable).isInstanceOf(IllegalStateException.class);
+    failed.onDisable();
+  }
+
+  @Test
   void load_afterAnotherPluginWasDisabled_canRunAsyncTasksAgain(
       final TestServerMock server, final TestPlugin plugin) {
     server.getPluginManager().disablePlugin(plugin);
@@ -103,6 +125,22 @@ class BasePluginTest {
 
     assertThat(plugin.isPluginPresent("Vault")).isTrue();
     assertThat(plugin.isPluginPresent("PlaceholderAPI")).isFalse();
+  }
+
+  public static class FailingLoadPlugin extends BasePlugin {
+
+    private Promise<Integer> pending;
+
+    @Override
+    protected void load() {
+      pending = Promise.supplyingDelayedAsync(() -> 1, 1, TimeUnit.HOURS);
+      throw new IllegalStateException("load failed");
+    }
+
+    @Override
+    protected void disable() {
+      throw new AssertionError("The plugin never loaded");
+    }
   }
 
   interface Greeter {
