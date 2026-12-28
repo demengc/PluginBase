@@ -79,6 +79,39 @@ class EventsTest {
   }
 
   @Test
+  void expireAfter_reservesTheLastCallAndReleasesItOnFailure() {
+    final List<String> handled = new ArrayList<>();
+    final List<Long> counts = new ArrayList<>();
+    final AtomicReference<Throwable> caught = new AtomicReference<>();
+    final RuntimeException failure = new IllegalStateException("boom");
+    final SingleSubscription<TestEvent> subscription =
+        Events.subscribe(TestEvent.class)
+            .expireAfter(1)
+            .exceptionConsumer((event, ex) -> caught.set(ex))
+            .biHandler((sub, event) -> {
+              handled.add(event.value);
+              counts.add(sub.getCallCounter());
+              if (event.value.equals("outer")) {
+                Events.call(new TestEvent("nested"));
+                throw failure;
+              }
+            });
+
+    Events.call(new TestEvent("outer"));
+
+    assertThat(caught).hasValue(failure);
+    assertThat(subscription.isActive()).isTrue();
+    assertThat(subscription.getCallCounter()).isZero();
+
+    Events.call(new TestEvent("retry"));
+
+    assertThat(handled).containsExactly("outer", "retry");
+    assertThat(counts).containsExactly(0L, 0L);
+    assertThat(subscription.getCallCounter()).isOne();
+    assertThat(subscription.isClosed()).isTrue();
+  }
+
+  @Test
   void expireIf_unregistersWhenPredicateMatches() {
     final List<String> handled = new ArrayList<>();
     final SingleSubscription<TestEvent> subscription =
@@ -217,6 +250,30 @@ class EventsTest {
 
     assertThat(listenersOf(plugin, TestEvent.getHandlerList())).isEmpty();
     assertThat(listenersOf(plugin, UnrelatedEvent.getHandlerList())).isEmpty();
+  }
+
+  @Test
+  void merge_nestedEventsShareTheCallLimitAcrossBindings() {
+    final List<Event> handled = new ArrayList<>();
+    final TestEvent outer = new TestEvent("outer");
+    final UnrelatedEvent nested = new UnrelatedEvent(1);
+    final MergedSubscription<Event> subscription =
+        Events.merge(Event.class, TestEvent.class, UnrelatedEvent.class)
+            .expireAfter(2)
+            .expireAfter(3)
+            .handler(event -> {
+              handled.add(event);
+              if (event instanceof TestEvent) {
+                Events.call(nested);
+                Events.call(new UnrelatedEvent(2));
+              }
+            });
+
+    Events.call(outer);
+
+    assertThat(handled).containsExactly(outer, nested);
+    assertThat(subscription.getCallCounter()).isEqualTo(2);
+    assertThat(subscription.isClosed()).isTrue();
   }
 
   @Test

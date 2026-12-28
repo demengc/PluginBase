@@ -44,6 +44,8 @@ class SingleSubscriptionBuilderImpl<T extends Event> implements SingleSubscripti
   BiConsumer<? super T, Throwable> exceptionConsumer = DEFAULT_EXCEPTION_CONSUMER;
   boolean handleSubclasses = false;
 
+  long maxCalls;
+
   final List<Predicate<T>> filters = new ArrayList<>(3);
   final List<BiPredicate<SingleSubscription<T>, T>> preExpiryTests = new ArrayList<>(0);
   final List<BiPredicate<SingleSubscription<T>, T>> midExpiryTests = new ArrayList<>(0);
@@ -52,6 +54,13 @@ class SingleSubscriptionBuilderImpl<T extends Event> implements SingleSubscripti
   SingleSubscriptionBuilderImpl(final Class<T> eventClass, final EventPriority priority) {
     this.eventClass = eventClass;
     this.priority = priority;
+  }
+
+  @Override
+  public SingleSubscriptionBuilder<T> expireAfter(final long maxCalls) {
+    SingleSubscriptionBuilder.super.expireAfter(maxCalls);
+    this.maxCalls = this.maxCalls == 0 ? maxCalls : Math.min(this.maxCalls, maxCalls);
+    return this;
   }
 
   @Override

@@ -39,6 +39,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.EventExecutor;
 import org.bukkit.plugin.Plugin;
+import org.jspecify.annotations.Nullable;
 
 class BaseEventListener<T extends Event> implements SingleSubscription<T>, EventExecutor, Listener {
 
@@ -55,6 +56,7 @@ class BaseEventListener<T extends Event> implements SingleSubscription<T>, Event
   private final BiConsumer<SingleSubscription<T>, ? super T>[] handlers;
 
   private final AtomicLong callCount = new AtomicLong(0);
+  private final @Nullable AtomicLong remainingCalls;
   private final AtomicBoolean active = new AtomicBoolean(true);
 
   @SuppressWarnings("unchecked")
@@ -64,6 +66,7 @@ class BaseEventListener<T extends Event> implements SingleSubscription<T>, Event
     this.eventClass = builder.eventClass;
     this.priority = builder.priority;
     this.exceptionConsumer = builder.exceptionConsumer;
+    this.remainingCalls = builder.maxCalls == 0 ? null : new AtomicLong(builder.maxCalls);
     this.handleSubclasses = builder.handleSubclasses;
 
     this.filters = builder.filters.toArray(new Predicate[builder.filters.size()]);
@@ -112,7 +115,7 @@ class BaseEventListener<T extends Event> implements SingleSubscription<T>, Event
       }
     }
 
-    // begin "handling" of the event
+    AtomicLong reservation = null;
     try {
       // check the filters
       for (final Predicate<T> filter : this.filters) {
@@ -130,7 +133,14 @@ class BaseEventListener<T extends Event> implements SingleSubscription<T>, Event
         }
       }
 
-      // call the handler
+      // Reserve before invoking user code without counting an unfinished call.
+      if (this.remainingCalls != null) {
+        if (this.remainingCalls.getAndUpdate(n -> n == 0 ? 0 : n - 1) == 0) {
+          return;
+        }
+        reservation = this.remainingCalls;
+      }
+
       for (final BiConsumer<SingleSubscription<T>, ? super T> handler : this.handlers) {
         handler.accept(this, eventInstance);
       }
@@ -138,6 +148,9 @@ class BaseEventListener<T extends Event> implements SingleSubscription<T>, Event
       // increment call counter
       this.callCount.incrementAndGet();
     } catch (final Throwable t) {
+      if (reservation != null) {
+        reservation.incrementAndGet();
+      }
       this.exceptionConsumer.accept(eventInstance, t);
     }
 
