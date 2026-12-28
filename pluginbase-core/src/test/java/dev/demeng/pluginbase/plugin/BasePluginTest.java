@@ -23,6 +23,8 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.PluginDescriptionFile;
 import org.bukkit.plugin.ServicePriority;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.MockBukkit;
 
 @PluginBaseTest
@@ -89,6 +91,49 @@ class BasePluginTest {
   }
 
   @Test
+  void enable_preservesStartupFailureWhenDisableAlsoThrows(
+      final TestServerMock server, final TestPlugin plugin) {
+    final FailingEnablePlugin failed = loadFailingEnablePlugin(server, plugin);
+    failed.disableFailure = new IllegalStateException("disable failed");
+
+    assertThatThrownBy(() -> server.getPluginManager().enablePlugin(failed))
+        .isSameAs(failed.enableFailure);
+
+    // MockBukkit propagates disable failures that Spigot and Paper normally log.
+    assertThat(failed.enableFailure.getSuppressed()).containsExactly(failed.disableFailure);
+    assertThat(failed.isEnabled()).isFalse();
+    assertThat(failed.getDependencyContainer().isClosed()).isTrue();
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void enable_failureDisablesOnceEvenIfPluginAlreadyDisabledItself(
+      final boolean selfDisable, final TestServerMock server, final TestPlugin plugin) {
+    final FailingEnablePlugin failed = loadFailingEnablePlugin(server, plugin);
+    failed.selfDisable = selfDisable;
+
+    assertThatThrownBy(() -> server.getPluginManager().enablePlugin(failed))
+        .isSameAs(failed.enableFailure);
+
+    assertThat(failed.isEnabled()).isFalse();
+    assertThat(failed.disableCalls).isEqualTo(1);
+    assertThat(failed.closes).isEqualTo(1);
+    assertThat(failed.getDependencyContainer().isClosed()).isTrue();
+    assertThat(server.getServicesManager().getRegistrations(failed)).isEmpty();
+    assertThat(BaseExecutors.asyncBase().isShutdown()).isTrue();
+    assertThatThrownBy(BaseManager::getPlugin).isInstanceOf(BaseException.class);
+  }
+
+  private static FailingEnablePlugin loadFailingEnablePlugin(
+      final TestServerMock server, final TestPlugin plugin) {
+    server.getPluginManager().disablePlugin(plugin);
+    final var description =
+        new PluginDescriptionFile("Broken", "1.0.0", FailingEnablePlugin.class.getName());
+    return (FailingEnablePlugin)
+        server.getPluginManager().loadPlugin(FailingEnablePlugin.class, description, new Object[0]);
+  }
+
+  @Test
   void load_afterAnotherPluginWasDisabled_canRunAsyncTasksAgain(
       final TestServerMock server, final TestPlugin plugin) {
     server.getPluginManager().disablePlugin(plugin);
@@ -148,6 +193,35 @@ class BasePluginTest {
     @Override
     protected void disable() {
       disableCalls++;
+    }
+  }
+
+  public static class FailingEnablePlugin extends BasePlugin {
+
+    private final RuntimeException enableFailure = new IllegalStateException("enable failed");
+    private RuntimeException disableFailure;
+    private boolean selfDisable;
+    private int closes;
+    private int disableCalls;
+
+    @Override
+    protected void enable() {
+      bind(() -> closes++);
+      getServer()
+          .getServicesManager()
+          .register(Greeter.class, () -> "hello", this, ServicePriority.Normal);
+      if (selfDisable) {
+        getServer().getPluginManager().disablePlugin(this);
+      }
+      throw enableFailure;
+    }
+
+    @Override
+    protected void disable() {
+      disableCalls++;
+      if (disableFailure != null) {
+        throw disableFailure;
+      }
     }
   }
 

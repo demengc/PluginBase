@@ -97,27 +97,30 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
 
   @Override
   public final void onEnable() {
-    if (this.loadFailed) {
+    try {
+      if (this.loadFailed) {
+        throw new IllegalStateException("Cannot enable a plugin that failed to load");
+      }
+
+      Schedulers.builder()
+          .async()
+          .after(10, TimeUnit.SECONDS)
+          .every(30, TimeUnit.SECONDS)
+          .run(this.terminableRegistry::cleanup)
+          .bindWith(this.terminableRegistry);
+
+      BaseManager.setTranslator(Translator.create());
+
+      bindModule(new MenuManager());
+
+      enable();
+    } catch (final Throwable failure) {
       // Spigot sets the enabled flag before this callback and leaves it set if we throw.
       if (isEnabled()) {
-        getServer().getPluginManager().disablePlugin(this);
+        runShutdownStage(failure, () -> getServer().getPluginManager().disablePlugin(this));
       }
-      throw new IllegalStateException("Cannot enable a plugin that failed to load");
+      throw failure;
     }
-
-    // schedule cleanup of the registry
-    Schedulers.builder()
-        .async()
-        .after(10, TimeUnit.SECONDS)
-        .every(30, TimeUnit.SECONDS)
-        .run(this.terminableRegistry::cleanup)
-        .bindWith(this.terminableRegistry);
-
-    BaseManager.setTranslator(Translator.create());
-
-    bindModule(new MenuManager());
-
-    enable();
   }
 
   /**
@@ -193,7 +196,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
     // Override if needed, otherwise nothing will be executed.
   }
 
-  /** Executes on plugin disable. */
+  /** Executes on plugin disable, even if startup failed partway through {@link #onEnable()}. */
   protected void disable() {
     // Override if needed, otherwise nothing will be executed.
   }
