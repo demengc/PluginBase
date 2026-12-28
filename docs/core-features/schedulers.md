@@ -29,15 +29,15 @@ All one-shot methods return `Promise<T>` (or `Promise<Void>` for `run`/`runLater
 | `supplyLater(Supplier<T>, long)` | supplier, delayTicks | Execute after delay, return value |
 | `callLater(Callable<T>, long)` | callable, delayTicks | Execute after delay, return value |
 | `runRepeating(Runnable, long, long)` | runnable, delayTicks, intervalTicks | Repeat on interval |
-| `runRepeating(Consumer<Task>, long, long)` | consumer, delayTicks, intervalTicks | Repeat with access to the `Task` handle |
+| `runRepeating(Consumer<Task>, long, long)` | consumer, delayTicks, intervalTicks | Use the callback's `task.stop()` to stop repeating, even on the first run |
 
 `runLater`, `supplyLater`, `callLater`, and `runRepeating` each have a `TimeUnit` overload (e.g., `runLater(Runnable, long, TimeUnit)`).
 
 ## Sync and async task execution
 
-`Schedulers.sync().run(...)` can run immediately when called on the server thread. To leave the current event handler before changing an inventory, use `runLater(..., 1L)`.
+On the server thread, `Schedulers.sync().run(...)` can run immediately. Use `runLater(..., 1L)` to wait until the next tick.
 
-For async tasks, a positive tick delay uses Bukkit's scheduler. An async delay expressed with `TimeUnit` uses PluginBase's timer, so a slow server tick does not stretch that delay. The same distinction applies to repeating tasks. Sync tasks always run on the server thread and convert time units to ticks.
+Bukkit schedules tick delays and intervals. `TimeUnit` values convert to ticks for sync tasks and use a wall-clock timer for async tasks.
 
 ```java
 Schedulers.sync().run(() -> {
@@ -151,9 +151,7 @@ Schedulers.builder()
 
 ## Binding tasks for automatic cleanup
 
-`Task` extends `Terminable`, so repeating tasks can be bound to any `TerminableConsumer`. `Promise` also extends `Terminable`.
-
-Use the `Task` passed to a repeating callback to stop it from within that callback. A zero-delay async callback can start before `runRepeating` returns. Calling `stop()` prevents later runs and lets a running callback finish.
+Both `Task` and `Promise` implement `Terminable`. Use `bindWith(this)` to cancel them when the plugin disables.
 
 ```java
 Schedulers.sync().runRepeating(() -> {

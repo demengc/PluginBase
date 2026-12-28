@@ -152,21 +152,14 @@ The direct custom methods take the raw sound name without the `custom:` prefix.
 ChatInputRequest.create(Common::checkInt)
     .withTitle("&6Set Price")
     .withSubtitle("&fType the new price in chat.")
-    .withInitialMessage("&eEnter a price, or &6cancel&e to go back.")
+    .withInitialMessage("&eEnter a price or type &6cancel&e.")
     .withRetryMessage("That is not a number!")
     .onFinish(price -> shop.setPrice(price))
-    .onExit(() -> {
-        if (isEnabled()) {
-            Schedulers.sync().runLater(() -> {
-                if (player.isOnline()) new ShopMenu(shop).open(player);
-            }, 1L);
-        }
-    })
     .start(player)
     .bindWith(this);
 ```
 
-The parser passed to `create` returns `null` for invalid input. Everything else is optional:
+Return `null` from the parser to prompt again.
 
 | Method | Default | Description |
 |---|---|---|
@@ -177,9 +170,9 @@ The parser passed to `create` returns `null` for invalid input. Everything else 
 | `withTimeoutMessage(String)` | `You did not respond in time!` | Message sent in red when the player types nothing for 5 minutes. |
 | `withExitValue(String)` | `cancel` | Input that cancels the request, case-sensitive. |
 | `onFinish(Consumer)` | None | Receives the parsed value. Can start another request. |
-| `onExit(Runnable)` | None | Runs when the request ends for any reason, including after `onFinish`. |
+| `onExit(Runnable)` | None | Runs whenever the request ends, including after `onFinish`, on disconnect, or on cancellation. |
 
-`start(Player)` returns a `Terminable` that cancels the request when closed. Start and close requests on the server thread. Bind them to the plugin to cancel open requests on disable. The example runs inside a `BasePlugin` and checks the player again next tick because `onExit` also runs during disconnect and shutdown.
+Start and close requests on the server thread. Bind the `Terminable` returned by `start(player)` to cancel the request on disable.
 
 The player's input is not sent to chat, and chat plugins can't intercept it. If the player already has a request in progress, the next one starts once it ends.
 

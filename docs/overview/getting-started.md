@@ -217,9 +217,7 @@ public class MyPlugin extends BasePlugin {
 | `enable()` | `onEnable` | Register commands, listeners, load configs |
 | `disable()` | `onDisable`, before bound resources close | Finish work that needs those [resources](../core-features/terminables.md) |
 
-If `onLoad()` fails, PluginBase unregisters the plugin's Bukkit services and closes bound resources without calling `disable()`. If `onEnable()` fails, PluginBase asks the server to disable the plugin unless it already disabled itself. Write `disable()` to handle partially initialized state.
-
-When hooking into another plugin from `PluginEnableEvent`, check `event.getPlugin().isEnabled()` first. Spigot can fire this event even when the plugin disabled itself during startup.
+Allow for partial initialization in `disable()` because it can run if `enable()` throws. A failed `load()` releases services and bound resources without calling `disable()`.
 
 ## Create plugin.yml
 

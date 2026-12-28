@@ -34,12 +34,9 @@ import lombok.Getter;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A sequential state composition that schedules each state to execute after the previous state's
- * duration has passed, or if the state's {@link GameState#isReadyToEnd()} returns true.
- *
- * <p>Closing the series from a state's lifecycle callback stops scheduled updates and prevents the
- * next state from starting. A child that fails to start ends the series. If scheduling updates
- * fails, the series ends the child it already started.
+ * Updates one state at a time, advancing when {@link GameState#isReadyToEnd()} returns true.
+ * Closing the series from a callback or failing to start a child stops progression. If scheduling
+ * updates fails, the series ends the active child.
  */
 public class ScheduledStateSeries extends GameState {
 

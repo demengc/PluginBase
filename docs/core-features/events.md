@@ -73,20 +73,14 @@ Events.subscribe(PlayerInteractEvent.class)
 
 ## Expiry
 
-Subscriptions can be configured to unregister themselves automatically.
-
 | Method | Behavior |
 |---|---|
-| `expireAfter(long maxCalls)` | Unregister after `maxCalls` successful calls. Each running call reserves one slot until it succeeds or throws. |
-| `expireAfter(long duration, TimeUnit unit)` | Unregister before handling the first event after the deadline |
+| `expireAfter(long maxCalls)` | Unregister after `maxCalls` successful calls. Running calls reserve their slots. |
+| `expireAfter(long duration, TimeUnit unit)` | Unregister on the first event after the deadline, before handling it |
 | `expireIf(Predicate)` | Unregister when the predicate returns `true` (tested `PRE` and `POST_HANDLE`) |
 | `expireIf(BiPredicate, ExpiryTestStage...)` | Unregister when the predicate returns `true`, tested at the specified stages |
 
-Timed expiry is checked when an event arrives. If no further events arrive, the listener stays registered. Bind it to the owner or call `unregister()` when the owner finishes.
-
-The following stages control when a subscription checks for expiry.
-
-| Value | Tested |
+| `ExpiryTestStage` | When the predicate runs |
 |---|---|
 | `PRE` | Before filtering or handling |
 | `POST_FILTER` | After filters pass, before handling |

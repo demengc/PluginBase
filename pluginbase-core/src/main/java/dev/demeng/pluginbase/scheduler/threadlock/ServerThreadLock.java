@@ -37,15 +37,8 @@ import dev.demeng.pluginbase.terminable.Terminable;
 public interface ServerThreadLock extends Terminable {
 
   /**
-   * Blocks the current thread until a {@link ServerThreadLock} can be obtained.
-   *
-   * <p>Will attempt to return immediately if the calling thread is the main thread itself.
-   *
-   * <p>Interrupting the calling thread does not end the wait. Its interrupt status is restored once
-   * the lock is obtained.
-   *
-   * <p>Obtain locks only while the plugin is enabled. If Bukkit rejects scheduling by throwing an
-   * exception, that exception propagates to the caller.
+   * Returns immediately on the server thread. A worker waits for the lock without losing its
+   * interrupt status. Bukkit scheduling exceptions propagate to the caller.
    *
    * @return a lock
    * @throws IllegalStateException If the registered plugin is disabled before the lock is obtained

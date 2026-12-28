@@ -52,7 +52,8 @@ public interface SubscriptionBuilder<T> {
   SubscriptionBuilder<T> expireIf(Predicate<T> predicate);
 
   /**
-   * Sets the expiry time on the handler
+   * Unregisters before handling the first event after the deadline. Without another event, the
+   * subscription stays registered.
    *
    * @param duration the duration until expiry
    * @param unit the unit for the duration
@@ -62,14 +63,11 @@ public interface SubscriptionBuilder<T> {
   SubscriptionBuilder<T> expireAfter(long duration, TimeUnit unit);
 
   /**
-   * Sets the number of calls until the handler will automatically be unregistered
+   * Unregisters after {@code maxCalls} successful calls. Each call that passes the filters reserves
+   * a slot and releases it on failure. Nested or concurrent events skip the handler when all slots
+   * are taken.
    *
-   * <p>The call counter is only incremented if the event call passes all filters and if the handler
-   * completes without throwing an exception. Each call in progress reserves one of the remaining
-   * calls. If none are available, nested or concurrent events skip the handler. A failed call
-   * releases its reservation.
-   *
-   * @param maxCalls the number of times the handler will be called until being unregistered.
+   * @param maxCalls the maximum number of successful calls
    * @return the builder instance
    * @throws IllegalArgumentException if maxCalls is not greater than or equal to 1
    */

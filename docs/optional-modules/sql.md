@@ -269,13 +269,13 @@ sql.executeBatchAsync(batch);
 
 `executeBatch` is best-effort. It runs with auto-commit on, so it is not atomic: if one entry fails, the failure is logged and entries the driver already applied stay applied. Update counts are discarded. If the batch contains only one handler, `executeBatch` optimizes by calling `execute` instead.
 
-`executeBatchStrict` runs the whole batch in a single [transaction](#transactions). If an entry fails, PluginBase attempts to roll back the batch and rethrows the exception. On success it returns the driver's update count for each entry in order.
+`executeBatchStrict` runs the batch in one [transaction](#transactions) and returns the driver's update counts in entry order.
 
 ```java
 try {
     int[] counts = sql.executeBatchStrict(batch);
 } catch (SQLException ex) {
-    // nothing from this batch was committed
+    throw new IllegalStateException("Could not confirm batch", ex);
 }
 ```
 
@@ -285,13 +285,9 @@ try {
 
 ## Transactions
 
-`transaction` runs your code on one connection with auto-commit turned off. If your code returns normally, PluginBase commits the transaction. If your code or the commit throws, PluginBase attempts a rollback and rethrows the original exception. After a successful commit or rollback, PluginBase restores the previous auto-commit setting and returns the connection to the pool.
+`transaction` supplies one connection with auto-commit disabled. Use it for every statement and leave it open. `sql.execute` and `sql.query` borrow separate connections.
 
-If rollback fails, PluginBase requests eviction of the connection without restoring auto-commit. Check `getSuppressed()` on the original exception for cleanup failures. A lost connection during commit can leave the outcome unknown. Verify the result before retrying a transfer or other operation that could apply twice.
-
-If you override `getConnection()` to wrap a Hikari connection, expose the Hikari proxy through JDBC unwrapping or `getMetaData().getConnection()`. If the wrapper hides the proxy or eviction fails, the connection can stay checked out until pool shutdown. Returning it to the pool could commit pending writes.
-
-Do all of the transaction's work on the connection you're given, not through `sql.execute` or `sql.query` (those borrow a different connection). Don't close the connection yourself.
+PluginBase commits when the callback returns. If the callback or commit throws, PluginBase attempts a rollback and rethrows the original exception. If the connection drops during commit, verify the outcome before retrying.
 
 ```java
 try {
@@ -311,7 +307,7 @@ try {
         return null;
     });
 } catch (SQLException ex) {
-    // neither update was applied
+    throw new IllegalStateException("Could not confirm transfer", ex);
 }
 ```
 
