@@ -25,12 +25,11 @@
 
 package dev.demeng.pluginbase.scheduler.threadlock;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.VisibleForTesting;
 
@@ -45,18 +44,24 @@ import org.jetbrains.annotations.VisibleForTesting;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PendingServerThreadLocks {
 
-  private static final Set<ServerThreadLockImpl> PENDING = ConcurrentHashMap.newKeySet();
+  private static final Set<ServerThreadLockImpl> PENDING = new HashSet<>();
 
-  static void add(final ServerThreadLockImpl lock) {
+  static synchronized void add(final JavaPlugin plugin, final ServerThreadLockImpl lock) {
+    // Bukkit clears the enabled flag before onDisable calls failAll. Sharing its monitor ensures
+    // that a registration either joins that batch or sees the disabled plugin.
+    if (!plugin.isEnabled()) {
+      throw new IllegalStateException(
+          "Cannot obtain the server thread while the plugin is disabled.");
+    }
     PENDING.add(lock);
   }
 
-  static void remove(final ServerThreadLockImpl lock) {
+  static synchronized void remove(final ServerThreadLockImpl lock) {
     PENDING.remove(lock);
   }
 
   @VisibleForTesting
-  static int count() {
+  static synchronized int count() {
     return PENDING.size();
   }
 
@@ -64,9 +69,8 @@ public final class PendingServerThreadLocks {
    * Makes every waiting {@link ServerThreadLock#obtain()} call throw an {@link
    * IllegalStateException}. Locks that are already held are not affected.
    */
-  public static void failAll() {
-    final List<ServerThreadLockImpl> snapshot = new ArrayList<>(PENDING);
-    PENDING.removeAll(snapshot);
-    snapshot.forEach(ServerThreadLockImpl::fail);
+  public static synchronized void failAll() {
+    PENDING.forEach(ServerThreadLockImpl::fail);
+    PENDING.clear();
   }
 }
