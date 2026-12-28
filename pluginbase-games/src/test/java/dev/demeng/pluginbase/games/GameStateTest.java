@@ -2,12 +2,16 @@ package dev.demeng.pluginbase.games;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mockStatic;
 
 import dev.demeng.pluginbase.exceptions.PluginErrorException;
+import dev.demeng.pluginbase.scheduler.BaseExecutors;
 import dev.demeng.pluginbase.terminable.composite.CompositeClosingException;
 import dev.demeng.pluginbase.terminable.composite.CompositeTerminable;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestServerMock;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -45,6 +49,25 @@ class GameStateTest {
     assertThat(state.updateCalls).isZero();
     assertThat(state.endCalls).isEqualTo(1);
     assertThat(closes).hasValue(1);
+  }
+
+  @Test
+  void start_whenCleanupSchedulingIsRejected_closesRegistryWithoutStartingState() {
+    final TestState state = new TestState(60_000);
+    final AtomicInteger closes = new AtomicInteger();
+    state.bind(closes::incrementAndGet);
+    final var executor = new ScheduledThreadPoolExecutor(1);
+    executor.shutdown();
+
+    try (var executors = mockStatic(BaseExecutors.class)) {
+      executors.when(BaseExecutors::asyncBase).thenReturn(executor);
+      assertThatThrownBy(state::start).isInstanceOf(RejectedExecutionException.class);
+    }
+
+    assertThat(state.isEnded()).isTrue();
+    assertThat(closes).hasValue(1);
+    assertThat(state.startCalls).isZero();
+    assertThat(state.endCalls).isZero();
   }
 
   @Test

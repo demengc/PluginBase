@@ -2,9 +2,17 @@ package dev.demeng.pluginbase.games;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
+import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.exceptions.PluginErrorException;
 import dev.demeng.pluginbase.games.GameStateTest.TestState;
+import dev.demeng.pluginbase.scheduler.Scheduler;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -40,6 +48,65 @@ class ScheduledStateSeriesTest {
 
     assertThat(series.isEnded()).isTrue();
     assertThat(series.scheduledTask).isNull();
+  }
+
+  @Test
+  void start_whenSchedulingUpdatesFails_endsFirstStateAndSuppressesEndFailure() {
+    final TestState first =
+        new TestState(60_000) {
+          @Override
+          protected void onEnd() {
+            super.onEnd();
+            throw new IllegalStateException("cleanup failed");
+          }
+        };
+    final AtomicInteger closes = new AtomicInteger();
+    first.bind(closes::incrementAndGet);
+    final ScheduledStateSeries series = new ScheduledStateSeries(first);
+    final Scheduler scheduler = mock(Scheduler.class);
+    final RuntimeException failure = new IllegalStateException("scheduler unavailable");
+    when(scheduler.runRepeating(any(Runnable.class), eq(0L), eq(1L))).thenThrow(failure);
+
+    try (var schedulers = mockStatic(Schedulers.class, CALLS_REAL_METHODS)) {
+      schedulers.when(Schedulers::sync).thenReturn(scheduler);
+      assertThatThrownBy(series::start).isInstanceOf(PluginErrorException.class);
+    }
+
+    assertThat(series.isEnded()).isTrue();
+    assertThat(first.endCalls).isOne();
+    assertThat(closes).hasValue(1);
+    assertThat(failure.getSuppressed()).singleElement().isInstanceOf(PluginErrorException.class);
+  }
+
+  @Test
+  void tick_whenNextStateFailsToStart_stopsSeriesEvenIfStateIsNeverReady(
+      final TestServerMock server) {
+    final TestState failed =
+        new TestState(60_000) {
+          @Override
+          protected void onStart() {
+            throw new IllegalStateException("failed to start");
+          }
+
+          @Override
+          protected boolean isReadyToEnd() {
+            return false;
+          }
+        };
+    final TestState last = new TestState(60_000);
+    final ScheduledStateSeries series = new ScheduledStateSeries(new TestState(0), failed, last);
+    final AtomicInteger closes = new AtomicInteger();
+    series.bind(closes::incrementAndGet);
+
+    series.start();
+    server.getScheduler().performTicks(10);
+
+    assertThat(failed.isEnded()).isTrue();
+    assertThat(failed.endCalls).isZero();
+    assertThat(series.isEnded()).isTrue();
+    assertThat(series.scheduledTask.isClosed()).isTrue();
+    assertThat(closes).hasValue(1);
+    assertThat(last.isStarted()).isFalse();
   }
 
   @Test
