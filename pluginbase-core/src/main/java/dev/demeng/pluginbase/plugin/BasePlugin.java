@@ -73,8 +73,9 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
   private static volatile @Nullable Boolean paperCache;
 
   /**
-   * If dependency configuration or {@link #load()} fails, releases bound resources and stops the
-   * framework immediately. A plugin that never enabled may receive no disable callback.
+   * If dependency configuration or {@link #load()} fails, unregisters this plugin's Bukkit
+   * services, releases bound resources and stops the framework immediately. A plugin that never
+   * enabled may receive no disable callback.
    */
   @Override
   public final void onLoad() {
@@ -90,6 +91,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
     } catch (final Throwable failure) {
       this.loadFailed = true;
       runShutdownStage(failure, PendingServerThreadLocks::failAll);
+      runShutdownStage(failure, () -> getServer().getServicesManager().unregisterAll(this));
       shutdownFramework(failure);
       throw failure;
     }

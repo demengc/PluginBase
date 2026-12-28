@@ -69,6 +69,9 @@ class BasePluginTest {
   void load_failureReleasesResourcesAndKeepsPluginDisabled(
       final TestServerMock server, final TestPlugin plugin) {
     server.getPluginManager().disablePlugin(plugin);
+    final Greeter fallback = () -> "fallback";
+    Services.provide(
+        Greeter.class, fallback, MockBukkit.createMockPlugin("Other"), ServicePriority.Low);
     final var description =
         new PluginDescriptionFile("Broken", "1.0.0", FailingLoadPlugin.class.getName());
 
@@ -77,6 +80,8 @@ class BasePluginTest {
         .hasMessage("load failed");
 
     final var failed = (FailingLoadPlugin) server.getPluginManager().getPlugin("Broken");
+    assertThat(Services.load(Greeter.class)).isSameAs(fallback);
+    assertThat(server.getServicesManager().getRegistrations(failed)).isEmpty();
     assertThat(failed.getDependencyContainer().isClosed()).isTrue();
     assertThat(failed.pending.isCancelled()).isTrue();
     assertThat(BaseExecutors.asyncBase().isShutdown()).isTrue();
@@ -186,6 +191,7 @@ class BasePluginTest {
     @Override
     protected void load() {
       bind(() -> closes++);
+      provideService(Greeter.class, () -> "broken");
       pending = Promise.supplyingDelayedAsync(() -> 1, 1, TimeUnit.HOURS);
       throw new IllegalStateException("load failed");
     }
