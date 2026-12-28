@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.bukkit.Material;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
@@ -133,6 +134,29 @@ class PagedMenuTest {
 
     assertThatThrownBy(() -> menu.fill(buttons)).isInstanceOf(IllegalArgumentException.class);
     assertThat(menu.getPages()).isEmpty();
+  }
+
+  @Test
+  void settingsFromConfig_usesDefaultSlotsWhenOnlyButtonItemsAreOverridden() {
+    final YamlConfiguration config =
+        yaml(
+            """
+            previous-page: {material: DIAMOND}
+            next-page: {material: EMERALD}
+            """);
+    config.setDefaults(
+        yaml(
+            """
+            available-slots: "1-3"
+            previous-page: {slot: 8, material: ARROW}
+            next-page: {slot: 9, material: ARROW}
+            """));
+
+    final PagedMenu.Settings settings = PagedMenu.Settings.fromConfig(config);
+
+    assertThat(settings.getPreviousButton().getSlot()).isEqualTo(7);
+    assertThat(settings.getNextButton().getSlot()).isEqualTo(8);
+    assertThat(settings.getAvailableSlots()).containsExactly(0, 1, 2);
   }
 
   @Test
