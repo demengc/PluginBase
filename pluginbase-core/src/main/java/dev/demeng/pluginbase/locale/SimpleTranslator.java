@@ -40,7 +40,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 final class SimpleTranslator implements Translator {
@@ -137,19 +136,33 @@ final class SimpleTranslator implements Translator {
   }
 
   private @Nullable LocaleReader findReader(final String key, final Locale requested) {
-    final Set<Locale> candidates = new LinkedHashSet<>();
-    for (final Locale base : List.of(requested, this.locale)) {
-      candidates.add(base);
-      // Every locale has the root as its last parent, but the default locale comes before it.
-      withParents(base).filter(parent -> !parent.equals(Locale.ROOT)).forEach(candidates::add);
+    final Locale fallback = this.locale;
+    final LocaleReader exact = findExactReader(key, requested);
+    if (exact != null) {
+      return exact;
     }
-    candidates.add(Locale.ROOT);
 
+    final var candidates = new LinkedHashSet<>(withParents(requested));
+    if (!requested.equals(fallback)) {
+      candidates.add(fallback);
+      candidates.addAll(withParents(fallback));
+    }
+    // Both parent lists include root. Try it last unless it was already requested explicitly.
+    candidates.addLast(Locale.ROOT);
+    candidates.remove(requested);
     for (final Locale candidate : candidates) {
-      for (final LocaleReader reader : registeredBundles.getOrDefault(candidate, EMPTY_LIST)) {
-        if (reader.containsKey(key)) {
-          return reader;
-        }
+      final LocaleReader reader = findExactReader(key, candidate);
+      if (reader != null) {
+        return reader;
+      }
+    }
+    return null;
+  }
+
+  private @Nullable LocaleReader findExactReader(final String key, final Locale locale) {
+    for (final LocaleReader reader : registeredBundles.getOrDefault(locale, EMPTY_LIST)) {
+      if (reader.containsKey(key)) {
+        return reader;
       }
     }
     return null;
@@ -212,7 +225,7 @@ final class SimpleTranslator implements Translator {
       final ClassLoader loader, final String resourceBundle, final Iterable<Locale> locales) {
     final Set<Locale> candidates = new LinkedHashSet<>();
     for (final Locale l : locales) {
-      withParents(l).forEach(candidates::add);
+      candidates.addAll(withParents(l));
     }
 
     boolean found = false;
@@ -246,7 +259,7 @@ final class SimpleTranslator implements Translator {
   }
 
   /** Lists the locale followed by its parents, such as fr_CA, fr and the root. */
-  private static Stream<Locale> withParents(final Locale locale) {
-    return PROPERTIES.getCandidateLocales("", locale).stream();
+  private static List<Locale> withParents(final Locale locale) {
+    return PROPERTIES.getCandidateLocales("", locale);
   }
 }
