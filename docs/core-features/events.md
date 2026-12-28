@@ -78,11 +78,13 @@ Subscriptions can be configured to unregister themselves automatically.
 | Method | Behavior |
 |---|---|
 | `expireAfter(long maxCalls)` | Unregister after the handler has been called `maxCalls` times |
-| `expireAfter(long duration, TimeUnit unit)` | Unregister after the given wall-clock duration |
+| `expireAfter(long duration, TimeUnit unit)` | Unregister before handling the first event after the deadline |
 | `expireIf(Predicate)` | Unregister when the predicate returns `true` (tested `PRE` and `POST_HANDLE`) |
 | `expireIf(BiPredicate, ExpiryTestStage...)` | Unregister when the predicate returns `true`, tested at the specified stages |
 
-`ExpiryTestStage` values:
+Timed expiry is checked when an event arrives. If no further events arrive, the listener stays registered. Bind it to the owner or call `unregister()` when the owner finishes.
+
+The following stages control when a subscription checks for expiry.
 
 | Value | Tested |
 |---|---|

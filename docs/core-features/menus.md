@@ -222,7 +222,7 @@ Row 6:  [45][46][47][48][49][50][51][52][53]
 
 ## `onClose` callback
 
-Override `onClose(InventoryCloseEvent)` in your menu subclass. Return `true` to reopen the menu on the next tick, or `false` to leave it closed.
+Override `onClose(InventoryCloseEvent)` in your menu subclass. Return `true` to request a reopen on the next tick, or `false` to leave it closed. Opening another inventory, quitting, or calling `MenuManager.closeAll()` cancels a pending reopen. The closed menu receives no clicks while it waits.
 
 For a `PagedMenu`, `onClose` is called when the player leaves the menu, not when they move between its pages.
 

@@ -8,7 +8,9 @@ description: Load bundled YAML defaults, save changes, and reload server edits.
 
 ### Create Config
 
-`YamlConfig` copies the bundled file into the plugin data folder only if the file is missing. It doesn't merge new defaults into an existing file. Call `save()` to persist changes; `reload()` replaces unsaved edits with the contents on disk.
+`YamlConfig` copies the bundled file into the plugin data folder only if the file is missing. It doesn't merge new defaults into an existing file. Call `save()` to persist changes.
+
+`reload()` updates the existing configuration object in place. A successful reload replaces unsaved edits with the contents on disk. A failed reload preserves the previous values and comments, including unsaved edits. Catch `IOException` and `InvalidConfigurationException` and report the failure before applying any new settings.
 
 ```java
 YamlConfig config;
