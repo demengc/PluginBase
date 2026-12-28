@@ -35,6 +35,10 @@ All one-shot methods return `Promise<T>` (or `Promise<Void>` for `run`/`runLater
 
 ## Sync and async task execution
 
+`Schedulers.sync().run(...)` can run immediately when called on the server thread. To leave the current event handler before changing an inventory, use `runLater(..., 1L)`.
+
+For async tasks, a positive tick delay uses Bukkit's scheduler. An async delay expressed with `TimeUnit` uses PluginBase's timer, so a slow server tick does not stretch that delay. The same distinction applies to repeating tasks. Sync tasks always run on the server thread and convert time units to ticks.
+
 ```java
 Schedulers.sync().run(() -> {
     player.teleport(location);
@@ -148,6 +152,8 @@ Schedulers.builder()
 ## Binding tasks for automatic cleanup
 
 `Task` extends `Terminable`, so repeating tasks can be bound to any `TerminableConsumer`. `Promise` also extends `Terminable`.
+
+Use the `Task` passed to a repeating callback to stop it from within that callback. A zero-delay async callback can start before `runRepeating` returns. Calling `stop()` prevents later runs and lets a running callback finish.
 
 ```java
 Schedulers.sync().runRepeating(() -> {

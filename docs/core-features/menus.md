@@ -10,7 +10,7 @@ Buttons show the item's names and lore, but hide details such as attributes and 
 
 ## Single-page menu
 
-Extend `Menu`, call `super(size, title)`, and populate buttons in the constructor or a helper method. Button actions run inside `InventoryClickEvent`. To open or close an inventory from a click, [schedule the change for the next tick](schedulers.md#sync-and-async-task-execution).
+Create, update, and open menus on the server thread. Extend `Menu`, call `super(size, title)`, and populate buttons in the constructor or a helper method. Button actions run inside `InventoryClickEvent`. To open or close an inventory from a click, [schedule the change for the next tick](schedulers.md#sync-and-async-task-execution).
 
 ```java
 import dev.demeng.pluginbase.Schedulers;
