@@ -36,6 +36,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * A sequential state composition that schedules each state to execute after the previous state's
  * duration has passed, or if the state's {@link GameState#isReadyToEnd()} returns true.
+ *
+ * <p>Closing the series from a state's lifecycle callback stops scheduled updates and prevents the
+ * next state from starting.
  */
 public class ScheduledStateSeries extends GameState {
 
@@ -139,19 +142,27 @@ public class ScheduledStateSeries extends GameState {
     }
 
     states.get(currentIndex).start();
-    scheduledTask = Schedulers.sync().runRepeating(this::update, 0L, interval);
+    if (!isEnded()) {
+      scheduledTask = Schedulers.sync().runRepeating(this::update, 0L, interval);
+    }
   }
 
   @Override
   protected void onUpdate() {
 
     states.get(currentIndex).update();
+    if (isEnded()) {
+      return;
+    }
 
     final GameState current = states.get(currentIndex);
 
     if (current.isReadyToEnd()) {
 
       current.end();
+      if (isEnded()) {
+        return;
+      }
       currentIndex++;
 
       if (currentIndex >= states.size()) {
@@ -166,12 +177,14 @@ public class ScheduledStateSeries extends GameState {
   @Override
   protected void onEnd() {
 
-    if (currentIndex < states.size()) {
-      states.get(currentIndex).end();
-    }
-
-    if (scheduledTask != null) {
-      scheduledTask.stop();
+    try {
+      if (currentIndex < states.size()) {
+        states.get(currentIndex).end();
+      }
+    } finally {
+      if (scheduledTask != null) {
+        scheduledTask.stop();
+      }
     }
   }
 

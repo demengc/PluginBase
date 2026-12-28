@@ -114,7 +114,7 @@ class GameStateTest {
     assertThat(state.endCalls).isZero();
   }
 
-  static final class TestState extends GameState {
+  static class TestState extends GameState {
 
     private final long duration;
     private RuntimeException startFailure;
