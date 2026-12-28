@@ -344,7 +344,7 @@ BaseManager.getTranslator().addResourceBundleFromFolder("messages");
 | `setLocale(Locale)` | Changes the default locale |
 | `getLocale()` | Returns the current default locale |
 | `add(LocaleReader)` | Registers a custom `LocaleReader` |
-| `add(ResourceBundle)` | Registers a `ResourceBundle` directly |
+| `add(ResourceBundle)` | Registers a bundle under its locale. A bundle without a locale supplies root fallback messages. |
 | `clear()` | Removes all registered locale data |
 
 ### ConfigLocaleReader (YAML-based Localization)

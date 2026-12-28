@@ -220,7 +220,25 @@ class SimpleTranslatorTest {
           }
         });
 
+    final String[] lines = translator.getArray("lore");
+    assertThat(lines).containsExactly("Line 1", "Line 2");
+    lines[0] = "Edited";
     assertThat(translator.getArray("lore")).containsExactly("Line 1", "Line 2");
+  }
+
+  @Test
+  void add_bundleWithoutALocale_isUsedAsRootFallback() {
+    translator.add(
+        new ListResourceBundle() {
+          @Override
+          protected Object[][] getContents() {
+            return new Object[][] {{"greeting", "Fallback"}, {"farewell", "Bye"}};
+          }
+        });
+    translator.add(reader(Locale.ENGLISH, "greeting: Hello"));
+
+    assertThat(translator.get("greeting", Locale.FRENCH)).isEqualTo("Hello");
+    assertThat(translator.get("farewell", Locale.FRENCH)).isEqualTo("Bye");
   }
 
   @Test
