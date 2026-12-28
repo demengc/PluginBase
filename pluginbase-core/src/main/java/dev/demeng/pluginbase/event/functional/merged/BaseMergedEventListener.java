@@ -81,6 +81,7 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
     this.handlers = handlers.toArray(new BiConsumer[handlers.size()]);
   }
 
+  @SuppressWarnings("ReferenceEquality") // Throwable rejects self-suppression by identity.
   void register(final Plugin plugin) {
     final Map<Class<? extends Event>, EventPriority> registrations = new LinkedHashMap<>();
 
@@ -100,9 +101,20 @@ class BaseMergedEventListener<T> implements MergedSubscription<T>, EventExecutor
       }
     }
 
-    registrations.forEach((registrationType, priority) ->
-        Bukkit.getPluginManager()
-            .registerEvent(registrationType, this, priority, this, plugin, false));
+    try {
+      registrations.forEach((registrationType, priority) ->
+          Bukkit.getPluginManager()
+              .registerEvent(registrationType, this, priority, this, plugin, false));
+    } catch (final RuntimeException | Error failure) {
+      try {
+        unregister();
+      } catch (final RuntimeException | Error cleanupFailure) {
+        if (cleanupFailure != failure) {
+          failure.addSuppressed(cleanupFailure);
+        }
+      }
+      throw failure;
+    }
   }
 
   @Override
