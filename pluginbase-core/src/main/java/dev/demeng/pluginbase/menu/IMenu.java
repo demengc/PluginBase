@@ -41,7 +41,8 @@ public interface IMenu {
    * Called when the menu is closed. Does nothing by default.
    *
    * @param event The inventory close event
-   * @return True if menu should be re-opened, false if menu should be closed
+   * @return True to reopen the menu next tick unless the player opens another inventory, quits, or
+   *     the menu manager shuts down. False to leave it closed.
    */
   default boolean onClose(final InventoryCloseEvent event) {
     return false;

@@ -26,7 +26,9 @@ package dev.demeng.pluginbase.menu;
 
 import dev.demeng.pluginbase.Events;
 import dev.demeng.pluginbase.Schedulers;
+import dev.demeng.pluginbase.event.filter.EventFilters;
 import dev.demeng.pluginbase.menu.layout.Menu;
+import dev.demeng.pluginbase.promise.Promise;
 import dev.demeng.pluginbase.terminable.Terminable;
 import dev.demeng.pluginbase.terminable.TerminableConsumer;
 import dev.demeng.pluginbase.terminable.module.TerminableModule;
@@ -43,6 +45,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
@@ -76,6 +79,9 @@ public class MenuManager implements TerminableModule {
    */
   private static final Set<UUID> switching = new HashSet<>();
 
+  /** A closed menu must not receive events while it waits to reopen on the next tick. */
+  private static final Map<UUID, Promise<Void>> pendingReopens = new HashMap<>();
+
   @Override
   public void setup(final TerminableConsumer consumer) {
 
@@ -95,11 +101,16 @@ public class MenuManager implements TerminableModule {
         .handler(this::handleClose)
         .bindWith(consumer);
 
+    Events.subscribe(InventoryOpenEvent.class, EventPriority.MONITOR)
+        .filter(EventFilters.ignoreCancelled())
+        .handler(event -> cancelReopen(event.getPlayer().getUniqueId()))
+        .bindWith(consumer);
+
     Events.subscribe(PlayerQuitEvent.class, EventPriority.MONITOR)
         .handler(event -> {
+          cancelReopen(event.getPlayer().getUniqueId());
           cleanup(event.getPlayer());
-          // The server ends chat input requests after this event, and a menu can reopen itself a
-          // tick after it is closed. Either can open a menu for the player who is leaving.
+          // Ending chat input after this event can open a menu for the departing player.
           var _ = Schedulers.sync().runLater(() -> cleanup(event.getPlayer()), 1L);
         })
         .bindWith(consumer);
@@ -217,23 +228,40 @@ public class MenuManager implements TerminableModule {
 
   void handleClose(final InventoryCloseEvent event) {
     final Player p = (Player) event.getPlayer();
+    final UUID playerUuid = p.getUniqueId();
 
-    if (switching.contains(p.getUniqueId())) {
+    if (switching.contains(playerUuid)) {
       return;
     }
 
-    final UUID inventoryUuid = openedMenus.get(p.getUniqueId());
-
-    if (inventoryUuid != null) {
-      final Menu menu = menus.get(inventoryUuid);
-
-      if (menu != null && menu.onClose(event)) {
-        var _ = Schedulers.sync().runLater(() -> menu.open(p), 1L);
-        return;
-      }
+    final UUID inventoryUuid = openedMenus.get(playerUuid);
+    if (inventoryUuid == null) {
+      return;
     }
 
+    final Menu menu = menus.get(inventoryUuid);
+    final Integer page = openedPages.get(playerUuid);
     cleanup(p, inventoryUuid);
+    if (menu == null || !menu.onClose(event) || openedMenus.containsKey(playerUuid)) {
+      return;
+    }
+
+    final Runnable reopen =
+        () -> {
+          pendingReopens.remove(playerUuid);
+          menu.open(p);
+          if (page != null && inventoryUuid.equals(openedMenus.get(playerUuid))) {
+            openedPages.put(playerUuid, page);
+          }
+        };
+    pendingReopens.put(playerUuid, Schedulers.sync().runLater(reopen, 1L));
+  }
+
+  private static void cancelReopen(final UUID playerUuid) {
+    final Promise<Void> pending = pendingReopens.remove(playerUuid);
+    if (pending != null) {
+      pending.cancel();
+    }
   }
 
   /**
@@ -254,6 +282,8 @@ public class MenuManager implements TerminableModule {
     openedMenus.clear();
     openedPages.clear();
     switching.clear();
+    pendingReopens.values().forEach(Promise::cancel);
+    pendingReopens.clear();
 
     viewed.forEach((playerUuid, menu) -> {
       final Player player = Bukkit.getPlayer(playerUuid);
