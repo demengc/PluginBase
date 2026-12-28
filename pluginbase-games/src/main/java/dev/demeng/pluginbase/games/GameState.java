@@ -76,10 +76,10 @@ public abstract class GameState implements Terminable {
   /**
    * Starts the state. Does nothing if the state has already started or ended.
    *
-   * <p>If {@link #onStart()} throws, the state is marked as ended and its registry is closed
-   * without calling {@link #onEnd()}. Exceptions thrown while closing the registry are added as
-   * suppressed exceptions to the one thrown by {@link #onStart()}, which is then reported and
-   * rethrown as a {@link PluginErrorException}.
+   * <p>If scheduling registry cleanup or running {@link #onStart()} fails, the state is marked as
+   * ended and its registry is closed without calling {@link #onEnd()}. Any exception from closing
+   * the registry is suppressed on the original failure. Scheduling failures propagate unchanged,
+   * while {@link #onStart()} failures are reported and rethrown as a {@link PluginErrorException}.
    */
   public void start() {
 
@@ -93,27 +93,35 @@ public abstract class GameState implements Terminable {
 
     startTime = System.currentTimeMillis();
 
-    Schedulers.builder()
-        .async()
-        .after(10, TimeUnit.SECONDS)
-        .every(30, TimeUnit.SECONDS)
-        .run(registry::cleanup)
-        .bindWith(registry);
+    try {
+      Schedulers.builder()
+          .async()
+          .after(10, TimeUnit.SECONDS)
+          .every(30, TimeUnit.SECONDS)
+          .run(registry::cleanup)
+          .bindWith(registry);
+    } catch (final RuntimeException ex) {
+      failStart(ex);
+      throw ex;
+    }
 
     try {
       onStart();
     } catch (final Exception ex) {
-      synchronized (lock) {
-        ended = true;
-      }
-
-      try {
-        registry.close();
-      } catch (final Exception closeEx) {
-        ex.addSuppressed(closeEx);
-      }
-
+      failStart(ex);
       throw new PluginErrorException(ex, "Exception during state start.", false);
+    }
+  }
+
+  private void failStart(final Exception failure) {
+    synchronized (lock) {
+      ended = true;
+    }
+
+    try {
+      registry.close();
+    } catch (final Exception closeEx) {
+      failure.addSuppressed(closeEx);
     }
   }
 

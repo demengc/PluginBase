@@ -38,7 +38,8 @@ import org.jspecify.annotations.Nullable;
  * duration has passed, or if the state's {@link GameState#isReadyToEnd()} returns true.
  *
  * <p>Closing the series from a state's lifecycle callback stops scheduled updates and prevents the
- * next state from starting.
+ * next state from starting. A child that fails to start ends the series. If scheduling updates
+ * fails, the series ends the child it already started.
  */
 public class ScheduledStateSeries extends GameState {
 
@@ -141,9 +142,15 @@ public class ScheduledStateSeries extends GameState {
       return;
     }
 
-    states.get(currentIndex).start();
+    final GameState first = states.get(currentIndex);
+    first.start();
     if (!isEnded()) {
-      scheduledTask = Schedulers.sync().runRepeating(this::update, 0L, interval);
+      try {
+        scheduledTask = Schedulers.sync().runRepeating(this::update, 0L, interval);
+      } catch (final RuntimeException ex) {
+        endAfterFailure(first, ex);
+        throw ex;
+      }
     }
   }
 
@@ -170,7 +177,20 @@ public class ScheduledStateSeries extends GameState {
         return;
       }
 
-      states.get(currentIndex).start();
+      try {
+        states.get(currentIndex).start();
+      } catch (final RuntimeException ex) {
+        endAfterFailure(this, ex);
+        throw ex;
+      }
+    }
+  }
+
+  private static void endAfterFailure(final GameState state, final RuntimeException failure) {
+    try {
+      state.end();
+    } catch (final RuntimeException endEx) {
+      failure.addSuppressed(endEx);
     }
   }
 
