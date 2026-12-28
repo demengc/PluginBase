@@ -32,7 +32,9 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.bukkit.Bukkit;
 import org.bukkit.conversations.Conversation;
+import org.bukkit.conversations.ConversationAbandonedEvent;
 import org.bukkit.conversations.ConversationCanceller;
 import org.bukkit.conversations.ConversationContext;
 import org.bukkit.conversations.ConversationFactory;
@@ -40,6 +42,7 @@ import org.bukkit.conversations.InactivityConversationCanceller;
 import org.bukkit.conversations.Prompt;
 import org.bukkit.conversations.StringPrompt;
 import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitTask;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -342,6 +345,7 @@ public class ChatInputRequest<T> {
     }
 
     private void onEnd() {
+      timeout.stop();
       hideTitle();
 
       if (exitRunnable != null) {
@@ -362,10 +366,14 @@ public class ChatInputRequest<T> {
     }
   }
 
-  /** An inactivity timeout that starts once the player is asked, instead of when it is created. */
+  /**
+   * Starts timing once the player is asked. Bukkit's built-in timer is private and retains the
+   * conversation until it fires, so we keep our own task to cancel when the request ends.
+   */
   private static final class InputTimeout extends InactivityConversationCanceller {
 
     private final ChatInputRequest<?>.InputPrompt prompt;
+    @Nullable private BukkitTask task;
 
     private InputTimeout(final ChatInputRequest<?>.InputPrompt prompt) {
       super(BaseManager.getPlugin(), TIMEOUT_SECONDS);
@@ -377,13 +385,30 @@ public class ChatInputRequest<T> {
       this.conversation = conversation;
     }
 
-    private void start() {
-      super.setConversation(conversation);
+    @Override
+    public boolean cancelBasedOnInput(final ConversationContext context, final String input) {
+      stop();
+      start();
+      return false;
     }
 
-    @Override
-    protected void cancelling(final Conversation conversation) {
-      prompt.onTimeout();
+    private void start() {
+      task = Bukkit.getScheduler().runTaskLater(plugin, this::expire, timeoutSeconds * 20L);
+    }
+
+    private void stop() {
+      if (task != null) {
+        task.cancel();
+        task = null;
+      }
+    }
+
+    private void expire() {
+      task = null;
+      if (conversation.getState() == Conversation.ConversationState.STARTED) {
+        prompt.onTimeout();
+        conversation.abandon(new ConversationAbandonedEvent(conversation, this));
+      }
     }
 
     // The factory clones its cancellers so that it can build several conversations.
