@@ -67,12 +67,14 @@ public interface LocaleReader {
 
   /**
    * Wraps a {@link ResourceBundle} in a {@link LocaleReader}. Its {@link #getArray(String)} returns
-   * a plain string as a single-element array.
+   * a plain string as a single-element array and copies array values. Bundles constructed directly
+   * can have no locale and are treated as root bundles.
    *
    * @param bundle Bundle to wrap
    * @return The locale reader
    */
   static LocaleReader wrap(final ResourceBundle bundle) {
-    return new ResourceBundleLocaleReader(bundle, bundle.getLocale());
+    final Locale locale = bundle.getLocale();
+    return new ResourceBundleLocaleReader(bundle, locale == null ? Locale.ROOT : locale);
   }
 }

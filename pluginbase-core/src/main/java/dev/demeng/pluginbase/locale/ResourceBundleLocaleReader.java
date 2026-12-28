@@ -50,7 +50,7 @@ final class ResourceBundleLocaleReader implements LocaleReader {
   @Override
   public String[] getArray(final String key) {
     return resourceBundle.getObject(key) instanceof String[] array
-        ? array
+        ? array.clone()
         : new String[] {resourceBundle.getString(key)};
   }
 
