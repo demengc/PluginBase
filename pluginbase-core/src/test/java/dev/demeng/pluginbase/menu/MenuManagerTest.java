@@ -186,6 +186,80 @@ class MenuManagerTest {
   }
 
   @Test
+  void pendingReopen_doesNotHandleClicksInAnotherInventory() {
+    final AtomicInteger clicks = new AtomicInteger();
+    final TestMenu menu = new TestMenu();
+    menu.reopenOnClose.set(true);
+    menu.addButton(0, stack(), event -> clicks.incrementAndGet());
+    menu.open(player);
+
+    final Inventory other = server.createInventory(null, MENU_SIZE);
+    player.openInventory(other);
+    final InventoryClickEvent event = simulation.simulateInventoryClick(0);
+
+    assertThat(clicks).hasValue(0);
+    assertThat(event.isCancelled()).isFalse();
+    server.getScheduler().performOneTick();
+    assertThat(openTopInventory()).isSameAs(other);
+  }
+
+  @Test
+  void pendingReopen_doesNotReplaceANewerMenu() {
+    final TestMenu first = new TestMenu();
+    first.reopenOnClose.set(true);
+    first.open(player);
+    final TestMenu second = new TestMenu();
+
+    second.open(player);
+    server.getScheduler().performOneTick();
+
+    assertThat(openTopInventory()).isSameAs(second.getInventory());
+    assertThat(MenuManager.getMenus()).containsOnlyKeys(second.getUuid());
+    assertThat(second.closes).hasValue(0);
+  }
+
+  @Test
+  void pendingReopen_isDiscardedOnCloseAll() {
+    final TestMenu menu = new TestMenu();
+    menu.reopenOnClose.set(true);
+    menu.open(player);
+    player.closeInventory();
+
+    MenuManager.closeAll();
+    server.getScheduler().performOneTick();
+
+    assertThat(player.getOpenInventory().getType()).isEqualTo(InventoryType.CRAFTING);
+    assertThat(MenuManager.getMenus()).isEmpty();
+  }
+
+  @Test
+  void pendingReopen_isDiscardedOnQuitEvenIfThePlayerReconnects() {
+    final TestMenu menu = new TestMenu();
+    menu.reopenOnClose.set(true);
+    menu.open(player);
+    player.closeInventory();
+
+    player.disconnect();
+    player.reconnect();
+    server.getScheduler().performOneTick();
+
+    assertThat(player.getOpenInventory().getType()).isEqualTo(InventoryType.CRAFTING);
+  }
+
+  @Test
+  void reopeningAPage_preservesNavigation() {
+    final PagedMenu menu = pagedMenu(10, event -> true);
+    menu.open(1, player);
+    player.closeInventory();
+    server.getScheduler().performOneTick();
+
+    simulation.simulateInventoryClick(7);
+    server.getScheduler().performOneTick();
+
+    assertThat(openTopInventory()).isSameAs(menu.getPages().getFirst().getInventory());
+  }
+
+  @Test
   void quit_cleansUpSession() {
     new TestMenu().open(player);
 
