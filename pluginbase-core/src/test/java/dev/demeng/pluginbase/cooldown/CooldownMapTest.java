@@ -4,7 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.base.Ticker;
+import java.util.Collections;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.Phaser;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
@@ -18,6 +25,38 @@ class CooldownMapTest {
     assertThat(map.test("b")).isTrue();
     assertThat(map.test("a")).isFalse();
     assertThat(map.getAll()).containsOnlyKeys("a", "b");
+  }
+
+  @Test
+  void test_allowsOnlyOneConcurrentCallerPerKey() throws Exception {
+    final int callers = 4;
+    final int keys = 256;
+    final CooldownMap<Integer> timers = CooldownMap.create(Cooldown.of(1, TimeUnit.HOURS));
+    for (int key = 0; key < keys; key++) {
+      timers.get(key);
+    }
+
+    final Phaser start = new Phaser(callers);
+    final AtomicIntegerArray successes = new AtomicIntegerArray(keys);
+    final Callable<Void> attempt =
+        () -> {
+          for (int key = 0; key < keys; key++) {
+            start.awaitAdvanceInterruptibly(start.arrive(), 5, TimeUnit.SECONDS);
+            if (timers.test(key)) {
+              successes.incrementAndGet(key);
+            }
+          }
+          return null;
+        };
+
+    try (final ExecutorService executor = Executors.newFixedThreadPool(callers)) {
+      for (final Future<Void> result : executor.invokeAll(Collections.nCopies(callers, attempt))) {
+        result.get();
+      }
+    }
+    for (int key = 0; key < keys; key++) {
+      assertThat(successes.get(key)).as("key %s", key).isOne();
+    }
   }
 
   @Test

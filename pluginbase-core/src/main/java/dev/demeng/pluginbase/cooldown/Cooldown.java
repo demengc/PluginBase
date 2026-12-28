@@ -63,13 +63,13 @@ public class Cooldown {
   }
 
   /**
-   * Returns true if the cooldown is not active, and then resets the timer.
+   * Atomically checks whether the cooldown is inactive and resets the timer if so.
    *
    * <p>If the cooldown is currently active, the timer is <strong>not</strong> reset.
    *
    * @return true if the cooldown is not active
    */
-  public boolean test() {
+  public synchronized boolean test() {
     if (!testSilently()) {
       return false;
     }
@@ -88,17 +88,17 @@ public class Cooldown {
   }
 
   /**
-   * Returns the elapsed time in milliseconds since the cooldown was last reset, or since creation
-   * time.
+   * Returns the elapsed time in milliseconds since the last reset, or since the Unix epoch if no
+   * timestamp is set.
    *
    * @return The elapsed time
    */
-  public long elapsed() {
-    return System.currentTimeMillis() - getLastTested().orElse(0);
+  public synchronized long elapsed() {
+    return System.currentTimeMillis() - this.lastTested;
   }
 
   /** Resets the cooldown. */
-  public void reset() {
+  public synchronized void reset() {
     setLastTested(System.currentTimeMillis());
   }
 
@@ -131,7 +131,7 @@ public class Cooldown {
    *
    * @return The last call time
    */
-  public OptionalLong getLastTested() {
+  public synchronized OptionalLong getLastTested() {
     return this.lastTested == 0 ? OptionalLong.empty() : OptionalLong.of(this.lastTested);
   }
 
@@ -143,7 +143,7 @@ public class Cooldown {
    *
    * @param time The time
    */
-  public void setLastTested(final long time) {
+  public synchronized void setLastTested(final long time) {
     if (time <= 0) {
       this.lastTested = 0;
     } else {
