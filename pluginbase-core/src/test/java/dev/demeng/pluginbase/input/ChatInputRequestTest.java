@@ -58,6 +58,7 @@ class ChatInputRequestTest {
     assertThat(exits).hasValue(1);
     assertThat(handle.isClosed()).isTrue();
     assertThat(player.getShownTitle()).isNull();
+    assertThat(server.getScheduler().getPendingTasks()).isEmpty();
   }
 
   @Test
@@ -101,6 +102,35 @@ class ChatInputRequestTest {
 
     player.acceptConversationInput("5");
     assertThat(accepted).isEmpty();
+  }
+
+  @Test
+  void invalidInput_restartsTheFiveMinuteTimeout() {
+    final Terminable handle = request().start(player);
+    server.getScheduler().performTicks(FIVE_MINUTES_IN_TICKS - 1);
+    player.acceptConversationInput("abc");
+
+    server.getScheduler().performTicks(FIVE_MINUTES_IN_TICKS - 1);
+    assertThat(handle.isClosed()).isFalse();
+
+    server.getScheduler().performOneTick();
+    assertThat(handle.isClosed()).isTrue();
+    assertThat(exits).hasValue(1);
+  }
+
+  @Test
+  void disconnect_endsActiveAndQueuedRequestsAndCancelsTimeout() {
+    final Terminable active = request().start(player);
+    final Terminable queued = request().start(player);
+    assertThat(server.getScheduler().getPendingTasks()).hasSize(1);
+
+    player.disconnect();
+    server.getScheduler().performOneTick(); // Allow the menu listener's quit cleanup to run.
+
+    assertThat(active.isClosed()).isTrue();
+    assertThat(queued.isClosed()).isTrue();
+    assertThat(exits).hasValue(2);
+    assertThat(server.getScheduler().getPendingTasks()).isEmpty();
   }
 
   @Test
