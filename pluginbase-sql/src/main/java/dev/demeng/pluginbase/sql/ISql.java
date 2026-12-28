@@ -409,8 +409,8 @@ public interface ISql extends Terminable {
   /**
    * Executes a batch atomically, on the calling thread, propagating any failure.
    *
-   * <p>All entries run in a single {@linkplain #transaction(SqlFunction) transaction}: either every
-   * entry is committed or, if any step fails, the whole batch is rolled back.
+   * <p>All entries run in a single {@linkplain #transaction(SqlFunction) transaction}. If an entry
+   * or the commit fails, rollback is attempted for the whole batch.
    *
    * @param builder The builder to be used
    * @return The update counts reported by the driver, one per entry in order (empty if the builder
@@ -438,9 +438,9 @@ public interface ISql extends Terminable {
   /**
    * Executes a batch atomically, on an asynchronous thread, propagating any failure.
    *
-   * <p>See {@link #executeBatchStrict(BatchBuilder)}. If the batch fails, it is rolled back and the
-   * promise completes exceptionally with the cause. Failures are not logged, so attach a handler
-   * (for example {@link Promise#exceptionallySync}).
+   * <p>See {@link #executeBatchStrict(BatchBuilder)}. If the batch fails, the promise completes
+   * exceptionally with the cause. Failures are not logged, so attach a handler (for example {@link
+   * Promise#exceptionallySync}).
    *
    * <p>The batch is copied when this method is called, so changing or resetting the builder
    * afterward does not affect this execution.
@@ -460,9 +460,10 @@ public interface ISql extends Terminable {
    * <p>The work receives one connection with auto-commit disabled and should do all of its
    * statements on that connection; it must not close the connection or change its auto-commit
    * setting. If the work returns normally, the transaction is committed. If the work or the commit
-   * throws anything, the transaction is rolled back and the original exception is rethrown, with
-   * any rollback failure attached as suppressed. The connection's previous auto-commit setting is
-   * restored afterward and the connection is then closed.
+   * throws anything, rollback is attempted and the original exception is rethrown. After a
+   * successful commit or rollback, the previous auto-commit setting is restored before closing the
+   * connection. If rollback fails, its failure is attached as suppressed and the connection is
+   * evicted from the pool without restoring auto-commit.
    *
    * @param work The work to run, returning a result (or null if there is nothing to return)
    * @param <R> The result type
@@ -484,13 +485,20 @@ public interface ISql extends Terminable {
       } catch (final Throwable ex) {
         try {
           connection.rollback();
-        } catch (final SQLException rollbackEx) {
-          ex.addSuppressed(rollbackEx);
+        } catch (final Throwable rollbackEx) {
+          suppress(ex, rollbackEx);
+          // Re-enabling auto-commit would commit any pending writes. Do not reuse this connection.
+          try {
+            this.getHikari().evictConnection(connection);
+          } catch (final Throwable evictionEx) {
+            suppress(ex, evictionEx);
+          }
+          throw ex;
         }
         try {
           connection.setAutoCommit(autoCommit);
-        } catch (final SQLException restoreEx) {
-          ex.addSuppressed(restoreEx);
+        } catch (final Throwable restoreEx) {
+          suppress(ex, restoreEx);
         }
         throw ex;
       }
@@ -500,12 +508,19 @@ public interface ISql extends Terminable {
     }
   }
 
+  @SuppressWarnings("ReferenceEquality") // Throwable rejects self-suppression by identity.
+  private static void suppress(final Throwable failure, final Throwable cleanupFailure) {
+    if (failure != cleanupFailure) {
+      failure.addSuppressed(cleanupFailure);
+    }
+  }
+
   /**
    * Runs work in a single transaction, on an asynchronous thread.
    *
-   * <p>See {@link #transaction(SqlFunction)}. If the transaction fails, it is rolled back and the
-   * promise completes exceptionally with the cause. Failures are not logged, so attach a handler
-   * (for example {@link Promise#exceptionallySync}).
+   * <p>See {@link #transaction(SqlFunction)}. If the transaction fails, the promise completes
+   * exceptionally with the cause. Failures are not logged, so attach a handler (for example {@link
+   * Promise#exceptionallySync}).
    *
    * @param work The work to run, returning a result
    * @param <R> The result type

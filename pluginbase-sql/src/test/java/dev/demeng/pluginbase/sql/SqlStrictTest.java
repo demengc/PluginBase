@@ -3,6 +3,7 @@ package dev.demeng.pluginbase.sql;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -16,6 +17,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import dev.demeng.pluginbase.promise.Promise;
 import java.sql.BatchUpdateException;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
@@ -26,6 +28,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -250,6 +253,41 @@ class SqlStrictTest {
           .isSameAs(failure);
       assertThat(countRows()).isZero();
     }
+
+    @Test
+    void failedRollbackDoesNotCommitOrLeakPendingWritesToTheNextBorrower() throws SQLException {
+      final String url = sql.getHikari().getJdbcUrl();
+      final Connection broken =
+          mock(Connection.class, delegatesTo(DriverManager.getConnection(url)));
+      final SQLException rollbackFailure = new SQLException("rollback failed");
+      doThrow(rollbackFailure).when(broken).rollback();
+      final DataSource driver = mock(DataSource.class);
+      when(driver.getConnection())
+          .thenReturn(broken)
+          .thenAnswer(call -> DriverManager.getConnection(url));
+
+      final HikariConfig config = new HikariConfig();
+      config.setDataSource(driver);
+      config.setMaximumPoolSize(1);
+      try (final Sql pool = new Sql(new HikariDataSource(config))) {
+        final SQLException failure = new SQLException("work failed");
+        assertThatThrownBy(() ->
+                pool.transaction(connection -> {
+                  try (PreparedStatement stmt = connection.prepareStatement(INSERT)) {
+                    row(1, "alice").accept(stmt);
+                    stmt.execute();
+                  }
+                  throw failure;
+                }))
+            .isSameAs(failure)
+            .hasSuppressedException(rollbackFailure);
+
+        assertThat(countRows()).isZero();
+        try (final Connection next = pool.getConnection()) {
+          assertThat(next.getAutoCommit()).isTrue();
+        }
+      }
+    }
   }
 
   @Nested
@@ -273,28 +311,27 @@ class SqlStrictTest {
     }
 
     @Test
-    void transactionKeepsOriginalFailureAndRestoresAutoCommitWhenRollbackFails()
-        throws SQLException {
+    void transactionPreservesCommitFailureWhenRollbackAndEvictionFail() throws SQLException {
       final Connection connection = mock(Connection.class);
       when(source.getConnection()).thenReturn(connection);
       when(connection.getAutoCommit()).thenReturn(true);
-      final SQLException rollbackFailure = new SQLException("rollback failed");
-      doThrow(rollbackFailure).when(connection).rollback();
-      final SQLException workFailure = new SQLException("work failed");
+      final SQLException failure = new SQLException("connection lost");
+      doThrow(failure).when(connection).commit();
+      doThrow(failure).when(connection).rollback();
+      final IllegalStateException evictionFailure = new IllegalStateException("eviction failed");
+      doThrow(evictionFailure).when(source).evictConnection(connection);
 
-      assertThatThrownBy(() ->
-              sql.transaction(c -> {
-                throw workFailure;
-              }))
-          .isSameAs(workFailure)
-          .hasSuppressedException(rollbackFailure);
+      assertThatThrownBy(() -> sql.transaction(c -> null))
+          .isSameAs(failure)
+          .hasSuppressedException(evictionFailure);
 
-      final InOrder order = inOrder(connection);
+      final InOrder order = inOrder(connection, source);
       order.verify(connection).setAutoCommit(false);
+      order.verify(connection).commit();
       order.verify(connection).rollback();
-      order.verify(connection).setAutoCommit(true);
+      order.verify(source).evictConnection(connection);
       order.verify(connection).close();
-      verify(connection, never()).commit();
+      verify(connection, never()).setAutoCommit(true);
     }
   }
 }
