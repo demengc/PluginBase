@@ -2,6 +2,12 @@ package dev.demeng.pluginbase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 import dev.demeng.pluginbase.event.MergedSubscription;
 import dev.demeng.pluginbase.event.SingleSubscription;
@@ -14,10 +20,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import org.bukkit.Bukkit;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
+import org.bukkit.plugin.IllegalPluginAccessException;
+import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredListener;
 import org.junit.jupiter.api.Test;
 
@@ -187,6 +196,27 @@ class EventsTest {
         .hasMessageContaining("different priorities");
 
     assertThat(listenersOf(plugin, TestEvent.getHandlerList())).isEmpty();
+  }
+
+  @Test
+  void merge_rollsBackIfSecondRegistrationFails(
+      final BasePlugin plugin, final TestServerMock server) {
+    final PluginManager manager = mock(PluginManager.class);
+    final var failure = new IllegalPluginAccessException("Plugin disabled");
+    doAnswer(delegatesTo(server.getPluginManager()))
+        .doThrow(failure)
+        .when(manager)
+        .registerEvent(any(), any(), any(), any(), any(), anyBoolean());
+
+    try (var bukkit = mockStatic(Bukkit.class)) {
+      bukkit.when(Bukkit::getPluginManager).thenReturn(manager);
+      assertThatThrownBy(() ->
+              Events.merge(Event.class, TestEvent.class, UnrelatedEvent.class).handler(event -> {}))
+          .isSameAs(failure);
+    }
+
+    assertThat(listenersOf(plugin, TestEvent.getHandlerList())).isEmpty();
+    assertThat(listenersOf(plugin, UnrelatedEvent.getHandlerList())).isEmpty();
   }
 
   @Test
