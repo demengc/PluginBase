@@ -191,6 +191,24 @@ class BasePromiseTest {
   }
 
   @Test
+  void cancelAll_tasksDequeuedDuringCancellation_skipCallbacks() {
+    AtomicInteger calls = new AtomicInteger();
+    Promise<Integer> first = Promise.supplyingAsync(calls::incrementAndGet);
+    Promise<Integer> second = Promise.supplyingAsync(calls::incrementAndGet);
+
+    // Whichever promise is cancelled first, dequeue both tasks before the other is completed.
+    for (Promise<Integer> promise : List.of(first, second)) {
+      var _ = promise.toCompletableFuture().whenComplete((value, error) -> runtime.runPending());
+    }
+    PendingPromises.cancelAll();
+
+    assertThat(runtime.queue).isEmpty();
+    assertThat(calls).hasValue(0);
+    assertThat(first.isCancelled()).isTrue();
+    assertThat(second.isCancelled()).isTrue();
+  }
+
+  @Test
   void cancelAll_taskAlreadyRunning_completesNormally() {
     Promise<Integer> result =
         Promise.supplyingAsync(() -> {

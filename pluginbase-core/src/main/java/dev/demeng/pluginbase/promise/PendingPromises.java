@@ -50,8 +50,9 @@ public final class PendingPromises {
     PENDING.add(promise);
   }
 
-  static void remove(final BasePromise<?> promise) {
-    PENDING.remove(promise);
+  /** Only the first of task execution, rejection and shutdown can claim a pending promise. */
+  static boolean claim(final BasePromise<?> promise) {
+    return PENDING.remove(promise);
   }
 
   /**
@@ -64,7 +65,8 @@ public final class PendingPromises {
    */
   public static void cancelAll() {
     final List<BasePromise<?>> snapshot = new ArrayList<>(PENDING);
-    PENDING.removeAll(snapshot);
+    // Claim the whole batch before completing any promise, since completion can run callbacks.
+    snapshot.removeIf(promise -> !claim(promise));
 
     for (final BasePromise<?> promise : snapshot) {
       promise.completeExceptionally(
