@@ -86,6 +86,8 @@ redis.subscribe("chat", "alerts");
 
 ## Receiving Messages
 
+After a disconnect or failed subscription update, the worker reconnects using the current set of channels. Redis Pub/Sub does not replay messages missed during the gap. If a message signals a change to persistent data, refresh that data after a disconnect.
+
 When a message arrives on a subscribed channel, two Bukkit events are fired:
 
 1. **`AsyncRedisMessageReceiveEvent`** -- fired on the async thread where the message was received.

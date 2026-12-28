@@ -289,6 +289,8 @@ try {
 
 If rollback fails, PluginBase requests eviction of the connection without restoring auto-commit. Check `getSuppressed()` on the original exception for cleanup failures. A lost connection during commit can leave the outcome unknown. Verify the result before retrying a transfer or other operation that could apply twice.
 
+If you override `getConnection()` to wrap a Hikari connection, expose the Hikari proxy through JDBC unwrapping or `getMetaData().getConnection()`. If the wrapper hides the proxy or eviction fails, the connection can stay checked out until pool shutdown. Returning it to the pool could commit pending writes.
+
 Do all of the transaction's work on the connection you're given, not through `sql.execute` or `sql.query` (those borrow a different connection). Don't close the connection yourself.
 
 ```java
