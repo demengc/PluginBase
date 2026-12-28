@@ -7,6 +7,7 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.when;
 import be.bendem.sqlstreams.util.SqlConsumer;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.pool.ProxyConnection;
 import dev.demeng.pluginbase.promise.Promise;
 import java.sql.BatchUpdateException;
 import java.sql.Connection;
@@ -33,6 +35,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 
 class SqlStrictTest {
@@ -254,25 +258,40 @@ class SqlStrictTest {
       assertThat(countRows()).isZero();
     }
 
-    @Test
-    void failedRollbackDoesNotCommitOrLeakPendingWritesToTheNextBorrower() throws SQLException {
-      final String url = sql.getHikari().getJdbcUrl();
-      final Connection broken =
-          mock(Connection.class, delegatesTo(DriverManager.getConnection(url)));
-      final SQLException rollbackFailure = new SQLException("rollback failed");
-      doThrow(rollbackFailure).when(broken).rollback();
+    private Connection driverConnection() throws SQLException {
+      return DriverManager.getConnection(sql.getHikari().getJdbcUrl());
+    }
+
+    private HikariDataSource singleConnectionPool(final Connection first) throws SQLException {
       final DataSource driver = mock(DataSource.class);
-      when(driver.getConnection())
-          .thenReturn(broken)
-          .thenAnswer(call -> DriverManager.getConnection(url));
+      when(driver.getConnection()).thenReturn(first).thenAnswer(call -> driverConnection());
 
       final HikariConfig config = new HikariConfig();
       config.setDataSource(driver);
       config.setMaximumPoolSize(1);
-      try (final Sql pool = new Sql(new HikariDataSource(config))) {
+      config.setConnectionTimeout(2000);
+      return new HikariDataSource(config);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failedRollbackDoesNotCommitOrLeakPendingWritesToTheNextBorrower(final boolean wrapped)
+        throws SQLException {
+      final Connection broken = mock(Connection.class, delegatesTo(driverConnection()));
+      final SQLException rollbackFailure = new SQLException("rollback failed");
+      doThrow(rollbackFailure).when(broken).rollback();
+      try (final Sql pool =
+          new Sql(singleConnectionPool(broken)) {
+            @Override
+            public Connection getConnection() throws SQLException {
+              final Connection connection = super.getConnection();
+              return wrapped ? mock(Connection.class, delegatesTo(connection)) : connection;
+            }
+          }) {
         final SQLException failure = new SQLException("work failed");
         assertThatThrownBy(() ->
                 pool.transaction(connection -> {
+                  assertThat(mockingDetails(connection).isMock()).isEqualTo(wrapped);
                   try (PreparedStatement stmt = connection.prepareStatement(INSERT)) {
                     row(1, "alice").accept(stmt);
                     stmt.execute();
@@ -282,9 +301,60 @@ class SqlStrictTest {
             .isSameAs(failure)
             .hasSuppressedException(rollbackFailure);
 
+        verify(broken).rollback();
+        verify(broken, never()).setAutoCommit(true);
         assertThat(countRows()).isZero();
         try (final Connection next = pool.getConnection()) {
           assertThat(next.getAutoCommit()).isTrue();
+          assertThat(next.unwrap(Connection.class)).isNotSameAs(broken);
+        }
+      }
+    }
+
+    @Test
+    void failedCommitAndRollbackWithSameCauseDoNotTriggerProxyReset() throws SQLException {
+      final Connection broken = mock(Connection.class, delegatesTo(driverConnection()));
+      final SQLException failure = new SQLException("connection lost");
+      doThrow(failure).when(broken).commit();
+      doThrow(failure).when(broken).rollback();
+      try (final Sql pool = new Sql(singleConnectionPool(broken))) {
+        final Throwable thrown = catchThrowable(() -> pool.transaction(c -> null));
+        assertThat(thrown).isSameAs(failure);
+        assertThat(thrown.getSuppressed()).isEmpty();
+        verify(broken).rollback();
+        verify(broken, never()).setAutoCommit(true);
+      }
+    }
+
+    @Test
+    void failedRollbackDoesNotCommitUntrackedWritesWhenShutdownSkipsEviction() throws SQLException {
+      try (final Connection physical = driverConnection()) {
+        final Connection broken = mock(Connection.class, delegatesTo(physical));
+        final SQLException rollbackFailure = new SQLException("rollback failed");
+        doThrow(rollbackFailure).when(broken).rollback();
+        try (final HikariDataSource pool = singleConnectionPool(broken)) {
+          // Once shutdown starts, Hikari ignores evictConnection on outstanding loans.
+          final HikariDataSource closing = mock(HikariDataSource.class);
+          final Connection borrowed = pool.getConnection();
+          when(closing.getConnection()).thenReturn(borrowed);
+          final Sql database = new Sql(closing);
+          final SQLException failure = new SQLException("work failed");
+          final Throwable thrown =
+              catchThrowable(() ->
+                  database.transaction(connection -> {
+                    try (PreparedStatement stmt =
+                        connection.unwrap(Connection.class).prepareStatement(INSERT)) {
+                      row(1, "alice").accept(stmt);
+                      stmt.execute();
+                    }
+                    throw failure;
+                  }));
+
+          assertThat(thrown).isSameAs(failure);
+          assertThat(thrown.getSuppressed()).containsExactly(rollbackFailure);
+          verify(closing).evictConnection(borrowed);
+          verify(broken, never()).setAutoCommit(true);
+          assertThat(countRows()).isZero();
         }
       }
     }
@@ -313,13 +383,16 @@ class SqlStrictTest {
     @Test
     void transactionPreservesCommitFailureWhenRollbackAndEvictionFail() throws SQLException {
       final Connection connection = mock(Connection.class);
+      final ProxyConnection proxy = mock(ProxyConnection.class);
+      when(connection.isWrapperFor(ProxyConnection.class)).thenReturn(true);
+      when(connection.unwrap(ProxyConnection.class)).thenReturn(proxy);
       when(source.getConnection()).thenReturn(connection);
       when(connection.getAutoCommit()).thenReturn(true);
       final SQLException failure = new SQLException("connection lost");
       doThrow(failure).when(connection).commit();
       doThrow(failure).when(connection).rollback();
       final IllegalStateException evictionFailure = new IllegalStateException("eviction failed");
-      doThrow(evictionFailure).when(source).evictConnection(connection);
+      doThrow(evictionFailure).when(source).evictConnection(proxy);
 
       assertThatThrownBy(() -> sql.transaction(c -> null))
           .isSameAs(failure)
@@ -329,8 +402,8 @@ class SqlStrictTest {
       order.verify(connection).setAutoCommit(false);
       order.verify(connection).commit();
       order.verify(connection).rollback();
-      order.verify(source).evictConnection(connection);
-      order.verify(connection).close();
+      order.verify(source).evictConnection(proxy);
+      verify(connection, never()).close();
       verify(connection, never()).setAutoCommit(true);
     }
   }

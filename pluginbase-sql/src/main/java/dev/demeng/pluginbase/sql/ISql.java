@@ -30,6 +30,7 @@ import be.bendem.sqlstreams.SqlStream;
 import be.bendem.sqlstreams.util.SqlConsumer;
 import be.bendem.sqlstreams.util.SqlFunction;
 import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.pool.ProxyConnection;
 import dev.demeng.pluginbase.delegate.Delegates;
 import dev.demeng.pluginbase.promise.Promise;
 import dev.demeng.pluginbase.terminable.Terminable;
@@ -462,8 +463,12 @@ public interface ISql extends Terminable {
    * setting. If the work returns normally, the transaction is committed. If the work or the commit
    * throws anything, rollback is attempted and the original exception is rethrown. After a
    * successful commit or rollback, the previous auto-commit setting is restored before closing the
-   * connection. If rollback fails, its failure is attached as suppressed and the connection is
-   * evicted from the pool without restoring auto-commit.
+   * connection. If rollback fails, its failure is attached as suppressed and eviction replaces
+   * normal connection close, which could commit pending writes when resetting auto-commit.
+   *
+   * <p>Connection wrappers must expose the Hikari proxy through JDBC unwrapping or their database
+   * metadata for eviction. If eviction fails, the connection is deliberately left checked out until
+   * pool shutdown to prevent reuse.
    *
    * @param work The work to run, returning a result (or null if there is nothing to return)
    * @param <R> The result type
@@ -474,11 +479,13 @@ public interface ISql extends Terminable {
    */
   default <R extends @Nullable Object> R transaction(final SqlFunction<Connection, R> work)
       throws SQLException {
-    try (final Connection connection = this.getConnection()) {
+    final Connection connection = this.getConnection();
+    final R result;
+    boolean rollbackFailed = false;
+    try {
       final boolean autoCommit = connection.getAutoCommit();
       connection.setAutoCommit(false);
 
-      final R result;
       try {
         result = work.apply(connection);
         connection.commit();
@@ -486,13 +493,8 @@ public interface ISql extends Terminable {
         try {
           connection.rollback();
         } catch (final Throwable rollbackEx) {
+          rollbackFailed = true;
           suppress(ex, rollbackEx);
-          // Re-enabling auto-commit would commit any pending writes. Do not reuse this connection.
-          try {
-            this.getHikari().evictConnection(connection);
-          } catch (final Throwable evictionEx) {
-            suppress(ex, evictionEx);
-          }
           throw ex;
         }
         try {
@@ -504,8 +506,35 @@ public interface ISql extends Terminable {
       }
 
       connection.setAutoCommit(autoCommit);
-      return result;
+    } catch (final Throwable ex) {
+      try {
+        if (rollbackFailed) {
+          // Even during shutdown, close() can reset auto-commit and commit pending writes.
+          this.getHikari().evictConnection(hikariConnection(connection));
+        } else {
+          connection.close();
+        }
+      } catch (final Throwable cleanupEx) {
+        suppress(ex, cleanupEx);
+      }
+      throw ex;
     }
+    connection.close();
+    return result;
+  }
+
+  private static ProxyConnection hikariConnection(final Connection connection) throws SQLException {
+    if (connection instanceof ProxyConnection proxy) {
+      return proxy;
+    }
+    if (connection.isWrapperFor(ProxyConnection.class)) {
+      return connection.unwrap(ProxyConnection.class);
+    }
+    // Forwarding wrappers may delegate unwrap straight through Hikari to the driver.
+    if (connection.getMetaData().getConnection() instanceof ProxyConnection proxy) {
+      return proxy;
+    }
+    throw new SQLException("Cannot evict connection because its wrapper hides the Hikari proxy");
   }
 
   @SuppressWarnings("ReferenceEquality") // Throwable rejects self-suppression by identity.
