@@ -39,7 +39,16 @@ public class Mongo implements IMongo {
 
   public Mongo(final MongoCredentials credentials) {
     this.client = MongoClients.create(credentials.getUri());
-    this.database = this.client.getDatabase(credentials.getDatabase());
+    try {
+      this.database = this.client.getDatabase(credentials.getDatabase());
+    } catch (final RuntimeException | Error failure) {
+      try {
+        this.client.close();
+      } catch (final RuntimeException | Error closeFailure) {
+        failure.addSuppressed(closeFailure);
+      }
+      throw failure;
+    }
   }
 
   @Override
