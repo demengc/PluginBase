@@ -98,6 +98,10 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
   @Override
   public final void onEnable() {
     if (this.loadFailed) {
+      // Spigot sets the enabled flag before this callback and leaves it set if we throw.
+      if (isEnabled()) {
+        getServer().getPluginManager().disablePlugin(this);
+      }
       throw new IllegalStateException("Cannot enable a plugin that failed to load");
     }
 
