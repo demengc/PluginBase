@@ -45,8 +45,8 @@ public interface ServerThreadLock extends Terminable {
    * the lock is obtained.
    *
    * @return a lock
-   * @throws IllegalStateException If the plugin starts disabling before the lock is obtained, as
-   *     the main thread can no longer be obtained at that point
+   * @throws IllegalStateException If the plugin is disabled before the lock is obtained or the
+   *     scheduler reports that it could not schedule the lock
    */
   static ServerThreadLock obtain() {
     return new ServerThreadLockImpl();

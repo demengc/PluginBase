@@ -32,6 +32,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
+import org.bukkit.plugin.java.JavaPlugin;
 
 final class ServerThreadLockImpl implements ServerThreadLock {
 
@@ -54,10 +55,12 @@ final class ServerThreadLockImpl implements ServerThreadLock {
       return;
     }
 
-    PendingServerThreadLocks.add(this);
+    final JavaPlugin plugin = BaseManager.getPlugin();
+    PendingServerThreadLocks.add(plugin, this);
     try {
-      // synchronize with the main thread, then countdown
-      Bukkit.getScheduler().scheduleSyncDelayedTask(BaseManager.getPlugin(), this::signal);
+      if (Bukkit.getScheduler().scheduleSyncDelayedTask(plugin, this::signal) == -1) {
+        throw new IllegalStateException("Failed to schedule the server thread lock.");
+      }
 
       // returning early would let the caller run without holding the server thread
       Uninterruptibles.awaitUninterruptibly(this.obtainedSignal);
