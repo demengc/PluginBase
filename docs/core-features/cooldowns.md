@@ -31,16 +31,7 @@ CooldownMap<UUID> cooldowns = CooldownMap.create(
 
 ## Test and reset semantics
 
-`test(key)` and `testSilently(key)` both return `true` when the cooldown for that key is **not active** (expired or never started). The difference is what happens on a `true` result:
-
-| Method | Returns `true` when | Side effect on `true` |
-|---|---|---|
-| `test(key)` | Cooldown is not active | Resets the timer (starts the cooldown) |
-| `testSilently(key)` | Cooldown is not active | None |
-
-When the cooldown **is** active, both methods return `false` and neither resets the timer.
-
-`test()` checks and resets a `Cooldown` atomically. If several threads call `test(key)` on the same map entry, only one can start the cooldown before it expires. Calling `testSilently()` and then `reset()` separately leaves time for another caller to start the cooldown.
+`test(key)` atomically checks and starts the cooldown for that entry. `testSilently(key)` only checks. Both return `true` if the cooldown has expired or never started, and `false` while it's active.
 
 ```java
 UUID playerId = player.getUniqueId();

@@ -4,13 +4,15 @@ description: Interactive inventory GUIs with clickable items.
 
 # Menus
 
-PluginBase provides `Menu` for single-page inventories and `PagedMenu` for paginated inventories. Both extend `IMenu`, which handles opening and close callbacks. `MenuManager` is registered automatically by `BasePlugin`. When the plugin disables, it closes any menus players still have open, without calling `onClose`.
+Use `Menu` for a single page and `PagedMenu` for multiple pages. Both implement `IMenu`. Create, update, and open menus on the server thread.
+
+`BasePlugin` registers `MenuManager` automatically and closes open menus on disable without calling `onClose`.
 
 Buttons show the item's names and lore, but hide details such as attributes and enchantments.
 
 ## Single-page menu
 
-Create, update, and open menus on the server thread. Extend `Menu`, call `super(size, title)`, and populate buttons in the constructor or a helper method. Button actions run inside `InventoryClickEvent`. To open or close an inventory from a click, [schedule the change for the next tick](schedulers.md#sync-and-async-task-execution).
+Extend `Menu`, call `super(size, title)`, and add buttons in the constructor. Button actions run inside `InventoryClickEvent`, so [defer opening or closing inventories until the next tick](schedulers.md#sync-and-async-task-execution).
 
 ```java
 import dev.demeng.pluginbase.Schedulers;
@@ -183,7 +185,7 @@ Use `addStaticButton(MenuButton)` or `addButton(int slot, ItemStack, Consumer)` 
 | Signature | Slot handling |
 |---|---|
 | `create(int slot, ItemStack stack, Consumer action)` | Uses slot as-is (0-indexed) |
-| `create(ConfigurationSection section, Consumer action)` | Reads `slot` from config, subtracts 1 |
+| `create(ConfigurationSection section, Consumer action)` | Converts positive `slot` values from one-based to zero-based |
 | `create(ConfigurationSection section, UnaryOperator translator, Consumer action)` | Same as above, with string translator |
 | `create(int slot, ConfigurationSection section, Consumer action)` | Overrides config slot, no subtraction |
 | `create(int slot, ConfigurationSection section, UnaryOperator translator, Consumer action)` | Same as above, with string translator |
@@ -222,9 +224,9 @@ Row 6:  [45][46][47][48][49][50][51][52][53]
 
 ## `onClose` callback
 
-Override `onClose(InventoryCloseEvent)` in your menu subclass. Return `true` to request a reopen on the next tick, or `false` to leave it closed. Opening another inventory, quitting, or calling `MenuManager.closeAll()` cancels a pending reopen. The closed menu receives no clicks while it waits.
+Return `true` from `onClose(InventoryCloseEvent)` to reopen the menu next tick, or `false` to leave it closed. Opening another inventory, disconnecting, or disabling the plugin cancels the reopen.
 
-For a `PagedMenu`, `onClose` is called when the player leaves the menu, not when they move between its pages.
+`PagedMenu` calls `onClose` only when the player leaves the menu.
 
 ## Full example with command registration
 

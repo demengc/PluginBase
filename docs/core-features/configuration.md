@@ -8,9 +8,7 @@ description: Load bundled YAML defaults, save changes, and reload server edits.
 
 ### Create Config
 
-`YamlConfig` copies the bundled file into the plugin data folder only if the file is missing. It doesn't merge new defaults into an existing file. Call `save()` to persist changes.
-
-`reload()` updates the existing configuration object in place. A successful reload replaces unsaved edits with the contents on disk. A failed reload preserves the previous values and comments, including unsaved edits. Catch `IOException` and `InvalidConfigurationException` and report the failure before applying any new settings.
+`YamlConfig` copies the bundled file into the plugin data folder only if the file is missing. It doesn't merge new defaults into an existing file.
 
 ```java
 YamlConfig config;
@@ -37,11 +35,12 @@ int port = config.getConfig().getInt("port", 25565);
 
 ### Writing Values
 
+Call `save()` to write in-memory changes to disk.
+
 ```java
 config.getConfig().set("server.name", "My Server");
 config.getConfig().set("server.max-players", 100);
 
-// Save to file (throws IOException)
 try {
     config.save();
 } catch (IOException e) {
@@ -51,8 +50,9 @@ try {
 
 ### Reload Config
 
+`reload()` updates the existing configuration in place, replacing unsaved edits with the file contents. If it fails, all current values and comments stay intact.
+
 ```java
-// Reload from file (throws IOException and InvalidConfigurationException)
 try {
     config.reload();
 } catch (IOException | InvalidConfigurationException e) {

@@ -16,27 +16,25 @@ The `pluginbase-games` module provides a state machine for minigame phases. Add 
 
 ## GameState
 
-`GameState` is an abstract class representing a single phase of a minigame (lobby, active round, post-game, etc.). Each state has a lifecycle driven by four abstract methods:
+Extend `GameState` for each phase of a minigame, such as a lobby or active round. Drive the lifecycle on the server thread.
 
 | Method | Visibility | Description |
 |---|---|---|
 | `onStart()` | `protected` | Called once when `start()` is invoked. |
-| `onUpdate()` | `protected` | Called on each tick while the state is active. |
+| `onUpdate()` | `protected` | Called by `update()` when `isReadyToEnd()` returns `false`. |
 | `onEnd()` | `protected` | Called once when `end()` is invoked. Bound resources are closed before this runs. |
 | `getDuration()` | `protected` | Returns the state duration in milliseconds. |
 
-Call lifecycle methods on the server thread. If scheduling cleanup or running `onStart()` fails, the state closes its bound resources and ends without calling `onEnd()`. Bind resources as you acquire them so a later startup failure releases them.
+Bind resources as you acquire them. A failed start closes bound resources without calling `onEnd()`.
 
-### Public control methods
-
-| Method | Returns | Description |
+| Control method | Returns | Description |
 |---|---|---|
 | `start()` | `void` | Starts the state. No-op if already started or ended. |
 | `update()` | `void` | Ticks the state. Calls `end()` automatically if `isReadyToEnd()` returns true, otherwise calls `onUpdate()`. |
 | `end()` | `void` | Ends the state: closes bound resources, then calls `onEnd()`. No-op if not started or already ended. |
 | `close()` | `void` | Same as `end()`. `GameState` implements `Terminable`, so a state can be passed to `bind(...)`. |
 | `isStarted()` | `boolean` | Whether `start()` has been called. |
-| `isEnded()` | `boolean` | Whether the state has ended, including after a failed start. |
+| `isEnded()` | `boolean` | Whether the state has ended. |
 | `getStartTime()` | `long` | Epoch millis when the state started, or 0 if not started. |
 | `getRemainingDuration()` | `long` | Milliseconds remaining based on `getDuration()`, minimum 0. |
 | `bind(AutoCloseable)` | `<T>` | Binds a resource for automatic cleanup when the state ends. Returns the same object. |
@@ -151,11 +149,7 @@ public class ActiveGameState extends GameState {
 
 ## ScheduledStateSeries
 
-`ScheduledStateSeries` extends `GameState` and runs a sequence of states one after another. Each child state's `update()` is called on a fixed tick interval. When a child state's `isReadyToEnd()` returns true, it is ended and the next state starts.
-
-Closing a series from a child callback stops updates and prevents the next child from starting. If a child fails to start, the series ends. If the scheduler rejects the repeating update task, the series ends the child it already started.
-
-### Constructors
+`ScheduledStateSeries` extends `GameState` and updates the current child at a fixed tick interval. When `isReadyToEnd()` returns `true`, the series ends that child and starts the next. Closing the series or failing to start a child stops updates.
 
 | Constructor | Description |
 |---|---|

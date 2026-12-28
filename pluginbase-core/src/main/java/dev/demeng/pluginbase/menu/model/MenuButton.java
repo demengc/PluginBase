@@ -42,9 +42,10 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Represents a "button", or rather item stack, that will be put inside a {@link Menu}. Each button
- * is assigned with a nullable consumer for {@link InventoryClickEvent}, which will be accepted on
- * click.
+ * An item in a {@link Menu} with an optional click handler.
+ *
+ * <p>Explicit slots are zero-based and override the configured {@code slot}. Positive configured
+ * slots are one-based. Zero and negative values pass through unchanged.
  */
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class MenuButton {
@@ -80,9 +81,7 @@ public class MenuButton {
   }
 
   /**
-   * Creates a new menu button from a configuration section. Positive {@code slot} values are
-   * one-based. Zero and negative values are preserved. See {@link ItemSerializer} for the format of
-   * item stacks.
+   * Creates a button from the configured slot and {@linkplain ItemSerializer item}.
    *
    * @param section The configuration section containing the button information
    * @param translator The translator for strings in the item
@@ -98,9 +97,7 @@ public class MenuButton {
   }
 
   /**
-   * Creates a new menu button from a configuration section. Positive {@code slot} values are
-   * one-based. Zero and negative values are preserved. See {@link ItemSerializer} for the format of
-   * item stacks.
+   * Creates a button from the configured slot and {@linkplain ItemSerializer item}.
    *
    * @param section The configuration section containing the button information
    * @param consumer The consumer for the button
@@ -112,13 +109,12 @@ public class MenuButton {
   }
 
   /**
-   * Creates a new menu button from a configuration section, but overrides any slot values the
-   * configuration section may have. Unlike {@link #create(ConfigurationSection, Consumer)}, the
-   * slot is not subtracted 1. See {@link ItemSerializer} for the format of item stacks.
+   * Creates a button at the given zero-based slot using the configured {@linkplain ItemSerializer
+   * item}.
    *
    * @param slot The slot of the button
    * @param section The configuration section containing the button information
-   * @param translator The translator for strings in the tiem
+   * @param translator The translator for strings in the item
    * @param consumer The consumer for the button
    * @return The button from config
    */
@@ -131,9 +127,8 @@ public class MenuButton {
   }
 
   /**
-   * Creates a new menu button from a configuration section, but overrides any slot values the
-   * configuration section may have. Unlike {@link #create(ConfigurationSection, Consumer)}, the
-   * slot is not subtracted 1. See {@link ItemSerializer} for the format of item stacks.
+   * Creates a button at the given zero-based slot using the configured {@linkplain ItemSerializer
+   * item}.
    *
    * @param slot The slot of the button
    * @param section The configuration section containing the button information
@@ -152,9 +147,7 @@ public class MenuButton {
   // ---------------------------------------------------------------------------------
 
   /**
-   * Creates a new menu button from a configuration section with localization support. Translation
-   * key placeholders ({@code #{key}}) in item strings will be resolved using the given locale.
-   * Positive {@code slot} values are one-based.
+   * Creates a button at the configured slot, resolving {@code #{key}} in the given locale.
    *
    * @param section The configuration section containing the button information
    * @param locale The locale to use for localization
@@ -172,9 +165,7 @@ public class MenuButton {
   }
 
   /**
-   * Creates a new menu button from a configuration section with localization support. Translation
-   * key placeholders ({@code #{key}}) in item strings will be resolved using the given locale.
-   * Positive {@code slot} values are one-based.
+   * Creates a button at the configured slot, resolving {@code #{key}} in the given locale.
    *
    * @param section The configuration section containing the button information
    * @param locale The locale to use for localization
@@ -189,8 +180,7 @@ public class MenuButton {
   }
 
   /**
-   * Creates a new menu button from a configuration section with localization support, using the
-   * sender's locale. Positive {@code slot} values are one-based.
+   * Creates a button at the configured slot, resolving {@code #{key}} in the sender's locale.
    *
    * @param section The configuration section containing the button information
    * @param sender The command sender whose locale will be used
@@ -208,8 +198,7 @@ public class MenuButton {
   }
 
   /**
-   * Creates a new menu button from a configuration section with localization support, using the
-   * sender's locale. Positive {@code slot} values are one-based.
+   * Creates a button at the configured slot, resolving {@code #{key}} in the sender's locale.
    *
    * @param section The configuration section containing the button information
    * @param sender The command sender whose locale will be used
@@ -224,8 +213,7 @@ public class MenuButton {
   }
 
   /**
-   * Creates a new menu button from a configuration section with localization support, overriding
-   * the slot. Unlike the non-slot variant, the slot is not subtracted by 1.
+   * Creates a button at the given zero-based slot, resolving {@code #{key}} in the given locale.
    *
    * @param slot The slot of the button
    * @param section The configuration section containing the button information
@@ -245,8 +233,7 @@ public class MenuButton {
   }
 
   /**
-   * Creates a new menu button from a configuration section with localization support, overriding
-   * the slot. Unlike the non-slot variant, the slot is not subtracted by 1.
+   * Creates a button at the given zero-based slot, resolving {@code #{key}} in the given locale.
    *
    * @param slot The slot of the button
    * @param section The configuration section containing the button information
@@ -263,9 +250,7 @@ public class MenuButton {
   }
 
   /**
-   * Creates a new menu button from a configuration section with localization support, overriding
-   * the slot, using the sender's locale. Unlike the non-slot variant, the slot is not subtracted by
-   * 1.
+   * Creates a button at the given zero-based slot, resolving {@code #{key}} in the sender's locale.
    *
    * @param slot The slot of the button
    * @param section The configuration section containing the button information
@@ -285,9 +270,7 @@ public class MenuButton {
   }
 
   /**
-   * Creates a new menu button from a configuration section with localization support, overriding
-   * the slot, using the sender's locale. Unlike the non-slot variant, the slot is not subtracted by
-   * 1.
+   * Creates a button at the given zero-based slot, resolving {@code #{key}} in the sender's locale.
    *
    * @param slot The slot of the button
    * @param section The configuration section containing the button information

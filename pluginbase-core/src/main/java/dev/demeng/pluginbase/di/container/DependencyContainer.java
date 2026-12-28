@@ -127,15 +127,14 @@ public interface DependencyContainer extends Terminable {
   <T> DependencyContainer register(Class<T> type, T instance);
 
   /**
-   * Gets an instance of the specified type from the container.
-   *
-   * <p>If the instance is already registered or created, it returns the cached instance. If the
-   * class is annotated with {@code @Component}, it will be auto-created with dependencies injected
-   * from the container.
+   * Returns the cached instance or constructs a {@code @Component} on the calling thread. If the
+   * container closes during construction, that thread closes the new instance if it implements
+   * {@link AutoCloseable}.
    *
    * @param type The class type to get an instance of
    * @param <T> The type parameter
    * @return The instance (either registered or auto-created)
+   * @throws IllegalStateException if the container is already closed or closes during construction
    * @throws dev.demeng.pluginbase.di.exception.MissingDependencyException if no instance is
    *     registered and class is not annotated with @Component
    * @throws dev.demeng.pluginbase.di.exception.DependencyException if a circular dependency is

@@ -84,9 +84,9 @@ redis.subscribe("chat", "alerts");
 | `publishString(String channel, String str)`     | `boolean`   | [Queues the message](#publishing-messages) with the string payload unchanged |
 | `close()`                                       | `void`      | Ends all subscriptions and closes the client                       |
 
-## Receiving Messages
+After a disconnect or failed subscription update, PluginBase resubscribes to the current channels. Redis Pub/Sub does not replay missed messages.
 
-After a disconnect or failed subscription update, the worker reconnects using the current set of channels. Redis Pub/Sub does not replay messages missed during the gap. If a message signals a change to persistent data, refresh that data after a disconnect.
+## Receiving Messages
 
 When a message arrives on a subscribed channel, two Bukkit events are fired:
 

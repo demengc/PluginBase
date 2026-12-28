@@ -76,10 +76,11 @@ public abstract class GameState implements Terminable {
   /**
    * Starts the state. Does nothing if the state has already started or ended.
    *
-   * <p>If scheduling registry cleanup or running {@link #onStart()} fails, the state is marked as
-   * ended and its registry is closed without calling {@link #onEnd()}. Any exception from closing
-   * the registry is suppressed on the original failure. Scheduling failures propagate unchanged,
-   * while {@link #onStart()} failures are reported and rethrown as a {@link PluginErrorException}.
+   * <p>A failed start ends the state and closes bound resources without calling {@link #onEnd()}.
+   * Cleanup exceptions are suppressed on the original failure. Scheduling exceptions propagate
+   * unchanged.
+   *
+   * @throws PluginErrorException if {@link #onStart()} throws an exception
    */
   public void start() {
 

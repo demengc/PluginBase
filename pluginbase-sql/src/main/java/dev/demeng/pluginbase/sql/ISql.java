@@ -71,9 +71,11 @@ public interface ISql extends Terminable {
   HikariDataSource getHikari();
 
   /**
-   * Gets a connection from the datasource.
+   * Borrows a pooled connection. Close it after use.
    *
-   * <p>The connection should be returned once it has been used.
+   * <p>Wrappers must expose the Hikari proxy via {@code unwrap} or {@code
+   * getMetaData().getConnection()} so failed transactions can evict it. If eviction fails, the
+   * connection can remain checked out until pool shutdown.
    *
    * @return A connection
    */
@@ -408,10 +410,8 @@ public interface ISql extends Terminable {
   }
 
   /**
-   * Executes a batch atomically, on the calling thread, propagating any failure.
-   *
-   * <p>All entries run in a single {@linkplain #transaction(SqlFunction) transaction}. If an entry
-   * or the commit fails, rollback is attempted for the whole batch.
+   * Executes the batch in one {@linkplain #transaction(SqlFunction) transaction} on the calling
+   * thread.
    *
    * @param builder The builder to be used
    * @return The update counts reported by the driver, one per entry in order (empty if the builder
@@ -437,11 +437,8 @@ public interface ISql extends Terminable {
   }
 
   /**
-   * Executes a batch atomically, on an asynchronous thread, propagating any failure.
-   *
-   * <p>See {@link #executeBatchStrict(BatchBuilder)}. If the batch fails, the promise completes
-   * exceptionally with the cause. Failures are not logged, so attach a handler (for example {@link
-   * Promise#exceptionallySync}).
+   * Runs {@link #executeBatchStrict(BatchBuilder)} asynchronously. Failures complete the promise
+   * exceptionally without logging.
    *
    * <p>The batch is copied when this method is called, so changing or resetting the builder
    * afterward does not affect this execution.
@@ -458,17 +455,14 @@ public interface ISql extends Terminable {
   /**
    * Runs work in a single transaction, on the calling thread.
    *
-   * <p>The work receives one connection with auto-commit disabled and should do all of its
-   * statements on that connection; it must not close the connection or change its auto-commit
-   * setting. If the work returns normally, the transaction is committed. If the work or the commit
-   * throws anything, rollback is attempted and the original exception is rethrown. After a
-   * successful commit or rollback, the previous auto-commit setting is restored before closing the
-   * connection. If rollback fails, its failure is attached as suppressed and eviction replaces
-   * normal connection close, which could commit pending writes when resetting auto-commit.
+   * <p>Use the supplied connection for all statements. Leave it open with auto-commit disabled.
+   * PluginBase commits when the callback returns and restores auto-commit after a successful commit
+   * or rollback.
    *
-   * <p>Connection wrappers must expose the Hikari proxy through JDBC unwrapping or their database
-   * metadata for eviction. If eviction fails, the connection is deliberately left checked out until
-   * pool shutdown to prevent reuse.
+   * <p>If the callback or commit throws, PluginBase attempts rollback and rethrows the original
+   * exception with cleanup failures suppressed. If rollback fails, PluginBase requests eviction of
+   * the {@linkplain #getConnection() connection} because resetting auto-commit could commit pending
+   * writes.
    *
    * @param work The work to run, returning a result (or null if there is nothing to return)
    * @param <R> The result type
@@ -545,11 +539,8 @@ public interface ISql extends Terminable {
   }
 
   /**
-   * Runs work in a single transaction, on an asynchronous thread.
-   *
-   * <p>See {@link #transaction(SqlFunction)}. If the transaction fails, the promise completes
-   * exceptionally with the cause. Failures are not logged, so attach a handler (for example {@link
-   * Promise#exceptionallySync}).
+   * Runs {@link #transaction(SqlFunction)} asynchronously. Failures complete the promise
+   * exceptionally without logging.
    *
    * @param work The work to run, returning a result
    * @param <R> The result type

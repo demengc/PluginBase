@@ -73,9 +73,8 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
   private static volatile @Nullable Boolean paperCache;
 
   /**
-   * If dependency configuration or {@link #load()} fails, unregisters this plugin's Bukkit
-   * services, releases bound resources and stops the framework immediately. A plugin that never
-   * enabled may receive no disable callback.
+   * Configures dependencies and calls {@link #load()}. On failure, unregisters this plugin's Bukkit
+   * services and closes bound resources without calling {@link #disable()}.
    */
   @Override
   public final void onLoad() {
@@ -341,10 +340,12 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
   }
 
   /**
-   * Gets if a given plugin is enabled.
+   * Checks whether Bukkit has registered a plugin with this name. Check {@code Plugin.isEnabled()}
+   * before using it, even in {@code PluginEnableEvent}. Spigot can fire that event after startup
+   * fails.
    *
    * @param name The name of the plugin
-   * @return If the plugin is enabled
+   * @return True if registered, even if disabled
    */
   public boolean isPluginPresent(final String name) {
     return getServer().getPluginManager().getPlugin(name) != null;
