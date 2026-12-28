@@ -1,7 +1,9 @@
 package dev.demeng.pluginbase.games;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.demeng.pluginbase.exceptions.PluginErrorException;
 import dev.demeng.pluginbase.games.GameStateTest.TestState;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestServerMock;
@@ -21,6 +23,57 @@ class ScheduledStateSeriesTest {
 
     assertThat(series.isEnded()).isTrue();
     assertThat(closes).hasValue(1);
+  }
+
+  @Test
+  void start_whenFirstStateClosesSeries_doesNotScheduleUpdates() {
+    final ScheduledStateSeries series = new ScheduledStateSeries();
+    series.addNext(
+        new TestState(60_000) {
+          @Override
+          protected void onStart() {
+            series.close();
+          }
+        });
+
+    series.start();
+
+    assertThat(series.isEnded()).isTrue();
+    assertThat(series.scheduledTask).isNull();
+  }
+
+  @Test
+  void tick_whenStateCleanupClosesSeries_doesNotStartNextState(final TestServerMock server) {
+    final TestState first = new TestState(0);
+    final TestState next = new TestState(60_000);
+    final ScheduledStateSeries series = new ScheduledStateSeries(first, next);
+    first.bind(series);
+
+    series.start();
+    server.getScheduler().performOneTick();
+
+    assertThat(series.isEnded()).isTrue();
+    assertThat(first.endCalls).isEqualTo(1);
+    assertThat(next.isStarted()).isFalse();
+  }
+
+  @Test
+  void end_whenStateEndThrows_stopsScheduledUpdates() {
+    final TestState state =
+        new TestState(60_000) {
+          @Override
+          protected void onEnd() {
+            throw new IllegalStateException("boom");
+          }
+        };
+    final ScheduledStateSeries series = new ScheduledStateSeries(state);
+    series.start();
+
+    assertThatThrownBy(series::end).isInstanceOf(PluginErrorException.class);
+
+    assertThat(series.scheduledTask)
+        .isNotNull()
+        .satisfies(task -> assertThat(task.isClosed()).isTrue());
   }
 
   @Test
