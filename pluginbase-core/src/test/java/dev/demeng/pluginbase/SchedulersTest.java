@@ -1,13 +1,22 @@
 package dev.demeng.pluginbase;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import dev.demeng.pluginbase.promise.Promise;
+import dev.demeng.pluginbase.scheduler.BaseExecutors;
 import dev.demeng.pluginbase.scheduler.Task;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.Bukkit;
@@ -65,6 +74,38 @@ class SchedulersTest {
     assertThat(ranAt).containsExactly(2L, 12L, 22L);
     assertThat(task.getTimesRan()).isEqualTo(3);
     assertThat(task.isClosed()).isTrue();
+  }
+
+  @Test
+  void asyncRunRepeating_firstRunCanStopBeforeSchedulingReturns() {
+    final var executor = mock(ScheduledExecutorService.class);
+    final ScheduledFuture<?> future = mock(ScheduledFuture.class);
+    when(executor.scheduleAtFixedRate(any(), anyLong(), anyLong(), any()))
+        .thenAnswer(call -> {
+          call.getArgument(0, Runnable.class).run();
+          return future;
+        });
+
+    try (var executors = mockStatic(BaseExecutors.class)) {
+      executors.when(BaseExecutors::asyncBase).thenReturn(executor);
+      final Task task =
+          Schedulers.async().runRepeating(Task::stop, 0, TimeUnit.SECONDS, 1, TimeUnit.SECONDS);
+
+      assertThat(task.getTimesRan()).isOne();
+      assertThat(task.stop()).isFalse();
+      verify(future).cancel(false);
+    }
+  }
+
+  @Test
+  void stop_cancelsBukkitTaskBeforeItsFirstTick(final TestServerMock server) {
+    final Task task = Schedulers.sync().runRepeating(() -> {}, 1000, 1000);
+    assertThat(server.getScheduler().isQueued(task.getBukkitId())).isTrue();
+
+    assertThat(task.stop()).isTrue();
+
+    assertThat(server.getScheduler().isQueued(task.getBukkitId())).isFalse();
+    assertThat(task.stop()).isFalse();
   }
 
   @Test

@@ -46,6 +46,7 @@ import lombok.RequiredArgsConstructor;
 import org.bukkit.Bukkit;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitScheduler;
+import org.jspecify.annotations.Nullable;
 
 /** Provides common instances of {@link Scheduler}. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -165,7 +166,15 @@ public final class Schedulers {
         final long interval,
         final TimeUnit intervalUnit) {
       Objects.requireNonNull(consumer, "consumer");
-      return new BaseAsyncTask(consumer, delay, delayUnit, interval, intervalUnit);
+      final BaseAsyncTask task = new BaseAsyncTask(consumer);
+      task.attach(
+          BaseExecutors.asyncBase()
+              .scheduleAtFixedRate(
+                  task,
+                  delayUnit.toNanos(delay),
+                  intervalUnit.toNanos(interval),
+                  TimeUnit.NANOSECONDS));
+      return task;
     }
   }
 
@@ -180,7 +189,6 @@ public final class Schedulers {
     @Override
     public void run() {
       if (this.cancelled.get()) {
-        cancel();
         return;
       }
 
@@ -191,10 +199,6 @@ public final class Schedulers {
         Common.error(
             new SchedulerTaskException(e), "Error whilst executing scheduler task.", false);
       }
-
-      if (this.cancelled.get()) {
-        cancel();
-      }
     }
 
     @Override
@@ -204,7 +208,11 @@ public final class Schedulers {
 
     @Override
     public boolean stop() {
-      return !this.cancelled.getAndSet(true);
+      if (this.cancelled.getAndSet(true)) {
+        return false;
+      }
+      cancel();
+      return true;
     }
 
     @Override
@@ -223,33 +231,27 @@ public final class Schedulers {
     }
   }
 
+  @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
   private static class BaseAsyncTask implements Runnable, Task, Delegate<Consumer<Task>> {
 
     private final Consumer<Task> backingTask;
-    private final ScheduledFuture<?> future;
+    private @Nullable ScheduledFuture<?> future;
 
     private final AtomicInteger counter = new AtomicInteger(0);
-    private final AtomicBoolean cancelled = new AtomicBoolean(false);
+    private volatile boolean cancelled;
 
-    private BaseAsyncTask(
-        final Consumer<Task> backingTask,
-        final long delay,
-        final TimeUnit delayUnit,
-        final long interval,
-        final TimeUnit intervalUnit) {
-      this.backingTask = backingTask;
-      this.future =
-          BaseExecutors.asyncBase()
-              .scheduleAtFixedRate(
-                  this,
-                  delayUnit.toNanos(delay),
-                  intervalUnit.toNanos(interval),
-                  TimeUnit.NANOSECONDS);
+    // A zero-delay callback can stop itself before scheduleAtFixedRate returns.
+    private synchronized void attach(final ScheduledFuture<?> future) {
+      if (this.cancelled) {
+        future.cancel(false);
+      } else {
+        this.future = future;
+      }
     }
 
     @Override
     public void run() {
-      if (this.cancelled.get()) {
+      if (this.cancelled) {
         return;
       }
 
@@ -268,13 +270,15 @@ public final class Schedulers {
     }
 
     @Override
-    public boolean stop() {
-      if (!this.cancelled.getAndSet(true)) {
-        this.future.cancel(false);
-        return true;
-      } else {
+    public synchronized boolean stop() {
+      if (this.cancelled) {
         return false;
       }
+      this.cancelled = true;
+      if (this.future != null) {
+        this.future.cancel(false);
+      }
+      return true;
     }
 
     @Override
@@ -284,7 +288,7 @@ public final class Schedulers {
 
     @Override
     public boolean isClosed() {
-      return this.cancelled.get();
+      return this.cancelled;
     }
 
     @Override
