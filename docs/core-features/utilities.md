@@ -155,7 +155,13 @@ ChatInputRequest.create(Common::checkInt)
     .withInitialMessage("&eEnter a price, or &6cancel&e to go back.")
     .withRetryMessage("That is not a number!")
     .onFinish(price -> shop.setPrice(price))
-    .onExit(() -> new ShopMenu(shop).open(player))
+    .onExit(() -> {
+        if (isEnabled()) {
+            Schedulers.sync().runLater(() -> {
+                if (player.isOnline()) new ShopMenu(shop).open(player);
+            }, 1L);
+        }
+    })
     .start(player)
     .bindWith(this);
 ```
@@ -173,7 +179,7 @@ The parser passed to `create` returns `null` for invalid input. Everything else 
 | `onFinish(Consumer)` | None | Receives the parsed value. Can start another request. |
 | `onExit(Runnable)` | None | Runs when the request ends for any reason, including after `onFinish`. |
 
-`start(Player)` returns a `Terminable` that cancels the request when closed. Bind it to the plugin to cancel open requests on disable.
+`start(Player)` returns a `Terminable` that cancels the request when closed. Start and close requests on the server thread. Bind them to the plugin to cancel open requests on disable. The example runs inside a `BasePlugin` and checks the player again next tick because `onExit` also runs during disconnect and shutdown.
 
 The player's input is not sent to chat, and chat plugins can't intercept it. If the player already has a request in progress, the next one starts once it ends.
 
@@ -190,10 +196,9 @@ Checks for plugin updates against the SpigotMC API. The constructor performs a b
 | `notifyResult(CommandSender)` | `void` | Sends an update notification if outdated. Pass `null` for console. |
 
 ```java
-Schedulers.async().run(() -> {
-    UpdateChecker checker = new UpdateChecker(spigotResourceId);
-    checker.notifyResult(null);
-});
+Schedulers.async()
+    .supply(() -> new UpdateChecker(spigotResourceId))
+    .thenAcceptSync(checker -> checker.notifyResult(null));
 ```
 
 ## Time

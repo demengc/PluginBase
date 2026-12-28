@@ -77,7 +77,7 @@ Subscriptions can be configured to unregister themselves automatically.
 
 | Method | Behavior |
 |---|---|
-| `expireAfter(long maxCalls)` | Unregister after the handler has been called `maxCalls` times |
+| `expireAfter(long maxCalls)` | Unregister after `maxCalls` successful calls. Each running call reserves one slot until it succeeds or throws. |
 | `expireAfter(long duration, TimeUnit unit)` | Unregister before handling the first event after the deadline |
 | `expireIf(Predicate)` | Unregister when the predicate returns `true` (tested `PRE` and `POST_HANDLE`) |
 | `expireIf(BiPredicate, ExpiryTestStage...)` | Unregister when the predicate returns `true`, tested at the specified stages |

@@ -44,9 +44,14 @@ public interface ServerThreadLock extends Terminable {
    * <p>Interrupting the calling thread does not end the wait. Its interrupt status is restored once
    * the lock is obtained.
    *
+   * <p>Obtain locks only while the plugin is enabled. If Bukkit rejects scheduling by throwing an
+   * exception, that exception propagates to the caller.
+   *
    * @return a lock
-   * @throws IllegalStateException If the plugin is disabled before the lock is obtained or the
-   *     scheduler reports that it could not schedule the lock
+   * @throws IllegalStateException If the registered plugin is disabled before the lock is obtained
+   *     or the scheduler returns a failure code
+   * @throws dev.demeng.pluginbase.exceptions.BaseException If no plugin is registered when a worker
+   *     requests the lock
    */
   static ServerThreadLock obtain() {
     return new ServerThreadLockImpl();
