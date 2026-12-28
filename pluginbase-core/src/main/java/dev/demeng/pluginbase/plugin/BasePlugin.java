@@ -65,24 +65,41 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
   /** The dependency injection container for this plugin. */
   private DependencyContainer dependencyContainer;
 
+  private boolean loadFailed;
+
   /**
    * Cached result of Paper-server detection; {@code null} until {@link #isPaper()} is first called.
    */
   private static volatile @Nullable Boolean paperCache;
 
+  /**
+   * If dependency configuration or {@link #load()} fails, releases bound resources and stops the
+   * framework immediately. A plugin that never enabled may receive no disable callback.
+   */
   @Override
   public final void onLoad() {
-    BaseManager.setPlugin(this);
-    BaseExecutors.start();
     this.terminableRegistry = CompositeTerminable.create();
-    this.dependencyContainer = configureDependencies();
-    bind(this.dependencyContainer);
+    BaseManager.setPlugin(this);
+    try {
+      BaseExecutors.start();
+      this.dependencyContainer = configureDependencies();
+      bind(this.dependencyContainer);
 
-    load();
+      load();
+      this.loadFailed = false;
+    } catch (final Throwable failure) {
+      this.loadFailed = true;
+      runShutdownStage(failure, PendingServerThreadLocks::failAll);
+      shutdownFramework(failure);
+      throw failure;
+    }
   }
 
   @Override
   public final void onEnable() {
+    if (this.loadFailed) {
+      throw new IllegalStateException("Cannot enable a plugin that failed to load");
+    }
 
     // schedule cleanup of the registry
     Schedulers.builder()
@@ -104,9 +121,14 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    * waiting for the main thread, runs {@link #disable()}, then tears down the framework. Every
    * teardown stage runs even if {@link #disable()} or an earlier stage throws. The first failure is
    * rethrown once teardown completes, with any later failures attached as suppressed exceptions.
+   *
+   * <p>If {@link #onLoad()} failed, teardown has already run and this method does nothing.
    */
   @Override
   public final void onDisable() {
+    if (this.loadFailed) {
+      return;
+    }
     PendingServerThreadLocks.failAll();
 
     Throwable failure = null;
@@ -120,8 +142,8 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
     }
   }
 
-  private void shutdownFramework(@Nullable final Throwable disableFailure) {
-    Throwable failure = disableFailure;
+  private void shutdownFramework(@Nullable final Throwable originalFailure) {
+    Throwable failure = originalFailure;
     failure = runShutdownStage(failure, () -> this.terminableRegistry.closeAndReportException());
     failure = runShutdownStage(failure, BaseExecutors::shutdown);
     failure = runShutdownStage(failure, BaseExecutors::awaitTermination);
@@ -129,7 +151,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
     failure = runShutdownStage(failure, ServerProperties::clearCache);
     failure = runShutdownStage(failure, () -> BaseManager.setPlugin(null));
 
-    if (disableFailure != null) {
+    if (originalFailure != null) {
       return;
     }
     if (failure instanceof RuntimeException e) {
@@ -140,6 +162,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
     }
   }
 
+  @SuppressWarnings("ReferenceEquality") // Throwable rejects self-suppression by identity.
   @Nullable
   private static Throwable runShutdownStage(
       @Nullable final Throwable failure, final Runnable stage) {
@@ -149,7 +172,9 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
       if (failure == null) {
         return e;
       }
-      failure.addSuppressed(e);
+      if (failure != e) {
+        failure.addSuppressed(e);
+      }
     }
     return failure;
   }
