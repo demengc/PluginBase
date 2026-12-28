@@ -76,7 +76,7 @@ Sql sql = new Sql(Sql.MYSQL_DRIVER, Sql.DEFAULT_JDBC_URL, credentials);
 | On `SQLException` | Logged to the console, then swallowed | Thrown (sync), or the promise completes exceptionally (async). Not logged. |
 | Failed write | Looks exactly like a successful one | Fails |
 | Failed query | Returns `Optional.empty()`, the same as "no row found" | Fails. `Optional.empty()` only means your handler returned `null`. |
-| Batches | Not atomic, update counts discarded | One transaction, rolled back on any failure, returns update counts |
+| Batches | Not atomic, update counts discarded | One transaction, rollback attempted on failure, returns update counts |
 
 Strict mode reports every failure along the way: acquiring a connection (for example, a pool timeout), preparing the statement, binding parameters, executing it, and an `SQLException` thrown by your result handler. In both modes, unchecked exceptions thrown by your preparer or handler are never swallowed.
 
@@ -269,7 +269,7 @@ sql.executeBatchAsync(batch);
 
 `executeBatch` is best-effort. It runs with auto-commit on, so it is not atomic: if one entry fails, the failure is logged and entries the driver already applied stay applied. Update counts are discarded. If the batch contains only one handler, `executeBatch` optimizes by calling `execute` instead.
 
-`executeBatchStrict` runs the whole batch in a single transaction. If any entry fails, every entry is rolled back and the exception is thrown. On success it returns the driver's update count for each entry, in order:
+`executeBatchStrict` runs the whole batch in a single [transaction](#transactions). If an entry fails, PluginBase attempts to roll back the batch and rethrows the exception. On success it returns the driver's update count for each entry in order.
 
 ```java
 try {
@@ -285,7 +285,9 @@ try {
 
 ## Transactions
 
-`transaction` runs your code on one connection with auto-commit turned off. If your code returns normally, the transaction is committed. If it throws anything (or the commit fails), the transaction is rolled back and the original exception is rethrown. The connection's auto-commit setting is restored and the connection is returned to the pool afterward.
+`transaction` runs your code on one connection with auto-commit turned off. If your code returns normally, PluginBase commits the transaction. If your code or the commit throws, PluginBase attempts a rollback and rethrows the original exception. After a successful commit or rollback, PluginBase restores the previous auto-commit setting and returns the connection to the pool.
+
+If rollback fails, PluginBase requests eviction of the connection without restoring auto-commit. Check `getSuppressed()` on the original exception for cleanup failures. A lost connection during commit can leave the outcome unknown. Verify the result before retrying a transfer or other operation that could apply twice.
 
 Do all of the transaction's work on the connection you're given, not through `sql.execute` or `sql.query` (those borrow a different connection). Don't close the connection yourself.
 

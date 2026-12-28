@@ -44,6 +44,8 @@ The first lookup constructs the component and caches it for this container. If t
 
 The container closes registered and auto-created `AutoCloseable` instances on plugin disable. Don't also bind those instances to the plugin.
 
+Shutdown does not wait for a component constructor running on another thread. If the constructor finishes after the container closes, the lookup closes the new component on the constructing thread and throws `IllegalStateException`. Create components that require Bukkit access on the server thread.
+
 ### Getting Dependencies Manually
 
 ```java
