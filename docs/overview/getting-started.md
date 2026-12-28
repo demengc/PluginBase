@@ -217,6 +217,8 @@ public class MyPlugin extends BasePlugin {
 | `enable()` | `onEnable` | Register commands, listeners, load configs |
 | `disable()` | `onDisable`, before bound resources close | Finish work that needs those [resources](../core-features/terminables.md) |
 
+If `onEnable()` fails, PluginBase asks the server to disable the plugin unless it already disabled itself. Write `disable()` to handle partially initialized state. If `onLoad()` fails, PluginBase closes bound resources without calling `disable()`.
+
 ## Create plugin.yml
 
 Replace `API_VERSION` with the Minecraft version your plugin targets, omitting any build or snapshot suffix.
