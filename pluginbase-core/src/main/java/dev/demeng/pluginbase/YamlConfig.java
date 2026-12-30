@@ -51,7 +51,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A UTF-8 YAML file with a stable Bukkit configuration. Loading an existing file never writes to
  * disk unless an upgrade is requested via {@link Builder#version}. Duplicate keys and conflicting
- * paths such as {@code db} and {@code db.host} in the same mapping are rejected.
+ * paths in the same mapping are rejected.
  *
  * <p>Bukkit configurations are mutable and not thread-safe. Confine access to one thread, including
  * calls through {@link #getConfig()}. Use {@link #reloadAsync(Executor, Executor)} to read on a
@@ -84,8 +84,12 @@ public class YamlConfig {
   }
 
   private YamlConfig(final Builder builder) throws IOException {
+    if (builder.target >= 0 && VERSION_KEY.indexOf(builder.pathSeparator) >= 0) {
+      throw new IllegalArgumentException("Path separator must not occur in " + VERSION_KEY);
+    }
     file = builder.file;
     config = new LiveYamlConfiguration(file, builder.target >= 0, builder.rejectSerializedObjects);
+    config.options().pathSeparator(builder.pathSeparator);
     target = builder.target;
     steps = Map.copyOf(builder.steps);
     validators = List.copyOf(builder.validators);
@@ -231,6 +235,8 @@ public class YamlConfig {
       }
       YamlFiles.save(file, text, source);
       source = text;
+    } catch (final YamlValidation.Failure ex) {
+      throw new IOException(file + ": " + ex.getMessage(), ex);
     } catch (final InvalidConfigurationException | Problem ex) {
       throw new IOException(
           ex instanceof Problem ? file + ": " + ex.getMessage() : ex.getMessage());
@@ -267,6 +273,8 @@ public class YamlConfig {
       }
       config.replace(document.yaml());
       source = document.text();
+    } catch (final YamlValidation.Failure ex) {
+      throw new InvalidConfigurationException(file + ": " + ex.getMessage(), ex);
     } catch (final Problem ex) {
       if (ex.getCause() instanceof IOException io) {
         throw io;
@@ -325,7 +333,7 @@ public class YamlConfig {
     final YamlValidation validation = new YamlValidation(yaml);
     try {
       validators.forEach(validator -> validator.accept(validation));
-    } catch (final Problem ex) {
+    } catch (final YamlValidation.Failure ex) {
       throw ex;
     } catch (final RuntimeException ex) {
       throw new Problem("validation callback failed");
@@ -340,7 +348,8 @@ public class YamlConfig {
       final String after,
       final Map<String, String> renames)
       throws InvalidConfigurationException {
-    final String patched = YamlFormat.render(original, before, after, renames);
+    final String patched =
+        YamlFormat.render(original, before, after, renames, config.options().pathSeparator());
     if (!patched.equals(after)) {
       try {
         final YamlConfiguration candidate = config.parse(patched);
@@ -396,6 +405,7 @@ public class YamlConfig {
     private final @Nullable String resource;
     private @Nullable Path defaults;
     private int target = -1;
+    private char pathSeparator = '.';
     private boolean rejectSerializedObjects;
     private final Map<Integer, Consumer<YamlMigration>> steps = new HashMap<>();
     private final List<Consumer<YamlValidation>> validators = new ArrayList<>();
@@ -403,6 +413,16 @@ public class YamlConfig {
     private Builder(final Path file, final @Nullable String resource) {
       this.file = file;
       this.resource = resource;
+    }
+
+    /**
+     * Sets the Bukkit path separator for the file and its defaults before parsing. The default is
+     * {@code .}. Choose a different character to keep dots in literal keys. With versioning
+     * enabled, the separator must not occur in {@code config-version}.
+     */
+    public Builder pathSeparator(final char separator) {
+      pathSeparator = separator;
+      return this;
     }
 
     /**

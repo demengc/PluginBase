@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,49 @@ import org.junit.jupiter.params.provider.ValueSource;
 class YamlValidationTest {
 
   @TempDir Path directory;
+
+  @Test
+  void checks_collectFailuresWithoutDisclosingValuesOrStoppingLaterReads() throws Exception {
+    final Path file =
+        Files.writeString(
+            directory.resolve("settings.yml"),
+            "limit: 0\nports: [80, private-token]\nenabled: true\n");
+    final var checks = new YamlValidation(new YamlConfig(file).getConfig());
+    final var failures = new ArrayList<YamlValidation.Failure>();
+    for (final Runnable check :
+        List.<Runnable>of(
+            () -> checks.requireInt("limit", 1, 5),
+            () -> checks.requireList("ports", Integer.class),
+            () -> checks.require("enabled", Boolean.class))) {
+      try {
+        check.run();
+      } catch (final YamlValidation.Failure failure) {
+        failures.add(failure);
+      }
+    }
+
+    assertThat(failures)
+        .extracting(YamlValidation.Failure::path)
+        .containsExactly("limit", "ports[1]");
+    assertThat(failures)
+        .allSatisfy(failure -> assertThat(failure).hasMessageNotContaining("private-token"));
+  }
+
+  @Test
+  void load_hidesUnexpectedValidatorErrorsEvenIfTheMessageResemblesARequirement() throws Exception {
+    final Path file = Files.writeString(directory.resolve("settings.yml"), "limit: 1\n");
+    final var builder =
+        YamlConfig.builder(file)
+            .validate(yaml -> {
+              throw new IllegalArgumentException("limit: private-token");
+            });
+
+    assertThatThrownBy(builder::load)
+        .isInstanceOf(InvalidConfigurationException.class)
+        .hasMessageContaining("validation callback failed")
+        .hasMessageNotContaining("private-token")
+        .hasNoCause();
+  }
 
   @Test
   void load_returnsTypedValuesIncludingRangeEndpoints() throws Exception {
@@ -69,6 +113,7 @@ class YamlValidationTest {
 
     assertThatThrownBy(config::reload)
         .isInstanceOf(InvalidConfigurationException.class)
+        .hasCauseInstanceOf(YamlValidation.Failure.class)
         .hasMessageContainingAll("settings.yml", "mode", "one of")
         .hasMessageNotContaining("private-token");
     assertThat(config.getConfig().getString("mode")).isEqualTo("fast");
@@ -85,6 +130,7 @@ class YamlValidationTest {
 
     assertThatThrownBy(config::save)
         .isInstanceOf(IOException.class)
+        .hasCauseInstanceOf(YamlValidation.Failure.class)
         .hasMessageContainingAll("settings.yml", "ports[1]", "Integer")
         .hasMessageNotContaining("private-token");
     assertThat(Files.readString(file)).isEqualTo(original);

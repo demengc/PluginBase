@@ -20,6 +20,56 @@ class YamlMigrationTest {
   @TempDir Path dir;
 
   @Test
+  void load_rejectsHyphenSeparatorBeforeMigrationCanReplaceConfigScalar() throws Exception {
+    final String original = "config: custom\n";
+    final Path file = settings(original);
+    final var builder = YamlConfig.builder(file).pathSeparator('-');
+    assertThat(builder.load().getConfig().get("config")).isEqualTo("custom");
+
+    builder.version(1).migrate(0, m -> m.add("limit", 10));
+    assertThatThrownBy(builder::load)
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("config-version");
+    assertThat(Files.readString(file)).isEqualTo(original);
+    try (var entries = Files.list(dir)) {
+      assertThat(entries).containsExactly(file);
+    }
+  }
+
+  @Test
+  void load_rejectsSeparatorInVersionKeyBeforeReadingEvenAtVersionZero() {
+    final var builder =
+        YamlConfig.builder(dir.resolve("missing.yml")).version(0).pathSeparator('c');
+    assertThatThrownBy(builder::load)
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("config-version");
+  }
+
+  @Test
+  void customSeparator_appliesToImportedDefaultsAndMigrationMaps() throws Exception {
+    final Path file = settings("ranks: {}\n");
+    final Path defaults =
+        Files.writeString(dir.resolve("defaults.yml"), "ranks: {vip: 1, vip.plus: 2}\n");
+    final var config =
+        YamlConfig.builder(file)
+            .pathSeparator('/')
+            .defaults(defaults)
+            .version(2)
+            .migrate(
+                0,
+                m -> {
+                  m.addMissingDefaults();
+                  m.add("reasons", Map.of("Event", 3, "Event.reward", 4));
+                })
+            .migrate(1, m -> m.transform("reasons/Event.reward", Integer.class, n -> n + 1))
+            .load();
+
+    config.reload();
+    assertThat(config.getConfig().get("ranks/vip.plus")).isEqualTo(2);
+    assertThat(config.getConfig().get("reasons/Event.reward")).isEqualTo(5);
+  }
+
+  @Test
   void load_upgradesUnversionedFileInOrderAndBacksUpOriginalOnce() throws Exception {
     final String original =
         "# Chat settings\r\nchat:\r\n  delay: 3  # spam protection\r\n  enabled: false\r\n";
