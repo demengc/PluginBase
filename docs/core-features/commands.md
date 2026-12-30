@@ -45,6 +45,8 @@ public class MyPlugin extends BasePlugin {
 }
 ```
 
+Pass a `BukkitLampConfig` to `createCommandHandler(config)` to customize Bukkit options while keeping PluginBase's error handlers. For example, use `BukkitLampConfig.<BukkitCommandActor>builder(this).disableBrigadier().build()` to disable Brigadier.
+
 You can customize the builder before calling `.build()`, for example to add suggestion providers or parameter types.
 
 ## Defining a Command

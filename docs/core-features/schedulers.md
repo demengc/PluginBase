@@ -96,6 +96,8 @@ Schedulers.async().supply(() -> {
 
 When the plugin is disabled, any promise whose task is still waiting to run (for example, a delayed task or a sync task queued from another thread) is cancelled, because the server drops those tasks. Callbacks that are already running finish normally. Code that blocks on `join()` or `get()` therefore gets a `CancellationException` instead of hanging.
 
+For a `CompletableFuture` waiting on the server thread, pass the queued stage itself to `BasePlugin.cancelOnDisable(future)`. It returns the same future and forgets it on completion. Pending stages are cancelled after `disable()` returns and before bound resources close.
+
 The async thread pool shuts down during disable, in this order:
 
 1. After your `disable()` method returns, the terminables bound to your plugin are closed. Async work started from a terminable's `close()` method (for example, a bound game state's `onEnd()`) is still accepted.

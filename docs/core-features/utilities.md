@@ -182,15 +182,19 @@ Checks for plugin updates against the SpigotMC API. The constructor performs a b
 
 | Method | Return type | Description |
 |---|---|---|
-| `new UpdateChecker(int)` | `UpdateChecker` | Fetches the latest version for the given SpigotMC resource ID. |
+| `new UpdateChecker(int)` | `UpdateChecker` | Reports any difference from the installed version as an update. |
+| `new UpdateChecker(int, String, Comparison)` | `UpdateChecker` | Compares the published version with the supplied installed version. Use `Comparison.NEWER` for Java module version ordering or `Comparison.DIFFERENT` for exact string comparison. |
 | `getResult()` | `UpdateChecker.Result` | `UP_TO_DATE`, `OUTDATED`, or `ERROR`. |
-| `getLatestVersion()` | `String` | The version string from SpigotMC (null on error). |
+| `getLatestVersion()` | `String` | The version string from SpigotMC, or null if unavailable. |
 | `getResourceId()` | `int` | The resource ID passed to the constructor. |
 | `notifyResult(CommandSender)` | `void` | Sends an update notification if outdated. Pass `null` for console. |
 
+Capture the installed version on the server thread. With `NEWER`, equal or older releases return `UP_TO_DATE` and unparseable versions return `ERROR`.
+
 ```java
+String installed = getDescription().getVersion();
 Schedulers.async()
-    .supply(() -> new UpdateChecker(spigotResourceId))
+    .supply(() -> new UpdateChecker(spigotResourceId, installed, UpdateChecker.Comparison.NEWER))
     .thenAcceptSync(checker -> checker.notifyResult(null));
 ```
 

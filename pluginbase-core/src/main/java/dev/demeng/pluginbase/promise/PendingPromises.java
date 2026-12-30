@@ -33,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.jetbrains.annotations.ApiStatus;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Tracks pending promises and futures awaiting the server thread.
@@ -49,10 +50,17 @@ public final class PendingPromises {
   private static final Set<CompletableFuture<?>> SERVER_FUTURES = ConcurrentHashMap.newKeySet();
 
   /** Tracks the actual scheduled stage so cancellation prevents its queued action from running. */
+  public static <T extends @Nullable Object> CompletableFuture<T> track(
+      final CompletableFuture<T> future) {
+    return track(future, SERVER_FUTURES);
+  }
+
+  /** Tracks a future until completion in the registry for its shutdown phase. */
   @SuppressWarnings("UndefinedEquals") // Registration and cleanup use the same future instance.
-  public static <T> CompletableFuture<T> track(final CompletableFuture<T> future) {
-    SERVER_FUTURES.add(future);
-    var _ = future.whenComplete((value, error) -> SERVER_FUTURES.remove(future));
+  public static <T extends @Nullable Object> CompletableFuture<T> track(
+      final CompletableFuture<T> future, final Set<CompletableFuture<?>> pending) {
+    pending.add(future);
+    var _ = future.whenComplete((value, error) -> pending.remove(future));
     return future;
   }
 

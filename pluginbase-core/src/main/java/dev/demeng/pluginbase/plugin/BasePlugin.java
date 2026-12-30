@@ -41,7 +41,11 @@ import dev.demeng.pluginbase.scheduler.threadlock.PendingServerThreadLocks;
 import dev.demeng.pluginbase.terminable.TerminableConsumer;
 import dev.demeng.pluginbase.terminable.composite.CompositeTerminable;
 import dev.demeng.pluginbase.terminable.module.TerminableModule;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import org.bukkit.event.Listener;
@@ -50,6 +54,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.Nullable;
 import revxrsal.commands.Lamp;
 import revxrsal.commands.bukkit.BukkitLamp;
+import revxrsal.commands.bukkit.BukkitLampConfig;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
 
 /**
@@ -61,6 +66,8 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
 
   /** The backing terminable registry for this plugin. */
   private CompositeTerminable terminableRegistry;
+
+  private volatile @Nullable Set<CompletableFuture<?>> pendingFutures;
 
   /** The dependency injection container for this plugin. */
   private DependencyContainer dependencyContainer;
@@ -79,6 +86,7 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
   @Override
   public final void onLoad() {
     this.terminableRegistry = CompositeTerminable.create();
+    this.pendingFutures = ConcurrentHashMap.newKeySet();
     BaseManager.setPlugin(this);
     try {
       BaseExecutors.start();
@@ -152,6 +160,13 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
 
   private void shutdownFramework(@Nullable final Throwable originalFailure) {
     Throwable failure = originalFailure;
+    final var futures = this.pendingFutures;
+    this.pendingFutures = null;
+    if (futures != null) {
+      for (final var future : List.copyOf(futures)) {
+        failure = runShutdownStage(failure, () -> future.cancel(false));
+      }
+    }
     failure = runShutdownStage(failure, () -> this.terminableRegistry.closeAndReportException());
     failure = runShutdownStage(failure, BaseExecutors::shutdown);
     failure = runShutdownStage(failure, BaseExecutors::awaitTermination);
@@ -279,6 +294,28 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
   @Override
   public <T extends AutoCloseable> T bind(final T terminable) {
     return this.terminableRegistry.bind(terminable);
+  }
+
+  /**
+   * Cancels a pending future after {@link #disable()} and before bound resources close. Register
+   * the stage that queues work on the server thread so cancellation skips that work if it has not
+   * started. Running work is not interrupted. Completed futures are removed automatically.
+   *
+   * @param future the stage to cancel if still pending, immediately if teardown has begun
+   * @return the same future
+   */
+  @SuppressWarnings("ReferenceEquality") // A new set identifies a new plugin lifecycle.
+  public <T extends @Nullable Object> CompletableFuture<T> cancelOnDisable(
+      final CompletableFuture<T> future) {
+    final var futures = this.pendingFutures;
+    if (futures != null) {
+      var _ = PendingPromises.track(future, futures);
+    }
+    // Shutdown can take its snapshot concurrently with registration.
+    if (futures == null || futures != this.pendingFutures) {
+      future.cancel(false);
+    }
+    return future;
   }
 
   @Override
@@ -416,7 +453,13 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
    * @return A Lamp builder instance
    */
   public Lamp.Builder<BukkitCommandActor> createCommandHandler() {
-    return BukkitLamp.builder(this)
+    return createCommandHandler(BukkitLampConfig.createDefault(this));
+  }
+
+  /** Creates a command builder with custom Bukkit settings and PluginBase's error handlers. */
+  public Lamp.Builder<BukkitCommandActor> createCommandHandler(
+      final BukkitLampConfig<BukkitCommandActor> config) {
+    return BukkitLamp.builder(config)
         .exceptionHandler(new BaseExceptionHandler())
         .dispatcherSettings(
             settings -> settings.failureHandler(BaseFailureHandler.baseFailureHandler()));

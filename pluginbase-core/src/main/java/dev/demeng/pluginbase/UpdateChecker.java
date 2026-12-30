@@ -27,6 +27,7 @@ package dev.demeng.pluginbase;
 import dev.demeng.pluginbase.text.Text;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.module.ModuleDescriptor.Version;
 import java.net.URI;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
@@ -43,6 +44,7 @@ public class UpdateChecker {
   private static final int TIMEOUT_MILLIS = 10_000;
 
   @Getter private final int resourceId;
+  private final String installedVersion;
   @Getter private final @Nullable String latestVersion;
   @Getter private final UpdateChecker.Result result;
 
@@ -54,16 +56,19 @@ public class UpdateChecker {
    * @param resourceId The resource ID on SpigotMC
    */
   public UpdateChecker(final int resourceId) {
-    this.resourceId = resourceId;
-    this.latestVersion = retrieveVersionFromSpigot();
+    this(resourceId, Common.getVersion(), Comparison.DIFFERENT);
+  }
 
-    if (latestVersion == null) {
-      this.result = UpdateChecker.Result.ERROR;
-    } else if (Common.getVersion().equals(latestVersion)) {
-      this.result = UpdateChecker.Result.UP_TO_DATE;
-    } else {
-      this.result = UpdateChecker.Result.OUTDATED;
-    }
+  /**
+   * Checks Spigot against a version captured on the server thread. This constructor blocks and
+   * should be called asynchronously. It does not access Bukkit.
+   */
+  public UpdateChecker(
+      final int resourceId, final String installedVersion, final Comparison comparison) {
+    this.resourceId = resourceId;
+    this.installedVersion = installedVersion;
+    this.latestVersion = retrieveVersionFromSpigot();
+    this.result = comparison.compare(installedVersion, latestVersion);
   }
 
   /**
@@ -83,7 +88,7 @@ public class UpdateChecker {
 
     Text.tellRaw(cs, "&2" + line);
     Text.tellRaw(cs, "&aA new update for " + Common.getName() + " is available!");
-    Text.tellRaw(cs, "&aYour version: &f" + Common.getVersion());
+    Text.tellRaw(cs, "&aYour version: &f" + installedVersion);
     Text.tellRaw(cs, "&aLatest version: &f" + latestVersion);
     Text.tellRaw(cs, "&aDownload: &fhttps://spigotmc.org/resources/" + resourceId);
     Text.tellRaw(cs, "&2" + line);
@@ -109,11 +114,38 @@ public class UpdateChecker {
     }
   }
 
+  /** Determines which published versions count as updates. */
+  public enum Comparison {
+    /** Treat any difference in version strings as an update. */
+    DIFFERENT,
+    /**
+     * Require a newer {@link Version Java module version}. Invalid versions yield {@link
+     * Result#ERROR}.
+     */
+    NEWER;
+
+    Result compare(final String installed, final @Nullable String latest) {
+      if (latest == null) {
+        return Result.ERROR;
+      }
+      if (this == DIFFERENT) {
+        return installed.equals(latest) ? Result.UP_TO_DATE : Result.OUTDATED;
+      }
+      try {
+        return Version.parse(latest).compareTo(Version.parse(installed)) > 0
+            ? Result.OUTDATED
+            : Result.UP_TO_DATE;
+      } catch (final IllegalArgumentException e) {
+        return Result.ERROR;
+      }
+    }
+  }
+
   /** The result of an update check. */
   public enum Result {
-    /** The plugin version matches the one on the resource. */
+    /** No update is available under the selected comparison. */
     UP_TO_DATE,
-    /** The plugin version does not match the one on the resource. */
+    /** An update is available under the selected comparison. */
     OUTDATED,
     /** There was an error whilst checking for updates. */
     ERROR

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.demeng.pluginbase.Events;
 import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.Services;
+import dev.demeng.pluginbase.command.BaseFailureHandler;
 import dev.demeng.pluginbase.event.SingleSubscription;
 import dev.demeng.pluginbase.exceptions.BaseException;
 import dev.demeng.pluginbase.promise.Promise;
@@ -15,6 +16,7 @@ import dev.demeng.pluginbase.testing.TestPlugin;
 import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.event.EventHandler;
@@ -26,6 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.MockBukkit;
+import revxrsal.commands.bukkit.BukkitLampConfig;
+import revxrsal.commands.bukkit.actor.BukkitCommandActor;
 
 @PluginBaseTest
 class BasePluginTest {
@@ -66,6 +70,37 @@ class BasePluginTest {
   }
 
   @Test
+  void cancelOnDisable_cancelsTheQueuedStageBeforeClosingResources(
+      final TestServerMock server, final TestPlugin plugin) {
+    final var queue = new ArrayList<Runnable>();
+    final var activations = new AtomicInteger();
+    final var activation = CompletableFuture.supplyAsync(activations::incrementAndGet, queue::add);
+    final var completed = plugin.cancelOnDisable(CompletableFuture.completedFuture("done"));
+    final var cancellations = new ArrayList<Boolean>();
+    plugin.bind(() -> cancellations.add(activation.isCancelled()));
+
+    assertThat(plugin.cancelOnDisable(activation)).isSameAs(activation).isNotDone();
+    server.getPluginManager().disablePlugin(plugin);
+    queue.forEach(Runnable::run);
+
+    assertThat(cancellations).containsExactly(true);
+    assertThat(activations).hasValue(0);
+    assertThat(completed).isCompletedWithValue("done");
+    assertThat(plugin.cancelOnDisable(new CompletableFuture<>())).isCancelled();
+  }
+
+  @Test
+  void createCommandHandler_customBukkitConfigurationKeepsTheFailureHandler(
+      final TestPlugin plugin) {
+    final var config =
+        BukkitLampConfig.<BukkitCommandActor>builder(plugin).disableBrigadier().build();
+    final var lamp = plugin.createCommandHandler(config).build();
+
+    assertThat(lamp.dispatcherSettings().failureHandler())
+        .isSameAs(BaseFailureHandler.baseFailureHandler());
+  }
+
+  @Test
   void load_failureReleasesResourcesAndKeepsPluginDisabled(
       final TestServerMock server, final TestPlugin plugin) {
     server.getPluginManager().disablePlugin(plugin);
@@ -84,6 +119,7 @@ class BasePluginTest {
     assertThat(server.getServicesManager().getRegistrations(failed)).isEmpty();
     assertThat(failed.getDependencyContainer().isClosed()).isTrue();
     assertThat(failed.pending.isCancelled()).isTrue();
+    assertThat(failed.future).isCancelled();
     assertThat(BaseExecutors.asyncBase().isShutdown()).isTrue();
     assertThatThrownBy(BaseManager::getPlugin).isInstanceOf(BaseException.class);
 
@@ -185,6 +221,7 @@ class BasePluginTest {
   public static class FailingLoadPlugin extends BasePlugin {
 
     private Promise<Integer> pending;
+    private final CompletableFuture<Void> future = new CompletableFuture<>();
     private int closes;
     private int disableCalls;
 
@@ -193,6 +230,7 @@ class BasePluginTest {
       bind(() -> closes++);
       provideService(Greeter.class, () -> "broken");
       pending = Promise.supplyingDelayedAsync(() -> 1, 1, TimeUnit.HOURS);
+      var _ = cancelOnDisable(future);
       throw new IllegalStateException("load failed");
     }
 
