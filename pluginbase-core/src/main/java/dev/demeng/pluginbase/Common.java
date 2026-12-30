@@ -185,6 +185,17 @@ public final class Common {
    */
   public static ItemStack applyOperator(
       @Nullable final ItemStack stack, @Nullable final UnaryOperator<String> operator) {
+    return applyOperator(stack, operator, true);
+  }
+
+  /**
+   * Applies the operator to a copy as in {@link #applyOperator(ItemStack, UnaryOperator)}. Disable
+   * colorization when the operator inserts literal values into formatted text.
+   */
+  public static ItemStack applyOperator(
+      @Nullable final ItemStack stack,
+      @Nullable final UnaryOperator<String> operator,
+      final boolean colorize) {
 
     if (stack == null || stack.getType() == Material.AIR) {
       return new ItemStack(Material.AIR);
@@ -203,7 +214,7 @@ public final class Common {
     final UnaryOperator<String> replacer =
         str -> {
           final String result = operator.apply(str);
-          return result.equals(str) ? str : Text.colorize(result);
+          return colorize && !result.equals(str) ? Text.colorize(result) : result;
         };
 
     if (meta.hasDisplayName()) {

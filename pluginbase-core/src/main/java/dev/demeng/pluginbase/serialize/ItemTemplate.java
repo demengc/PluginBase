@@ -27,10 +27,10 @@ package dev.demeng.pluginbase.serialize;
 import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.item.SkullTexture;
+import dev.demeng.pluginbase.model.Placeholders;
 import dev.demeng.pluginbase.text.Text;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,9 +41,6 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.bukkit.Bukkit;
@@ -295,16 +292,8 @@ public final class ItemTemplate {
       if (replacements.isEmpty()) {
         return format;
       }
-      final Pattern tokens =
-          Pattern.compile(
-              replacements.keySet().stream()
-                  .sorted(Comparator.comparingInt(String::length).reversed())
-                  .map(Pattern::quote)
-                  .collect(Collectors.joining("|")));
-      return text ->
-          tokens
-              .matcher(format.apply(text))
-              .replaceAll(match -> Matcher.quoteReplacement(replacements.get(match.group())));
+      final Placeholders placeholders = Placeholders.literal(replacements);
+      return text -> placeholders.replace(format.apply(text));
     }
   }
 

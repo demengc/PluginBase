@@ -70,6 +70,52 @@ class MenuManagerTest {
   }
 
   @Test
+  void deferredActions_acceptFirstMatchingClickPerViewerUntilNextTick() {
+    final TestPlayerMock other = server.addPlayer();
+    final List<String> actions = new ArrayList<>();
+    final Menu menu = new TestMenu();
+    menu.addButton(
+        0,
+        stack(),
+        event -> {
+          if (event.getClick() == ClickType.LEFT) {
+            MenuManager.defer(event, () -> actions.add("first"));
+          }
+        });
+    menu.addButton(1, stack(), event -> MenuManager.defer(event, () -> actions.add("second")));
+    menu.open(player, other);
+
+    simulation.simulateInventoryClick(player.getOpenInventory(), ClickType.RIGHT, 0);
+    simulation.simulateInventoryClick(1);
+    simulation.simulateInventoryClick(0);
+    new PlayerSimulation(other).simulateInventoryClick(0);
+    assertThat(actions).isEmpty();
+    server.getScheduler().performOneTick();
+    assertThat(actions).containsExactlyInAnyOrder("second", "first");
+
+    simulation.simulateInventoryClick(0);
+    server.getScheduler().performOneTick();
+    assertThat(actions).hasSize(3).endsWith("first");
+  }
+
+  @Test
+  void deferredActions_areDiscardedOnReplacementAndQuit() {
+    final AtomicInteger actions = new AtomicInteger();
+    final Menu menu = new TestMenu();
+    menu.addButton(0, stack(), event -> MenuManager.defer(event, actions::incrementAndGet));
+    menu.open(player);
+    simulation.simulateInventoryClick(0);
+    MenuManager.replace(new TestMenu(), player);
+    server.getScheduler().performOneTick();
+
+    menu.open(player);
+    simulation.simulateInventoryClick(0);
+    fireQuitEvent();
+    server.getScheduler().performOneTick();
+    assertThat(actions).hasValue(0);
+  }
+
+  @Test
   void clickInOwnInventory_isCancelledButNotDispatched() {
     final AtomicInteger clicks = new AtomicInteger();
     final Menu menu = new TestMenu();

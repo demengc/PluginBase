@@ -32,6 +32,14 @@ class MenuTest {
   }
 
   @Test
+  void preformattedTitle_preservesLiteralValues(final TestServerMock server) {
+    final var player = server.addPlayer();
+    new Menu(9, "§6R&D <#123456>", false) {}.open(player);
+
+    assertThat(player.getOpenInventory().getTitle()).isEqualTo("§6R&D <#123456>");
+  }
+
+  @Test
   void addButton_displaysCopyWithAllFlagsHidden() {
     final ItemStack stack = new ItemStack(Material.DIAMOND_SWORD);
 

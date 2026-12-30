@@ -25,7 +25,6 @@
 package dev.demeng.pluginbase.menu.layout;
 
 import dev.demeng.pluginbase.Common;
-import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.menu.IMenu;
 import dev.demeng.pluginbase.menu.MenuManager;
 import dev.demeng.pluginbase.menu.model.MenuButton;
@@ -45,7 +44,6 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 
@@ -281,7 +279,6 @@ public abstract class PagedMenu implements IMenu {
      * next tick, as Bukkit does not support opening inventories during a click event, and only if
      * the player is still online and has kept this page open.
      */
-    @SuppressWarnings("ReferenceEquality") // Each open creates a distinct view of the same page.
     private void navigate(final InventoryClickEvent event, final int offset) {
       final Player player = (Player) event.getWhoClicked();
       final UUID playerUuid = player.getUniqueId();
@@ -297,17 +294,7 @@ public abstract class PagedMenu implements IMenu {
         return;
       }
 
-      final InventoryView view = event.getView();
-      final Runnable openTarget =
-          () -> {
-            if (player.isOnline()
-                && player.getOpenInventory() == view
-                && getUuid().equals(MenuManager.getOpenedMenus().get(playerUuid))) {
-              PagedMenu.this.open(targetPage, player);
-            }
-          };
-
-      var _ = Schedulers.sync().runLater(openTarget, 1L);
+      MenuManager.defer(event, () -> PagedMenu.this.open(targetPage, player));
     }
 
     @Override

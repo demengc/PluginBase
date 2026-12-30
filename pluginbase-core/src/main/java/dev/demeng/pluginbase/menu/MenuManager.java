@@ -28,6 +28,7 @@ import dev.demeng.pluginbase.Events;
 import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.event.filter.EventFilters;
 import dev.demeng.pluginbase.menu.layout.Menu;
+import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.promise.Promise;
 import dev.demeng.pluginbase.terminable.Terminable;
 import dev.demeng.pluginbase.terminable.TerminableConsumer;
@@ -50,6 +51,8 @@ import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryView;
+import org.bukkit.scheduler.BukkitTask;
 import org.jspecify.annotations.Nullable;
 
 /** Internal listener for handling menu interactions. */
@@ -82,6 +85,8 @@ public class MenuManager implements TerminableModule {
 
   /** A closed menu must not receive events while it waits to reopen on the next tick. */
   private static final Map<UUID, Promise<Void>> pendingReopens = new HashMap<>();
+
+  private static final Map<UUID, BukkitTask> pendingActions = new HashMap<>();
 
   /** Chat input can open a menu after quit. Finish cleanup by the next tick or the next join. */
   private static final Map<UUID, Promise<Void>> pendingQuits = new HashMap<>();
@@ -195,6 +200,7 @@ public class MenuManager implements TerminableModule {
     }
 
     if (isViewing(player, menu)) {
+      cancelAction(playerUuid);
       openedMenus.put(playerUuid, menuUuid);
       if (sameSession && !openedMenus.containsValue(previousUuid)) {
         menus.remove(previousUuid);
@@ -208,6 +214,45 @@ public class MenuManager implements TerminableModule {
 
     if (!openedMenus.containsValue(menuUuid)) {
       menus.remove(menuUuid);
+    }
+  }
+
+  /**
+   * Defers a menu button action until the next tick. Call after filtering clicks. Only the first
+   * action queued for a viewer's current view runs, and only if that view stays open.
+   *
+   * @param event The accepted menu click
+   * @param action The action to run on the server thread
+   */
+  @SuppressWarnings("ReferenceEquality") // Reopening the same menu creates a new view.
+  public static void defer(final InventoryClickEvent event, final Runnable action) {
+    final Player player = (Player) event.getWhoClicked();
+    final UUID id = player.getUniqueId();
+    final UUID menu = openedMenus.get(id);
+    final InventoryView view = event.getView();
+    if (menu == null || player.getOpenInventory() != view) {
+      return;
+    }
+    final BukkitTask pending = pendingActions.get(id);
+    if (pending != null && !pending.isCancelled()) {
+      return;
+    }
+    final Runnable run =
+        () -> {
+          pendingActions.remove(id);
+          if (player.isOnline()
+              && player.getOpenInventory() == view
+              && menu.equals(openedMenus.get(id))) {
+            action.run();
+          }
+        };
+    pendingActions.put(id, Schedulers.bukkit().runTask(BaseManager.getPlugin(), run));
+  }
+
+  private static void cancelAction(final UUID playerUuid) {
+    final BukkitTask pending = pendingActions.remove(playerUuid);
+    if (pending != null) {
+      pending.cancel();
     }
   }
 
@@ -307,6 +352,8 @@ public class MenuManager implements TerminableModule {
     openedMenus.clear();
     openedPages.clear();
     switching.clear();
+    pendingActions.values().forEach(BukkitTask::cancel);
+    pendingActions.clear();
     pendingQuits.values().forEach(Promise::cancel);
     pendingQuits.clear();
     pendingReopens.values().forEach(Promise::cancel);
@@ -330,6 +377,7 @@ public class MenuManager implements TerminableModule {
   }
 
   private static void cleanup(final UUID playerUuid, @Nullable final UUID menuUuid) {
+    cancelAction(playerUuid);
     openedMenus.remove(playerUuid);
     openedPages.remove(playerUuid);
 

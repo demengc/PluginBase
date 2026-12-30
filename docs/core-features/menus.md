@@ -12,10 +12,12 @@ Buttons show the item's names and lore, but hide details such as attributes and 
 
 ## Single-page menu
 
-Extend `Menu`, call `super(size, title)`, and add buttons in the constructor. Button actions run inside `InventoryClickEvent`, so [defer opening or closing inventories until the next tick](schedulers.md#sync-and-async-task-execution).
+Extend `Menu`, call `super(size, title)`, and add buttons in the constructor. Use `super(size, title, false)` for an already formatted title containing literal player input.
+
+Button actions run inside `InventoryClickEvent`. After filtering clicks, use `MenuManager.defer(click, action)` to change inventories next tick. Only the first queued action per viewer and view runs. Closing or replacing that view or disconnecting cancels it.
 
 ```java
-import dev.demeng.pluginbase.Schedulers;
+import dev.demeng.pluginbase.menu.MenuManager;
 import dev.demeng.pluginbase.menu.layout.Menu;
 import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.text.Text;
@@ -36,8 +38,10 @@ public class ShopMenu extends Menu {
             .lore("&7Price: $100")
             .get(), click -> {
                 Player player = (Player) click.getWhoClicked();
-                Text.tell(player, "&aPurchased diamonds!");
-                Schedulers.sync().runLater(player::closeInventory, 1L);
+                MenuManager.defer(click, () -> {
+                    Text.tell(player, "&aPurchased diamonds!");
+                    player.closeInventory();
+                });
             });
 
         addButton(12, ItemBuilder.create(Material.GOLD_INGOT)
@@ -45,8 +49,10 @@ public class ShopMenu extends Menu {
             .lore("&7Price: $50")
             .get(), click -> {
                 Player player = (Player) click.getWhoClicked();
-                Text.tell(player, "&aPurchased gold!");
-                Schedulers.sync().runLater(player::closeInventory, 1L);
+                MenuManager.defer(click, () -> {
+                    Text.tell(player, "&aPurchased gold!");
+                    player.closeInventory();
+                });
             });
 
         setBackground(new ItemStack(Material.GRAY_STAINED_GLASS_PANE));
@@ -76,6 +82,7 @@ Auto-assigned buttons never land on a navigation button's slot or on a first-pag
 
 ```java
 import dev.demeng.pluginbase.menu.layout.PagedMenu;
+import dev.demeng.pluginbase.menu.MenuManager;
 import dev.demeng.pluginbase.menu.model.MenuButton;
 import dev.demeng.pluginbase.item.ItemBuilder;
 import java.util.stream.Collectors;
@@ -97,10 +104,10 @@ public class PlayerListMenu extends PagedMenu {
                     .get(),
                 click -> {
                     Player viewer = (Player) click.getWhoClicked();
-                    Schedulers.sync().runLater(() -> {
+                    MenuManager.defer(click, () -> {
                         viewer.closeInventory();
                         viewer.teleport(player.getLocation());
-                    }, 1L);
+                    });
                 }
             ));
         }
@@ -307,16 +314,18 @@ public class ShopMenu extends Menu {
 
         addButton(31, ItemBuilder.create(Material.BARRIER)
             .name("&cClose")
-            .get(), click -> Schedulers.sync().runLater(click.getWhoClicked()::closeInventory, 1L));
+            .get(), click -> MenuManager.defer(click, click.getWhoClicked()::closeInventory));
 
         setBorder(new ItemStack(Material.BLACK_STAINED_GLASS_PANE));
     }
 
     private void purchaseWeapon(InventoryClickEvent click) {
         Player player = (Player) click.getWhoClicked();
-        player.getInventory().addItem(new ItemStack(Material.DIAMOND_SWORD));
-        Text.tell(player, "&aPurchased Diamond Sword!");
-        Schedulers.sync().runLater(player::closeInventory, 1L);
+        MenuManager.defer(click, () -> {
+            player.getInventory().addItem(new ItemStack(Material.DIAMOND_SWORD));
+            Text.tell(player, "&aPurchased Diamond Sword!");
+            player.closeInventory();
+        });
     }
 
     private void purchaseArmor(InventoryClickEvent click) {

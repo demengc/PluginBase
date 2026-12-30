@@ -73,7 +73,16 @@ public abstract class Menu implements IMenu {
    * @param title The menu title, colorized internally
    */
   protected Menu(final int size, final String title) {
-    this.inventory = Bukkit.createInventory(null, size, Text.colorize(title));
+    this(size, title, true);
+  }
+
+  /**
+   * Creates a menu with optional title colorization. Disable it for a preformatted title that
+   * already contains literal player input.
+   */
+  protected Menu(final int size, final String title, final boolean colorizeTitle) {
+    this.inventory =
+        Bukkit.createInventory(null, size, colorizeTitle ? Text.colorize(title) : title);
   }
 
   /**

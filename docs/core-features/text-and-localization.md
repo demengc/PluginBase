@@ -24,6 +24,10 @@ String colored = Text.colorize("&aGreen &cRed &bBlue");
 String hex = Text.colorize("<#FF5733>Custom orange text!");
 ```
 
+Apply `Placeholders.literal(Map.of("%name%", name)).replace(colored)` after formatting. It matches the longest token first and inserts values verbatim in one pass. Use `Placeholders.replace(colored, pattern, values)` for named tokens captured by a regular expression. Remove section signs from untrusted values before inserting them.
+
+`Text.wrapLegacy(lines, width)` wraps formatted lines by visible Unicode code points, preferring spaces and carrying colors and styles across wraps.
+
 ### Color Schemes
 
 Define a three-color palette (`&p` primary, `&s` secondary, `&t` tertiary) through `BaseSettings`:
