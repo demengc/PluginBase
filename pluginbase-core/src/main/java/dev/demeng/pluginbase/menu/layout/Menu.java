@@ -210,7 +210,7 @@ public abstract class Menu implements IMenu {
    * Parses and applies the configured fillers on the server thread.
    *
    * @param section The configuration containing the fillers to set
-   * @param translator The translator for strings in the item
+   * @param translator Optional trusted transformation of names and lore before colorization
    * @throws IllegalArgumentException If the fillers are invalid
    * @throws IllegalStateException If called outside the server thread
    */
@@ -229,7 +229,7 @@ public abstract class Menu implements IMenu {
    * then the border, then the background. All items are prepared before any slots are changed.
    *
    * @param fillers The parsed fillers for this menu size
-   * @param translator Optional translator for custom item names and lore
+   * @param translator Optional trusted transformation of names and lore before colorization
    * @throws IllegalArgumentException If the size does not match or an item cannot be deserialized
    * @throws IllegalStateException If called outside the server thread
    */
@@ -248,7 +248,7 @@ public abstract class Menu implements IMenu {
       if (filler == null || !isVacant(slot)) {
         continue;
       }
-      final ConfigurationSection custom = filler.custom();
+      final MenuFillers.CustomItem custom = filler.custom();
       final ItemStack stack =
           custom == null
               ? materials.computeIfAbsent(filler.material(), Menu::createFiller)

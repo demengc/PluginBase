@@ -182,9 +182,9 @@ class ItemSerializerTest {
   @Test
   void deserialize_allowsLevelsAboveVanillaMaximum() {
     final ItemStack item =
-        ItemSerializer.deserialize(yaml("material: STICK\nenchants: {sharpness: 1000}"));
+        ItemSerializer.deserialize(yaml("material: STICK\nenchants: {sharpness: 255}"));
 
-    assertThat(item.getEnchantmentLevel(Enchantment.SHARPNESS)).isEqualTo(1000);
+    assertThat(item.getEnchantmentLevel(Enchantment.SHARPNESS)).isEqualTo(255);
   }
 
   @Test

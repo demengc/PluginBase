@@ -33,46 +33,29 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
-import java.util.function.Function;
 import java.util.function.UnaryOperator;
-import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import org.bukkit.Bukkit;
-import org.bukkit.Color;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
-import org.bukkit.Registry;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.enchantments.Enchantment;
-import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.inventory.meta.SkullMeta;
-import org.bukkit.inventory.meta.components.CustomModelDataComponent;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The YAML serializer for Bukkit {@link ItemStack}s.
  *
- * <p>Items use {@code material}, {@code amount}, {@code name}, {@code item-name} and {@code lore}.
- * Handwritten configurations can also specify {@code enchants}, {@code flags}, {@code glow}, {@code
- * unbreakable}, {@code damage}, {@code hide-tooltip}, {@code item-model}, {@code custom-model-data}
- * and {@code skull} (username, UUID or Base64 texture).
- *
- * <p>The {@code custom-model-data} is a number, a list of numbers, or a section with any of the
- * lists {@code floats}, {@code flags}, {@code strings} and {@code colors}. Colors use the {@code
- * #RRGGBB} format.
+ * <p>For repeated builds, parse the section once with {@link
+ * ItemTemplate#parse(ConfigurationSection)}. All operations here require the server thread.
  *
  * <p>Anything that {@link #serialize} cannot express with the text keys is kept under {@code item}
  * as an item serialized by Bukkit. All other keys apply on top of it, so editing them has an
@@ -89,23 +72,25 @@ public class ItemSerializer {
   // Bukkit reads an item that it cannot deserialize as null, so an empty slot needs its own value.
   private static final String ENCODED_EMPTY_SLOT = "empty";
 
-  private static final List<String> OPTION_KEYS =
-      List.of(
-          "name",
-          "item-name",
-          "lore",
-          "enchants",
-          "flags",
-          "glow",
-          "unbreakable",
-          "damage",
-          "hide-tooltip",
-          "item-model",
-          "custom-model-data",
-          "skull",
-          "item");
+  static final List<String> META_KEYS =
+      Stream.concat(
+              Stream.of(
+                  "name",
+                  "item-name",
+                  "lore",
+                  "enchants",
+                  "flags",
+                  "glow",
+                  "unbreakable",
+                  "damage",
+                  "hide-tooltip",
+                  "item-model",
+                  "custom-model-data"),
+              ItemOptions.KEYS.stream())
+          .toList();
 
-  private static final Pattern COLOR_PATTERN = Pattern.compile("#[A-Fa-f0-9]{6}");
+  private static final List<String> OPTION_KEYS =
+      Stream.concat(META_KEYS.stream(), Stream.of("skull", "item")).toList();
 
   /**
    * Serializes the item stack into the configuration section. The configuration file is not saved
@@ -164,8 +149,9 @@ public class ItemSerializer {
             .get();
     final YamlConfiguration extracted = new YamlConfiguration();
     extracted.set(key, text);
+    final ItemTemplate.ItemText fields = ItemTemplate.ItemText.parse(extracted);
     final ItemStack restored =
-        ItemBuilder.create(stripped).meta(meta -> applyText(extracted, meta, null)).get();
+        ItemBuilder.create(stripped).meta(meta -> fields.apply(meta, Text::colorize)).get();
     if (!restored.equals(stack)) {
       return stack;
     }
@@ -186,236 +172,7 @@ public class ItemSerializer {
    */
   public static ItemStack deserialize(
       final ConfigurationSection source, @Nullable final UnaryOperator<String> transformer) {
-    final ConfigurationSection section = source.isSet("item") ? withoutDefaults(source) : source;
-    final String skull = section.getString("skull");
-    final ItemStack stack = readBaseItem(section, skull == null ? "BARRIER" : "PLAYER_HEAD");
-    final ItemMeta meta = stack.getItemMeta();
-    if (meta == null) {
-      return stack;
-    }
-
-    applyText(section, meta, transformer);
-    applyOptions(section, meta);
-    stack.setItemMeta(meta);
-    final ItemBuilder builder = ItemBuilder.create(stack);
-    if (section.isInt("damage")) {
-      builder.damage(section.getInt("damage"));
-    }
-    if (!(meta instanceof SkullMeta) || skull == null || skull.isBlank()) {
-      return builder.get();
-    }
-    if (skull.length() == 36) {
-      return builder.skullOwner(UUID.fromString(skull)).get();
-    }
-    return skull.length() <= 16
-        ? builder.skullOwner(skull).get()
-        : builder.skullTextureOrThrow(skull).get();
-  }
-
-  private static ConfigurationSection withoutDefaults(final ConfigurationSection section) {
-    final YamlConfiguration copy = new YamlConfiguration();
-    section.getValues(false).forEach(copy::set);
-    return copy;
-  }
-
-  private static ItemStack readBaseItem(
-      final ConfigurationSection section, final String defaultMaterial) {
-    final ItemStack saved = readSavedItem(section);
-    // getString(key, fallback) would skip the value from the configuration's defaults.
-    final String configured = section.getString("material");
-    if (configured == null && saved != null) {
-      return withAmount(saved, section);
-    }
-
-    final String material = configured == null ? defaultMaterial : configured;
-    final ItemStack stack =
-        ItemBuilder.getMaterialSafe(material)
-            .orElseThrow(() -> new IllegalArgumentException("Invalid item material: " + material));
-    if (saved == null) {
-      return withAmount(stack, section);
-    }
-    if (saved.getType() != stack.getType()) {
-      // Setting meta made for another material directly can discard all of it.
-      final ItemMeta meta = saved.getItemMeta();
-      stack.setItemMeta(meta == null ? null : Bukkit.getItemFactory().asMetaFor(meta, stack));
-      stack.setAmount(saved.getAmount());
-      return withAmount(stack, section);
-    }
-    return withAmount(saved, section);
-  }
-
-  private static ItemStack withAmount(final ItemStack stack, final ConfigurationSection section) {
-    final Number amount = section.getObject("amount", Number.class);
-    if (amount != null) {
-      stack.setAmount(amount.intValue());
-    }
-    return stack;
-  }
-
-  private static @Nullable ItemStack readSavedItem(final ConfigurationSection section) {
-    if (!section.contains("item")) {
-      return null;
-    }
-    if (section.get("item") instanceof List<?> list
-        && list.size() == 1
-        && list.getFirst() instanceof ItemStack item
-        && item.getType() != Material.AIR) {
-      return item.clone();
-    }
-    throw new IllegalArgumentException(
-        "The saved item data cannot be read. It may be damaged, or written by another server"
-            + " platform or version");
-  }
-
-  private static void applyText(
-      final ConfigurationSection section,
-      final ItemMeta meta,
-      @Nullable final UnaryOperator<String> transformer) {
-    final UnaryOperator<String> format =
-        str -> Text.colorize(Common.applyOperator(str, transformer));
-    final String name = section.getString("name");
-    if (name != null) {
-      meta.setDisplayName(name.isEmpty() ? " " : format.apply(name));
-    }
-    final String itemName = section.getString("item-name");
-    if (itemName != null) {
-      meta.setItemName(itemName.isEmpty() ? " " : format.apply(itemName));
-    }
-    if (section.contains("lore")) {
-      final List<String> lore =
-          section.get("lore") instanceof String line
-              ? List.of(line)
-              : section.getStringList("lore");
-      meta.setLore(
-          lore.stream().map(format).flatMap(line -> Arrays.stream(line.split("\\R", -1))).toList());
-    }
-  }
-
-  private static void applyOptions(final ConfigurationSection section, final ItemMeta meta) {
-    if (section.isBoolean("unbreakable")) {
-      meta.setUnbreakable(section.getBoolean("unbreakable"));
-    }
-    if (section.isBoolean("glow")) {
-      // An explicit false would keep the item from stacking with items that have no override.
-      meta.setEnchantmentGlintOverride(section.getBoolean("glow") ? true : null);
-    }
-    if (section.isBoolean("hide-tooltip")) {
-      meta.setHideTooltip(section.getBoolean("hide-tooltip"));
-    }
-    final String itemModel = section.getString("item-model");
-    if (itemModel != null) {
-      final NamespacedKey key = parseKey(itemModel);
-      if (key == null) {
-        throw new IllegalArgumentException("Invalid item model: " + itemModel);
-      }
-      meta.setItemModel(key);
-    }
-    applyModelData(section, meta);
-    // getConfigurationSection would return an empty section for one from the configuration's
-    // defaults.
-    final Object enchantments = section.get("enchants");
-    if (enchantments != null) {
-      if (!(enchantments instanceof ConfigurationSection enchants)) {
-        throw new IllegalArgumentException("Enchantments must be a section of names and levels");
-      }
-      for (final String name : enchants.getKeys(false)) {
-        final NamespacedKey key = parseKey(name);
-        final Enchantment enchant = key == null ? null : Registry.ENCHANTMENT.get(key);
-        if (enchant == null) {
-          throw new IllegalArgumentException("Invalid enchantment: " + name);
-        }
-        if (!(enchants.get(name) instanceof Number level)
-            || level.doubleValue() != level.intValue()) {
-          throw new IllegalArgumentException("Invalid level of enchantment: " + name);
-        }
-        meta.addEnchant(enchant, level.intValue(), true);
-      }
-    }
-    final List<?> flags =
-        switch (section.get("flags")) {
-          case null -> List.of();
-          case List<?> list -> list;
-          case Object flag -> List.of(flag);
-        };
-    for (final Object flag : flags) {
-      final String name = String.valueOf(flag).toUpperCase(Locale.ROOT);
-      meta.addItemFlags(
-          name.equals("ALL")
-              ? ItemBuilder.getHideableFlags()
-              : new ItemFlag[] {ItemFlag.valueOf(name)});
-    }
-  }
-
-  private static void applyModelData(final ConfigurationSection section, final ItemMeta meta) {
-    final CustomModelDataComponent data = meta.getCustomModelDataComponent();
-    switch (section.get("custom-model-data")) {
-      case Number number ->
-          data.setFloats(parseModelData(List.of(number), ItemSerializer::parseFloat));
-      case List<?> floats -> data.setFloats(parseModelData(floats, ItemSerializer::parseFloat));
-      case ConfigurationSection lists -> {
-        if (lists.contains("floats")) {
-          data.setFloats(parseModelData(lists.get("floats"), ItemSerializer::parseFloat));
-        }
-        if (lists.contains("flags")) {
-          data.setFlags(
-              parseModelData(
-                  lists.get("flags"), flag -> flag instanceof Boolean bool ? bool : null));
-        }
-        if (lists.contains("strings")) {
-          data.setStrings(parseModelData(lists.get("strings"), ItemSerializer::parseString));
-        }
-        if (lists.contains("colors")) {
-          data.setColors(parseModelData(lists.get("colors"), ItemSerializer::parseColor));
-        }
-      }
-      case null -> {
-        return;
-      }
-      case Object invalid ->
-          throw new IllegalArgumentException("Invalid custom model data: " + invalid);
-    }
-    meta.setCustomModelDataComponent(data);
-  }
-
-  // Item models refer to these values by index, so an invalid value cannot be skipped.
-  private static <T> List<T> parseModelData(
-      @Nullable final Object values, final Function<Object, @Nullable T> parser) {
-    if (!(values instanceof List<?> list)) {
-      throw new IllegalArgumentException("Custom model data must be a list: " + values);
-    }
-    final List<T> parsed = new ArrayList<>();
-    for (final Object value : list) {
-      final T result = value == null ? null : parser.apply(value);
-      if (result == null) {
-        throw new IllegalArgumentException("Invalid custom model data: " + value);
-      }
-      parsed.add(result);
-    }
-    return parsed;
-  }
-
-  private static @Nullable Float parseFloat(final Object value) {
-    return value instanceof Number number && Float.isFinite(number.floatValue())
-        ? number.floatValue()
-        : null;
-  }
-
-  private static @Nullable String parseString(final Object value) {
-    // YAML reads unquoted text such as 1 or true as another type.
-    return value instanceof String || value instanceof Number || value instanceof Boolean
-        ? value.toString()
-        : null;
-  }
-
-  private static @Nullable Color parseColor(final Object value) {
-    return value instanceof String str && COLOR_PATTERN.matcher(str).matches()
-        ? Color.fromRGB(Integer.parseInt(str.substring(1), 16))
-        : null;
-  }
-
-  private static @Nullable NamespacedKey parseKey(final String str) {
-    final String normalized = str.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", "_");
-    return normalized.isEmpty() ? null : NamespacedKey.fromString(normalized);
+    return ItemTemplate.parse(source).build(overrides -> overrides.transform(transformer));
   }
 
   /**

@@ -26,9 +26,8 @@ package dev.demeng.pluginbase.menu.layout;
 
 import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.serialize.ItemSerializer;
-import java.util.ArrayList;
+import dev.demeng.pluginbase.serialize.ItemTemplate;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -37,7 +36,6 @@ import java.util.function.UnaryOperator;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.MemoryConfiguration;
 import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 
@@ -121,18 +119,9 @@ public final class MenuFillers {
   }
 
   static ItemStack customItem(
-      final int slot,
-      final ConfigurationSection custom,
-      @Nullable final UnaryOperator<String> translator) {
+      final int slot, final CustomItem custom, @Nullable final UnaryOperator<String> translator) {
     try {
-      final Object amount = custom.get("amount");
-      if (amount != null
-          && (!(amount instanceof Number number)
-              || number.doubleValue() != number.intValue()
-              || number.intValue() < 1)) {
-        throw new IllegalArgumentException("Expected a positive integer amount");
-      }
-      final ItemStack stack = ItemSerializer.deserialize(custom, translator);
+      final ItemStack stack = custom.build(translator);
       if (stack.getType().isAir() || stack.getAmount() < 1) {
         throw new IllegalArgumentException("Item is empty");
       }
@@ -217,45 +206,18 @@ public final class MenuFillers {
       throw new IllegalArgumentException(path + ".material is required for a saved item");
     }
     final String name = material(item.get("material"), path + ".material", materialExists);
-    final MemoryConfiguration copy = snapshot(item);
-    final ConfigurationSection defaults = item.getDefaultSection();
-    if (defaults != null && !saved) {
-      copy.setDefaults(snapshot(defaults));
+    try {
+      final ItemTemplate template = ItemTemplate.parse(item);
+      return new Filler(
+          name, translator -> template.build(overrides -> overrides.transform(translator)));
+    } catch (final IllegalArgumentException ex) {
+      // Item errors are reported with the actual slot by validateItems or during rendering.
+      return new Filler(
+          name,
+          translator -> {
+            throw ex;
+          });
     }
-    copy.set("material", name);
-    return new Filler(name, copy);
-  }
-
-  private static MemoryConfiguration snapshot(final ConfigurationSection item) {
-    final MemoryConfiguration copy = new MemoryConfiguration();
-    final var root = item.getRoot();
-    if (root != null) {
-      copy.options().pathSeparator(root.options().pathSeparator());
-    }
-    copySection(item, copy);
-    return copy;
-  }
-
-  private static void copySection(
-      final ConfigurationSection source, final ConfigurationSection copy) {
-    source
-        .getValues(false)
-        .forEach((key, value) -> {
-          if (value instanceof ConfigurationSection section) {
-            copySection(section, copy.createSection(key));
-          } else if (value instanceof List<?> list) {
-            if (key.equals("item")
-                && list.size() == 1
-                && list.getFirst() instanceof ItemStack saved) {
-              Menu.checkServerThread();
-              copy.set(key, List.of(saved.clone()));
-            } else {
-              copy.set(key, new ArrayList<>(list));
-            }
-          } else {
-            copy.set(key, value);
-          }
-        });
   }
 
   private static String material(
@@ -273,5 +235,10 @@ public final class MenuFillers {
     throw new IllegalArgumentException("Invalid material at " + path + ": " + value);
   }
 
-  record Filler(String material, @Nullable ConfigurationSection custom) {}
+  record Filler(String material, @Nullable CustomItem custom) {}
+
+  @FunctionalInterface
+  interface CustomItem {
+    ItemStack build(@Nullable UnaryOperator<String> translator);
+  }
 }

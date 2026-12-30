@@ -52,7 +52,7 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 | `clearFlags()` | | Removes all item flags |
 | `hideTooltip(boolean)` | true/false | Hides the entire tooltip, including the name |
 | `unbreakable(boolean)` | true/false | Sets unbreakable state |
-| `glow(Boolean)` | true/false/null | Overrides the enchantment glint; null clears the override |
+| `glow(Boolean)` | true/false/null | Shows or hides the enchantment glint. Null restores the default |
 | `itemModel(NamespacedKey)` | Item model key | Sets the [item model](#item-models); null clears it |
 | `modelData(float...)` | Numbers | Sets the numbers of the [custom model data](#item-models), keeping its other values |
 | `modelData(Consumer<CustomModelDataComponent>)` | Editor | Edits the numbers, flags, strings, and colors of the custom model data |
@@ -69,7 +69,7 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 | `skullOwner(UUID)` | Player UUID | Sets skull owner by UUID (player heads only) |
 | `skullTexture(String)` | Base64-encoded texture | Sets a custom skull texture (player heads only). Logs an error and leaves the item unchanged if the texture is invalid |
 | `skullTextureOrThrow(String)` | Base64-encoded texture | Sets a player head texture and throws `IllegalArgumentException` for an invalid texture |
-| `armorColor(Color)` | Bukkit `Color` | Sets leather armor color (leather armor only) |
+| `armorColor(Color)` | Bukkit `Color` | Dyes leather armor, e.g. `.armorColor(Color.RED)` |
 
 ### Utilities
 
@@ -77,25 +77,6 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 |---|---|---|
 | `get()` | `ItemStack` | Returns the built item stack |
 | `copy()` | `ItemBuilder` | Returns a new builder wrapping a clone of the current `ItemStack`, so changes to one do not affect the other |
-
-## Player heads
-
-```java
-ItemBuilder.create(Material.PLAYER_HEAD)
-    .skullOwner("Notch")
-    .name("&eNotch's Head")
-    .get();
-
-ItemBuilder.create(Material.PLAYER_HEAD)
-    .skullOwner(player.getUniqueId())
-    .name("&e" + player.getName())
-    .get();
-
-ItemBuilder.create(Material.PLAYER_HEAD)
-    .skullTexture("eyJ0ZXh0dXJlcyI6ey...")
-    .name("&6Custom Head")
-    .get();
-```
 
 ## Modifying an existing item
 
@@ -109,15 +90,6 @@ ItemStack modified = ItemBuilder.create(existing)
     .get();
 ```
 
-## Leather armor color
-
-```java
-ItemBuilder.create(Material.LEATHER_CHESTPLATE)
-    .name("&cRed Armor")
-    .armorColor(Color.RED)
-    .get();
-```
-
 ## Item models
 
 A resource pack can change the look of an item in two ways:
@@ -128,27 +100,11 @@ A resource pack can change the look of an item in two ways:
 ```java
 ItemBuilder.create(Material.STICK)
     .itemModel(NamespacedKey.fromString("myserver:wand"))
-    .get();
-
-ItemBuilder.create(Material.STICK)
-    .modelData(1)
-    .get();
-
-ItemBuilder.create(Material.STICK)
     .modelData(data -> {
+        data.setFloats(List.of(1f));
         data.setStrings(List.of("ruby"));
         data.setColors(List.of(Color.RED));
     })
-    .get();
-```
-
-## Glow effect
-
-`glow(true)` shows the enchantment glint, `glow(false)` hides it even on enchanted items, and `glow(null)` restores the default.
-
-```java
-ItemBuilder.create(Material.DIAMOND)
-    .glow(true)
     .get();
 ```
 
@@ -181,7 +137,7 @@ Use a case-insensitive item name such as `BLUE_WOOL` or a key such as `minecraft
 
 ## Items in YAML
 
-`ItemSerializer.deserialize(section)` reads an item from a configuration section:
+`ItemSerializer.deserialize(section)` reads one item on the server thread. Use `deserializeLocalized(section, player)` to resolve `#{key}` in names and lore.
 
 ```yaml
 material: diamond_sword
@@ -190,24 +146,44 @@ name: "&bBlade"
 item-name: "Sword"
 lore:
   - "&7Sharp"
-enchants:
-  sharpness: 3
-flags: [HIDE_ATTRIBUTES] # ALL hides everything except the names and lore
+enchants: {sharpness: 3} # Levels 1 to 255, even above the vanilla maximum
+flags: [HIDE_ATTRIBUTES] # ALL hides everything except names and lore
 hide-tooltip: false
 unbreakable: true
 glow: true # false restores the default glint
-damage: 10
-item-model: myserver:wand
-custom-model-data: # Or a number, or a list of numbers
-  floats: [1, 2.5]
-  flags: [true]
-  strings: [ruby]
-  colors: ["#FF8000"]
+damage: 10 # From 0 to the item’s maximum durability
 ```
 
-For player heads, set `skull` to a player name, UUID, or Base64 texture.
+### Reusing items
 
-An invalid material, enchantment, flag, skull texture, item model, or custom model data value throws an `IllegalArgumentException`. For translated items, use `ItemSerializer.deserializeLocalized(section, player)` to resolve `#{key}` in the names and lore.
+Parse a section once on load or reload. Each `build` creates an independent stack on the server thread. This example uses `name: "&b%player%"` and `lore: ["%details%"]` for a profile icon.
+
+```java
+ItemTemplate icon = ItemTemplate.parse(section);
+
+ItemStack head = icon.build(item -> item
+    .skull(player.getUniqueId())
+    .replace("%player%", player.getName())
+    .replace("%details%", String.join("\n", lines)));
+```
+
+Use `material(Material.PAPER)` to change the item type or `skull(...)` to make a player head. For trusted translations, use `transform(text -> Text.localizePlaceholders(text, player))`. `replace` inserts values literally after formatting, in one pass. Section signs become ampersands and line breaks split lore.
+
+Namespaced keys allow up to 255 characters including the namespace and colon. Omitted namespaces default to `minecraft`.
+
+Handwritten items can be parsed off-thread from a private configuration loaded with [`rejectSerializedObjects()`](configuration.md#asynchronous-loading). Load and parse saved Bukkit items on the server thread. Invalid fields throw `IllegalArgumentException` with the configuration path. Build once before activating a configuration to check materials, registries and compatible item types.
+
+### Additional YAML options
+
+| Key | Example or value |
+|---|---|
+| `skull` | Player name, UUID or Base64 texture. Defaults to `player_head`. A blank value leaves the owner unchanged |
+| `rarity`, `tooltip-style`, `item-model` | `epic`, `myserver:rare`, `myserver:wand` |
+| `custom-model-data` | A number, list of numbers or `{floats: [1, 2.5], flags: [true], strings: [ruby], colors: ["#FF8000"]}` |
+| `max-stack-size`, `max-damage` | Stack size 1 to 99, positive durability. Use stack size 1 with durability |
+| `leather-color`, `trim` | `"#FF8000"` for leather armor, `{material: gold, pattern: coast}` for armor |
+| `potion` | `{base: swiftness, color: "#FF8000", effects: [{type: speed, duration: 200, amplifier: 1}]}`. Duration is in ticks. Amplifiers range from 0 to 255. Effects also accept `ambient`, `particles` and `icon` |
+| `attributes` | `[{type: attack_damage, key: myserver:bonus, amount: 2, operation: add_number, slot: mainhand}]`. Use unique keys. Modifiers add to existing or default attributes and replace a matching type and key. Defaults are `add_number` and `any` |
 
 ### Saving items
 

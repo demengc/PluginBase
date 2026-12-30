@@ -25,19 +25,11 @@
 package dev.demeng.pluginbase.item;
 
 import com.google.common.primitives.Floats;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
 import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.data.DataKey;
 import dev.demeng.pluginbase.text.Text;
-import java.net.MalformedURLException;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -62,8 +54,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.inventory.meta.components.CustomModelDataComponent;
-import org.bukkit.profile.PlayerProfile;
-import org.bukkit.profile.PlayerTextures;
 import org.jspecify.annotations.Nullable;
 
 /** A utility for quickly creating {@link ItemStack}s. */
@@ -485,41 +475,7 @@ public class ItemBuilder {
    * @throws IllegalArgumentException If the texture cannot be decoded or applied
    */
   public ItemBuilder skullTextureOrThrow(final String texture) {
-    if (!(stack.getItemMeta() instanceof SkullMeta meta)) {
-      return this;
-    }
-
-    try {
-      final URI skin = decodeSkin(texture);
-      final UUID id = UUID.nameUUIDFromBytes(skin.toString().getBytes(StandardCharsets.UTF_8));
-      final PlayerProfile profile = Bukkit.createPlayerProfile(id);
-      final PlayerTextures textures = profile.getTextures();
-      textures.setSkin(skin.toURL());
-      profile.setTextures(textures);
-      meta.setOwnerProfile(profile);
-      stack.setItemMeta(meta);
-    } catch (final JsonParseException | IllegalArgumentException | MalformedURLException ex) {
-      throw new IllegalArgumentException("Invalid skull texture", ex);
-    }
-    return this;
-  }
-
-  private static URI decodeSkin(final String texture) {
-    final String json = new String(Base64.getDecoder().decode(texture), StandardCharsets.UTF_8);
-    if (!(JsonParser.parseString(json) instanceof JsonObject root)
-        || !(root.get("textures") instanceof JsonObject textures)
-        || !(textures.get("SKIN") instanceof JsonObject skin)
-        || !(skin.get("url") instanceof JsonPrimitive url)
-        || !url.isString()) {
-      throw new IllegalArgumentException("Missing skin URL in skull texture");
-    }
-    final URI uri = URI.create(url.getAsString());
-    if (!"textures.minecraft.net".equalsIgnoreCase(uri.getHost())
-        || !("https".equalsIgnoreCase(uri.getScheme())
-            || "http".equalsIgnoreCase(uri.getScheme()))) {
-      throw new IllegalArgumentException("Invalid Minecraft skin URL");
-    }
-    return uri;
+    return meta(SkullMeta.class, meta -> SkullTexture.parse(texture).apply(meta));
   }
 
   /**

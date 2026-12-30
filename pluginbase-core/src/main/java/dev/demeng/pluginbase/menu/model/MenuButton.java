@@ -27,6 +27,7 @@ package dev.demeng.pluginbase.menu.model;
 import dev.demeng.pluginbase.menu.layout.Menu;
 import dev.demeng.pluginbase.menu.layout.PagedMenu;
 import dev.demeng.pluginbase.serialize.ItemSerializer;
+import dev.demeng.pluginbase.serialize.ItemTemplate;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
@@ -45,7 +46,8 @@ import org.jspecify.annotations.Nullable;
  * An item in a {@link Menu} with an optional click handler.
  *
  * <p>Explicit slots are zero-based and override the configured {@code slot}. Positive configured
- * slots are one-based. Zero and negative values pass through unchanged.
+ * slots are one-based. Zero and negative values pass through unchanged. A missing slot defaults to
+ * zero. A non-integer configured slot throws {@link IllegalArgumentException}.
  */
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class MenuButton {
@@ -75,8 +77,38 @@ public class MenuButton {
     return new MenuButton(slot, stack, consumer);
   }
 
+  /**
+   * Snapshots the configured slot and item, with the same thread requirements as {@link
+   * ItemTemplate#parse}.
+   */
+  public static Template parse(final ConfigurationSection section) {
+    return new Template(configuredSlot(section), ItemTemplate.parse(section));
+  }
+
+  /** A reusable button with a zero-based slot. Each build gets a fresh stack and click handler. */
+  public record Template(int slot, ItemTemplate item) {
+    public MenuButton build(@Nullable final Consumer<InventoryClickEvent> consumer) {
+      return build(null, consumer);
+    }
+
+    public MenuButton build(
+        @Nullable final Consumer<ItemTemplate.Overrides> configure,
+        @Nullable final Consumer<InventoryClickEvent> consumer) {
+      return create(slot, item.build(configure), consumer);
+    }
+  }
+
   private static int configuredSlot(final ConfigurationSection section) {
-    final int slot = section.getInt("slot");
+    final Object value = section.get("slot");
+    if (value == null) {
+      return 0;
+    }
+    if (!(value instanceof Number number) || number.doubleValue() != number.intValue()) {
+      final String path = section.getCurrentPath();
+      final String key = path == null || path.isEmpty() ? "slot" : path + ".slot";
+      throw new IllegalArgumentException(key + " must be an integer");
+    }
+    final int slot = number.intValue();
     return slot > 0 ? slot - 1 : slot;
   }
 

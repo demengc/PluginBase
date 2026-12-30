@@ -180,17 +180,14 @@ Use `addStaticButton(MenuButton)` or `addButton(int slot, ItemStack, Consumer)` 
 
 ## MenuButton factory methods
 
-`MenuButton.create(...)` has several overloads:
+Use `MenuButton.create(slot, stack, action)` for a zero-based slot, or `MenuButton.create(section, action)` for a configured [item](item-builder.md#items-in-yaml). The YAML `slot` must be an integer and defaults to zero. Positive slots are one-based. Zero and negative slots pass through unchanged. An explicit slot overrides the configured slot.
 
-| Signature | Slot handling |
-|---|---|
-| `create(int slot, ItemStack stack, Consumer action)` | Uses slot as-is (0-indexed) |
-| `create(ConfigurationSection section, Consumer action)` | Converts positive `slot` values from one-based to zero-based |
-| `create(ConfigurationSection section, UnaryOperator translator, Consumer action)` | Same as above, with string translator |
-| `create(int slot, ConfigurationSection section, Consumer action)` | Overrides config slot, no subtraction |
-| `create(int slot, ConfigurationSection section, UnaryOperator translator, Consumer action)` | Same as above, with string translator |
+For repeated use, `MenuButton.parse(section)` snapshots the slot and [item template](item-builder.md#reusing-items). Build each button on the server thread with its own replacements and click handler.
 
-Config sections use the [item format](item-builder.md#items-in-yaml).
+```java
+MenuButton.Template profile = MenuButton.parse(section);
+MenuButton button = profile.build(item -> item.replace("%player%", player.getName()), action);
+```
 
 ## Layout fill methods
 
@@ -233,7 +230,7 @@ To reuse a layout, parse it once with `MenuFillers.parse(section, 54, itemNames:
 
 Before activating a layout, call `fillers.validateItems()` on the server thread. This deserializes custom items without a viewer and reports the one-based slot and reason for invalid items. Amounts must be positive integers within the item's maximum stack size. Rendering prepares all items before changing the menu, so an invalid item or translation leaves the menu untouched.
 
-For a `PagedMenu`, implement `Settings.getAvailableSlots()` to return slots excluding `fillers.decorativeSlots()`. This zero-based set leaves background slots available for buttons. With `Settings.fromConfig`, omit decorations from the one-based `available-slots` setting instead. After `fill()`, apply the fillers to each page on the server thread. Pass `null` to skip translation.
+For a `PagedMenu`, implement `Settings.getAvailableSlots()` to return slots excluding `fillers.decorativeSlots()`. This zero-based set leaves background slots available for buttons. With `Settings.fromConfig`, omit decorations from the one-based `available-slots` setting instead. After `fill()`, apply the fillers to each page on the server thread. The translator runs before colorization, so only insert trusted text. Pass `null` to skip translation.
 
 ```java
 for (Menu page : getPages()) {
