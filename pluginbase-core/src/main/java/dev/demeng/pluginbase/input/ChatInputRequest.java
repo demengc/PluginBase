@@ -74,6 +74,7 @@ public class ChatInputRequest<T> {
   @Nullable private String timeoutMessage;
   @Nullable private String exitValue;
   @Nullable private Consumer<T> consumer;
+  @Nullable private Consumer<@Nullable T> completion;
   @Nullable private Runnable exitRunnable;
 
   /**
@@ -174,6 +175,18 @@ public class ChatInputRequest<T> {
   }
 
   /**
+   * Runs once per start when the conversation ends, after any {@link #onFinish(Consumer)} and
+   * before {@link #onExit(Runnable)}.
+   *
+   * @param completion Receives the accepted value, or null if the request ended without one
+   * @return this
+   */
+  public ChatInputRequest<T> onComplete(@Nullable final Consumer<@Nullable T> completion) {
+    this.completion = completion;
+    return this;
+  }
+
+  /**
    * The runnable ran on exit. This is called once each time the request is started: after an input
    * is accepted, when the request times out, when the player quits, or when it is cancelled, either
    * with the configured escape sequence or by closing the terminable returned from {@link
@@ -222,6 +235,7 @@ public class ChatInputRequest<T> {
         .withTimeoutMessage(timeoutMessage)
         .withExitValue(exitValue)
         .onFinish(consumer)
+        .onComplete(completion)
         .onExit(exitRunnable);
   }
 
@@ -277,6 +291,9 @@ public class ChatInputRequest<T> {
     private boolean asked;
     private boolean retrying;
     private boolean titleShown;
+    private boolean handlingInput;
+    private boolean ended;
+    @Nullable private T accepted;
 
     @Override
     public String getPromptText(final ConversationContext context) {
@@ -310,16 +327,20 @@ public class ChatInputRequest<T> {
         return Prompt.END_OF_CONVERSATION;
       }
 
+      handlingInput = true;
       try {
         final T response = parser.apply(input);
 
+        if (ended) {
+          return Prompt.END_OF_CONVERSATION;
+        }
         if (response == null) {
           retrying = true;
           return this;
         }
 
+        accepted = response;
         hideTitle();
-
         if (consumer != null) {
           consumer.accept(response);
         }
@@ -327,6 +348,11 @@ public class ChatInputRequest<T> {
         // Rethrowing would leave the conversation open, still taking the player's messages.
         hideTitle();
         Common.error(t, "Error whilst handling chat input.", false);
+      } finally {
+        handlingInput = false;
+        if (ended) {
+          notifyCompletion();
+        }
       }
 
       return Prompt.END_OF_CONVERSATION;
@@ -345,11 +371,28 @@ public class ChatInputRequest<T> {
     }
 
     private void onEnd() {
+      if (ended) {
+        return;
+      }
+      ended = true;
       timeout.stop();
       hideTitle();
 
-      if (exitRunnable != null) {
-        exitRunnable.run();
+      // Closing the handle inside the parser or onFinish abandons the conversation synchronously.
+      if (!handlingInput) {
+        notifyCompletion();
+      }
+    }
+
+    private void notifyCompletion() {
+      try {
+        if (completion != null) {
+          completion.accept(accepted);
+        }
+      } finally {
+        if (exitRunnable != null) {
+          exitRunnable.run();
+        }
       }
     }
 

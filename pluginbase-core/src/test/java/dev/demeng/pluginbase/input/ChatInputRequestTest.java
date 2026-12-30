@@ -10,6 +10,7 @@ import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +38,74 @@ class ChatInputRequestTest {
         .withTimeoutMessage("Too slow")
         .onFinish(accepted::add)
         .onExit(exits::incrementAndGet);
+  }
+
+  @Test
+  void completion_reportsOneResultPerStartAfterRetriesOrCancellation() throws Exception {
+    final List<Integer> results = new ArrayList<>();
+    final ChatInputRequest<Integer> request = request().onComplete(results::add);
+    final Terminable first = request.start(player);
+    final Terminable queued = request.start(player);
+    request.start(player);
+    request.start(player);
+    request.start(player);
+    request.onComplete(null);
+
+    player.acceptConversationInput("invalid");
+    assertThat(results).isEmpty();
+    player.acceptConversationInput("42");
+    first.close();
+    queued.close();
+    queued.close();
+    player.acceptConversationInput("cancel");
+    server.getScheduler().performTicks(FIVE_MINUTES_IN_TICKS);
+    player.disconnect();
+
+    assertThat(results).containsExactly(42, null, null, null, null);
+    assertThat(accepted).containsExactly(42);
+    assertThat(exits).hasValue(5);
+  }
+
+  @Test
+  void parserClosingRequest_discardsItsResultAndCompletesAsCancelled() {
+    final AtomicReference<Terminable> handle = new AtomicReference<>();
+    final List<Integer> results = new ArrayList<>();
+    handle.set(
+        ChatInputRequest.create(
+                input -> {
+                  handle.get().closeAndReportException();
+                  return Integer.valueOf(input);
+                })
+            .onFinish(accepted::add)
+            .onComplete(results::add)
+            .onExit(exits::incrementAndGet)
+            .start(player));
+
+    player.acceptConversationInput("42");
+
+    assertThat(accepted).isEmpty();
+    assertThat(results).containsExactly((Integer) null);
+    assertThat(exits).hasValue(1);
+  }
+
+  @Test
+  void finishClosingRequest_defersCompletionAndExitUntilItReturns() {
+    final AtomicReference<Terminable> handle = new AtomicReference<>();
+    final List<String> events = new ArrayList<>();
+    handle.set(
+        request()
+            .onFinish(value -> {
+              events.add("start");
+              handle.get().closeAndReportException();
+              events.add("end");
+            })
+            .onComplete(value -> events.add("complete " + value))
+            .onExit(() -> events.add("exit"))
+            .start(player));
+
+    player.acceptConversationInput("42");
+
+    assertThat(events).containsExactly("start", "end", "complete 42", "exit");
   }
 
   @Test
@@ -136,7 +205,8 @@ class ChatInputRequestTest {
   @Test
   void conversations_keepIndependentRetryStateAndResponses() {
     final TestPlayerMock other = server.addPlayer();
-    final ChatInputRequest<Integer> request = request();
+    final List<Integer> results = new ArrayList<>();
+    final ChatInputRequest<Integer> request = request().onComplete(results::add);
     request.start(player);
     player.nextPlainMessage();
     player.acceptConversationInput("abc");
@@ -148,6 +218,7 @@ class ChatInputRequestTest {
     player.acceptConversationInput("1");
 
     assertThat(accepted).containsExactly(2, 1);
+    assertThat(results).containsExactly(2, 1);
     assertThat(exits).hasValue(2);
   }
 

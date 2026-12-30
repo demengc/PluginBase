@@ -170,6 +170,7 @@ Return `null` from the parser to prompt again.
 | `withTimeoutMessage(String)` | `You did not respond in time!` | Message sent in red when the player types nothing for 5 minutes. |
 | `withExitValue(String)` | `cancel` | Input that cancels the request, case-sensitive. |
 | `onFinish(Consumer)` | None | Receives the parsed value. Can start another request. |
+| `onComplete(Consumer)` | None | Receives the accepted value or `null` once per start when the conversation ends, before `onExit`. |
 | `onExit(Runnable)` | None | Runs whenever the request ends, including after `onFinish`, on disconnect, or on cancellation. |
 
 Start and close requests on the server thread. Bind the `Terminable` returned by `start(player)` to cancel the request on disable.
