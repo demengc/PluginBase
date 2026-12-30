@@ -385,49 +385,31 @@ public final class Common {
   }
 
   /**
-   * Parses a string sequence of integers and accepts a consumer for each integer. The sequence can
-   * either be a single integer (1), a range of integers (1-10), or a list of integers (1,2,3).
+   * Visits integers and inclusive ascending ranges in the given order. Commas separate entries and
+   * whitespace around numbers is ignored, as in {@code 1, 3 - 5, 7}.
    *
    * @param str The integer sequence to parse
-   * @param consumer The consumer to accept for each integer
-   * @throws IllegalArgumentException If the sequenece is invalid
+   * @param consumer The consumer to accept each value as it is parsed
+   * @throws IllegalArgumentException If a sequence entry is invalid or a range is reversed
    */
-  public static void forEachInt(final String str, final IntConsumer consumer)
-      throws IllegalArgumentException {
-
-    final Integer singleNum = Ints.tryParse(str);
-
-    // Single integer.
-    if (singleNum != null) {
-      consumer.accept(singleNum);
-      return;
-    }
-
-    // List of integers.
-    final String[] listArr = str.split(",", -1);
-
-    if (listArr.length > 1) {
-      for (final String s : listArr) {
-        forEachInt(s, consumer);
+  public static void forEachInt(final String str, final IntConsumer consumer) {
+    for (final String entry : str.split(",", -1)) {
+      final Integer number = Ints.tryParse(entry.strip());
+      if (number != null) {
+        consumer.accept(number);
+        continue;
       }
 
-      return;
-    }
-
-    // Range of integers.
-    final String[] rangeArr = str.split("-", -1);
-
-    if (rangeArr.length == 2) {
-      final Integer start = Ints.tryParse(rangeArr[0]);
-      final Integer end = Ints.tryParse(rangeArr[1]);
-
-      if (start != null && end != null) {
-        IntStream.rangeClosed(start, end).forEach(consumer);
-
-        return;
+      final String[] range = entry.split("-", -1);
+      if (range.length == 2) {
+        final Integer start = Ints.tryParse(range[0].strip());
+        final Integer end = Ints.tryParse(range[1].strip());
+        if (start != null && end != null && start <= end) {
+          IntStream.rangeClosed(start, end).forEach(consumer);
+          continue;
+        }
       }
+      throw new IllegalArgumentException("Invalid integer sequence: " + str);
     }
-
-    throw new IllegalArgumentException("Invalid integer sequence: " + str);
   }
 }

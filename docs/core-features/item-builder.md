@@ -68,6 +68,7 @@ ItemBuilder.create(Material.DIAMOND_SWORD)
 | `skullOwner(String)` | Player name | Sets skull owner by name (player heads only) |
 | `skullOwner(UUID)` | Player UUID | Sets skull owner by UUID (player heads only) |
 | `skullTexture(String)` | Base64-encoded texture | Sets a custom skull texture (player heads only). Logs an error and leaves the item unchanged if the texture is invalid |
+| `skullTextureOrThrow(String)` | Base64-encoded texture | Sets a player head texture and throws `IllegalArgumentException` for an invalid texture |
 | `armorColor(Color)` | Bukkit `Color` | Sets leather armor color (leather armor only) |
 
 ### Utilities
@@ -206,7 +207,7 @@ custom-model-data: # Or a number, or a list of numbers
 
 For player heads, set `skull` to a player name, UUID, or Base64 texture.
 
-An invalid material, enchantment, flag, item model, or custom model data value throws an `IllegalArgumentException`. For translated items, use `ItemSerializer.deserializeLocalized(section, player)` to resolve `#{key}` in the names and lore.
+An invalid material, enchantment, flag, skull texture, item model, or custom model data value throws an `IllegalArgumentException`. For translated items, use `ItemSerializer.deserializeLocalized(section, player)` to resolve `#{key}` in the names and lore.
 
 ### Saving items
 

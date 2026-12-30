@@ -469,6 +469,22 @@ public class ItemBuilder {
    * @return this
    */
   public ItemBuilder skullTexture(final String texture) {
+    try {
+      return skullTextureOrThrow(texture);
+    } catch (final IllegalArgumentException ex) {
+      Common.error(ex, "Failed to apply skull texture.", false);
+      return this;
+    }
+  }
+
+  /**
+   * Sets the texture of a player head. Other item types are unchanged.
+   *
+   * @param texture The Base64 encoded texture
+   * @return this
+   * @throws IllegalArgumentException If the texture cannot be decoded or applied
+   */
+  public ItemBuilder skullTextureOrThrow(final String texture) {
     if (!(stack.getItemMeta() instanceof SkullMeta meta)) {
       return this;
     }
@@ -483,7 +499,7 @@ public class ItemBuilder {
       meta.setOwnerProfile(profile);
       stack.setItemMeta(meta);
     } catch (final JsonParseException | IllegalArgumentException | MalformedURLException ex) {
-      Common.error(ex, "Failed to apply skull texture.", false);
+      throw new IllegalArgumentException("Invalid skull texture", ex);
     }
     return this;
   }

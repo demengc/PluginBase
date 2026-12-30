@@ -157,6 +157,8 @@ CompletableFuture<YamlConfig> loaded =
     YamlConfig.loadAsync("config.yml", Schedulers.async());
 ```
 
+For plain YAML such as menu layouts, use `YamlConfig.builder("menus.yml").rejectSerializedObjects().loadAsync(executor)`. This rejects mappings with Bukkit's `==` key before object construction, including mappings inside lists and merges. The setting also applies to reloads and migrations. Callbacks must still be thread-safe.
+
 For shared settings, read the file on a worker and apply it on the server thread. Schedule Bukkit callbacks explicitly because read failures can complete the future on the worker.
 
 ```java

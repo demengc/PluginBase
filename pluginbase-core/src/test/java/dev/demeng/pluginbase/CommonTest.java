@@ -30,7 +30,13 @@ class CommonTest {
   @ParameterizedTest
   @CsvSource(
       delimiter = '|',
-      value = {"7|7", "1,3,5|1,3,5", "2-5|2,3,4,5", "1-2,8,10-11|1,2,8,10,11"})
+      value = {
+        "7|7",
+        "1,3,5|1,3,5",
+        "2-5|2,3,4,5",
+        "1-2,8,10-11|1,2,8,10,11",
+        " 1 - 2,  8 , 10-11 |1,2,8,10,11"
+      })
   void forEachInt_expandsListsAndRanges(final String input, final String expected) {
     final List<String> values = new ArrayList<>();
 
@@ -49,7 +55,8 @@ class CommonTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"a", "1-b", "1-2-3", "1,2,", "1,,2", "1-5-", ""})
+  @ValueSource(
+      strings = {"a", "1-b", "1-2-3", "1,2,", "1,,2", "1-5-", "5-1", "1, 4 - 2", "1 2", ""})
   void forEachInt_rejectsInvalidSequences(final String input) {
     assertThatThrownBy(() -> Common.forEachInt(input, value -> {}))
         .isInstanceOf(IllegalArgumentException.class);

@@ -152,7 +152,7 @@ public class PlayerListMenu extends PagedMenu {
 
 ### Loading settings from config
 
-`Settings.fromConfig(ConfigurationSection)` parses navigation buttons and available slots from YAML. Config slots are 1-indexed and converted automatically.
+`Settings.fromConfig(ConfigurationSection)` reads navigation buttons and available slots from YAML each time the corresponding getter runs. Config slots are 1-indexed and converted automatically. Invalid `available-slots` sequences and positions outside 1 to 54 throw `IllegalArgumentException` when read. `fill()` checks positions against the actual page size.
 
 ```java
 public class SimplePagedMenu extends PagedMenu {
@@ -203,6 +203,43 @@ All fill methods only affect empty slots. They hide the item's tooltip, except f
 | `setRow(int row, ItemStack)` | Row number (1-based, top to bottom), fill material | Row 1 = top, row 6 = bottom of a 54-slot inventory |
 | `setColumn(int col, ItemStack)` | Column number (1-based, left to right), fill material | Column 1 = leftmost, column 9 = rightmost |
 | `applyFillersFromConfig(ConfigurationSection)` | Config section | Reads `background`, `border`, `row`, `column`, `custom` keys |
+| `applyFillers(MenuFillers, UnaryOperator<String>)` | Parsed fillers and an optional text translator | Applies the same layout to any menu of the configured size |
+
+### Configured fillers
+
+Pass the `fillers` section to `applyFillersFromConfig`. Each vacant slot takes the first matching type in this order, regardless of the order of the YAML keys.
+
+1. `custom` uses the [item format](item-builder.md#items-in-yaml) with a required `material`.
+2. `row` fills horizontal rows.
+3. `column` fills vertical columns.
+4. `border` fills the outer edge.
+5. `background` fills the remaining slots.
+
+```yaml
+fillers:
+  background: BLACK_STAINED_GLASS_PANE
+  border: GRAY_STAINED_GLASS_PANE
+  column:
+    "1, 9": BLUE_STAINED_GLASS_PANE
+  row:
+    "1, 5 - 6": WHITE_STAINED_GLASS_PANE
+  custom:
+    "5": {material: NETHER_STAR, name: "&bWelcome, %player%"}
+```
+
+Use one-based positions, including comma-separated lists and inclusive ascending ranges. Overlapping positions within a type, invalid positions or materials, and unknown filler types throw `IllegalArgumentException`.
+
+To reuse a layout, parse it once with `MenuFillers.parse(section, 54, itemNames::contains)`. For async parsing, capture uppercase item names on the server thread and load a private configuration with [`rejectSerializedObjects()`](configuration.md#asynchronous-loading). Native saved item stacks must be loaded and copied on the server thread. For fillers with a saved `item`, specify `material` directly in the item section.
+
+Before activating a layout, call `fillers.validateItems()` on the server thread. This deserializes custom items without a viewer and reports the one-based slot and reason for invalid items. Amounts must be positive integers within the item's maximum stack size. Rendering prepares all items before changing the menu, so an invalid item or translation leaves the menu untouched.
+
+For a `PagedMenu`, implement `Settings.getAvailableSlots()` to return slots excluding `fillers.decorativeSlots()`. This zero-based set leaves background slots available for buttons. With `Settings.fromConfig`, omit decorations from the one-based `available-slots` setting instead. After `fill()`, apply the fillers to each page on the server thread. Pass `null` to skip translation.
+
+```java
+for (Menu page : getPages()) {
+    page.applyFillers(fillers, text -> text.replace("%player%", player.getName()));
+}
+```
 
 ## Inventory layout and slot indexing
 

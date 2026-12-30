@@ -159,6 +159,16 @@ class PagedMenuTest {
     assertThat(settings.getAvailableSlots()).containsExactly(0, 1, 2);
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"1, 4-2", "1-2147483647", "3, 0"})
+  void settingsFromConfig_rejectsInvalidAvailableSlotsWithoutReturningPartialLists(
+      final String slots) {
+    final PagedMenu.Settings settings =
+        PagedMenu.Settings.fromConfig(yaml("available-slots: " + slots));
+
+    assertThatThrownBy(settings::getAvailableSlots).isInstanceOf(IllegalArgumentException.class);
+  }
+
   @Test
   void settingsFromConfig_readsOneIndexedSlotsAndButtons() {
     final PagedMenu.Settings settings =

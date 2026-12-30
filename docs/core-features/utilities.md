@@ -47,7 +47,7 @@ if (level != null) {
 | `formatDecimal(double)` | Formats a double to 2 decimal places (e.g. `"3.14"`). |
 | `hasPermission(CommandSender, String)` | Returns `true` if the sender has the permission, or if the permission is null/empty/`"none"`. |
 | `checkClass(String)` | Returns the `Class<?>` if it exists on the classpath, otherwise `null`. |
-| `forEachInt(String, IntConsumer)` | Parses an integer sequence (`"1"`, `"1-5"`, or `"1,3,7"`) and runs the consumer for each value. |
+| `forEachInt(String, IntConsumer)` | Visits integers and inclusive ascending ranges in order, as in `"1, 3 - 5, 7"`. Invalid entries and reversed ranges throw `IllegalArgumentException`. |
 | `error(Throwable, String, boolean, CommandSender...)` | Logs the exception, if any, and a summary to the console. Optionally disables the plugin and notifies players. |
 
 ```java

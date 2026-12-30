@@ -41,9 +41,14 @@ public final class YamlMigration {
   private final YamlConfiguration config;
   private final Supplier<YamlConfiguration> defaults;
   private final String separator;
+  private final boolean rejectSerializedObjects;
   private final Map<String, String> paths = new LinkedHashMap<>();
 
-  YamlMigration(final YamlConfiguration config, final Supplier<YamlConfiguration> defaults) {
+  YamlMigration(
+      final YamlConfiguration config,
+      final Supplier<YamlConfiguration> defaults,
+      final boolean rejectSerializedObjects) {
+    this.rejectSerializedObjects = rejectSerializedObjects;
     this.config = config;
     this.defaults = defaults;
     separator = String.valueOf(config.options().pathSeparator());
@@ -172,8 +177,7 @@ public final class YamlMigration {
         });
   }
 
-  private static void put(
-      final ConfigurationSection target, final String path, final Object value) {
+  private void put(final ConfigurationSection target, final String path, final Object value) {
     final Object stored = value instanceof Map<?, ?> map ? normalizeMap(path, map) : value;
     if (stored instanceof ConfigurationSection section) {
       LiveYamlConfiguration.copy(section, target.createSection(path));
@@ -184,12 +188,12 @@ public final class YamlMigration {
 
   // Creating a section directly can collapse conflicting dotted keys and bypass Bukkit object
   // deserialization. Apply the same checks and conversions that the next reload would use.
-  private static Object normalizeMap(final String path, final Map<?, ?> map) {
+  private Object normalizeMap(final String path, final Map<?, ?> map) {
     final YamlConfiguration raw = new YamlConfiguration();
     raw.set("value", map);
     final YamlConfiguration parsed = new YamlConfiguration();
     try {
-      YamlStructure.load(parsed, raw.saveToString(), false);
+      YamlStructure.load(parsed, raw.saveToString(), false, rejectSerializedObjects);
       return Objects.requireNonNull(parsed.get("value"));
     } catch (final InvalidConfigurationException | RuntimeException ex) {
       throw new YamlConfig.Problem(path + ": invalid mapping or serialized object");

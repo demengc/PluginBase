@@ -88,6 +88,36 @@ class YamlIntegrityTest {
         .isEqualTo(new Vector(1, 2, 3));
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"items: [{==: Vector, x: 1.0, y: 2.0, z: 3.0}]", "entry: {<<: {==: UnknownType}}"})
+  void rejectSerializedObjects_rejectsMappingsBeforeTypeLookupAndKeepsLiveConfig(final String yaml)
+      throws Exception {
+    final Path file = Files.writeString(directory.resolve("menus.yml"), "title: '=='");
+    final YamlConfig config = YamlConfig.builder(file).rejectSerializedObjects().load();
+    Files.writeString(file, yaml);
+
+    assertThatThrownBy(config::reload)
+        .isInstanceOf(InvalidConfigurationException.class)
+        .hasMessageContainingAll("menus.yml", "serialized Bukkit objects", "line 1");
+    assertThat(config.getConfig().getString("title")).isEqualTo("==");
+  }
+
+  @Test
+  void rejectSerializedObjects_blocksMigrationMapsBeforeTheNextStep() throws Exception {
+    final Path file = Files.writeString(directory.resolve("menus.yml"), "title: Test");
+    final var builder =
+        YamlConfig.builder(file)
+            .rejectSerializedObjects()
+            .version(2)
+            .migrate(0, m -> m.add("spawn", Map.of("==", "Vector", "x", 7.0, "y", 2.0, "z", 3.0)))
+            .migrate(1, m -> m.remove("spawn"));
+
+    assertThatThrownBy(builder::load)
+        .isInstanceOf(InvalidConfigurationException.class)
+        .hasMessageContainingAll("spawn", "serialized object");
+  }
+
   @Test
   void save_checksPersistedTypesEvenWhenSerializationIsUnchanged() throws Exception {
     final Path file = Files.writeString(directory.resolve("settings.yml"), "seed: 42\n");

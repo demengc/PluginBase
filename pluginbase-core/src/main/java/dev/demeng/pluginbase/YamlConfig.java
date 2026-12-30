@@ -85,7 +85,7 @@ public class YamlConfig {
 
   private YamlConfig(final Builder builder) throws IOException {
     file = builder.file;
-    config = new LiveYamlConfiguration(file, builder.target >= 0);
+    config = new LiveYamlConfiguration(file, builder.target >= 0, builder.rejectSerializedObjects);
     target = builder.target;
     steps = Map.copyOf(builder.steps);
     validators = List.copyOf(builder.validators);
@@ -289,7 +289,8 @@ public class YamlConfig {
       YamlFiles.backup(file, text);
     }
     final String before = parsed.saveToString();
-    final YamlMigration migration = new YamlMigration(parsed, this::migrationDefaults);
+    final YamlMigration migration =
+        new YamlMigration(parsed, this::migrationDefaults, config.rejectSerializedObjects);
     for (int v = from; v < target; v++) {
       try {
         Objects.requireNonNull(steps.get(v)).accept(migration);
@@ -395,12 +396,22 @@ public class YamlConfig {
     private final @Nullable String resource;
     private @Nullable Path defaults;
     private int target = -1;
+    private boolean rejectSerializedObjects;
     private final Map<Integer, Consumer<YamlMigration>> steps = new HashMap<>();
     private final List<Consumer<YamlValidation>> validators = new ArrayList<>();
 
     private Builder(final Path file, final @Nullable String resource) {
       this.file = file;
       this.resource = resource;
+    }
+
+    /**
+     * Rejects YAML mappings containing Bukkit's {@code ==} key before object deserialization. Use
+     * this for plain configurations parsed off the server thread.
+     */
+    public Builder rejectSerializedObjects() {
+      rejectSerializedObjects = true;
+      return this;
     }
 
     /** Supplies a standalone defaults file for first creation and explicit migration imports. */

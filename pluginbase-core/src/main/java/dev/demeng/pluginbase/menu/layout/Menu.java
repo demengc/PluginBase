@@ -24,15 +24,14 @@
 
 package dev.demeng.pluginbase.menu.layout;
 
-import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.menu.IMenu;
 import dev.demeng.pluginbase.menu.MenuManager;
 import dev.demeng.pluginbase.menu.model.MenuButton;
-import dev.demeng.pluginbase.serialize.ItemSerializer;
 import dev.demeng.pluginbase.text.Text;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -190,119 +189,95 @@ public abstract class Menu implements IMenu {
     }
 
     for (int i = 0; i < inventory.getSize(); i++) {
-      if (i < 9 || i >= inventory.getSize() - 9 || i % 9 == 0 || i % 9 == 8) {
+      if (MenuFillers.isBorder(i, inventory.getSize())) {
         addFiller(i, stack);
       }
     }
   }
 
   /**
-   * Applies all menu fillers that are declared in a configuration section.
+   * Parses and applies the configured fillers on the server thread.
    *
    * @param section The configuration containing the fillers to set
+   * @throws IllegalArgumentException If the fillers are invalid
+   * @throws IllegalStateException If called outside the server thread
    */
   public void applyFillersFromConfig(final ConfigurationSection section) {
     applyFillersFromConfig(section, null);
   }
 
   /**
-   * Applies all menu fillers that are declared in a configuration section.
+   * Parses and applies the configured fillers on the server thread.
    *
    * @param section The configuration containing the fillers to set
    * @param translator The translator for strings in the item
+   * @throws IllegalArgumentException If the fillers are invalid
+   * @throws IllegalStateException If called outside the server thread
    */
   public void applyFillersFromConfig(
       final ConfigurationSection section, @Nullable final UnaryOperator<String> translator) {
 
-    for (final String fillerType : section.getKeys(false)) {
+    checkServerThread();
+    applyFillers(
+        MenuFillers.parse(
+            section, inventory.getSize(), name -> ItemBuilder.getMaterialSafe(name).isPresent()),
+        translator);
+  }
 
-      switch (fillerType) {
-        case "background" ->
-            setBackground(ItemBuilder.getMaterial(section.getString("background")));
-        case "row" -> applyRowFillerFromConfig(section.getConfigurationSection("row"));
-        case "column" -> applyColumnFillerFromConfig(section.getConfigurationSection("column"));
-        case "border" -> setBorder(ItemBuilder.getMaterial(section.getString("border")));
-        case "custom" ->
-            applyCustomFillerFromConfig(section.getConfigurationSection("custom"), translator);
-        default -> {}
+  /**
+   * Fills vacant slots on the server thread. Custom items take precedence over rows, then columns,
+   * then the border, then the background. All items are prepared before any slots are changed.
+   *
+   * @param fillers The parsed fillers for this menu size
+   * @param translator Optional translator for custom item names and lore
+   * @throws IllegalArgumentException If the size does not match or an item cannot be deserialized
+   * @throws IllegalStateException If called outside the server thread
+   */
+  public void applyFillers(
+      final MenuFillers fillers, @Nullable final UnaryOperator<String> translator) {
+    checkServerThread();
+    if (fillers.size() != inventory.getSize()) {
+      throw new IllegalArgumentException(
+          "Fillers require a menu with " + fillers.size() + " slots");
+    }
+
+    final Map<String, ItemStack> materials = new HashMap<>();
+    final Map<Integer, ItemStack> prepared = new LinkedHashMap<>();
+    for (int slot = 0; slot < inventory.getSize(); slot++) {
+      final MenuFillers.Filler filler = fillers.at(slot);
+      if (filler == null || !isVacant(slot)) {
+        continue;
       }
+      final ConfigurationSection custom = filler.custom();
+      final ItemStack stack =
+          custom == null
+              ? materials.computeIfAbsent(filler.material(), Menu::createFiller)
+              : MenuFillers.customItem(slot, custom, translator);
+      prepared.put(slot, stack);
+    }
+    prepared.forEach((slot, stack) -> addButton(slot, stack, null));
+  }
+
+  private static ItemStack createFiller(final String name) {
+    final ItemStack stack =
+        ItemBuilder.getMaterialSafe(name)
+            .orElseThrow(() -> new IllegalArgumentException("Invalid filler material: " + name));
+    return ItemBuilder.create(stack).hideTooltip(true).get();
+  }
+
+  static void checkServerThread() {
+    if (Bukkit.getServer() == null || !Bukkit.isPrimaryThread()) {
+      throw new IllegalStateException("Menu items require the server thread");
     }
   }
 
-  private void applyRowFillerFromConfig(@Nullable final ConfigurationSection rowSection) {
-
-    if (rowSection == null) {
-      return;
-    }
-
-    for (final String strRow : rowSection.getKeys(false)) {
-      try {
-        Common.forEachInt(
-            strRow, row -> setRow(row, ItemBuilder.getMaterial(rowSection.getString(strRow))));
-      } catch (final IllegalArgumentException ex) {
-        Common.error(ex, "Failed to apply row filler.", false);
-        return;
-      }
-    }
-  }
-
-  private void applyColumnFillerFromConfig(@Nullable final ConfigurationSection columnSection) {
-
-    if (columnSection == null) {
-      return;
-    }
-
-    for (final String strColumn : columnSection.getKeys(false)) {
-      try {
-        Common.forEachInt(
-            strColumn,
-            column ->
-                setColumn(column, ItemBuilder.getMaterial(columnSection.getString(strColumn))));
-      } catch (final IllegalArgumentException ex) {
-        Common.error(ex, "Failed to apply column filler.", false);
-        return;
-      }
-    }
-  }
-
-  private void applyCustomFillerFromConfig(
-      @Nullable final ConfigurationSection customSection,
-      @Nullable final UnaryOperator<String> translator) {
-
-    if (customSection == null) {
-      return;
-    }
-
-    for (final String strSlot : customSection.getKeys(false)) {
-
-      try {
-        Common.forEachInt(
-            strSlot,
-            slot -> {
-              final ConfigurationSection slotSection =
-                  customSection.getConfigurationSection(strSlot);
-
-              if (slotSection == null) {
-                return;
-              }
-
-              final ItemStack current = inventory.getItem(slot - 1);
-
-              if (current == null || current.getType() == Material.AIR) {
-                addButton(slot - 1, ItemSerializer.deserialize(slotSection, translator), null);
-              }
-            });
-
-      } catch (final IllegalArgumentException ex) {
-        Common.error(ex, "Failed to apply custom filler.", false);
-        return;
-      }
-    }
+  private boolean isVacant(final int slot) {
+    final ItemStack current = inventory.getItem(slot);
+    return current == null || current.getType() == Material.AIR;
   }
 
   private void addFiller(final int slot, final ItemStack stack) {
-    final ItemStack current = inventory.getItem(slot);
-    if (current == null || current.getType() == Material.AIR) {
+    if (isVacant(slot)) {
       addButton(slot, ItemBuilder.create(stack).hideTooltip(true).get(), null);
     }
   }

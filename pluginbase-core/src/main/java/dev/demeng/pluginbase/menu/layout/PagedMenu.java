@@ -361,7 +361,8 @@ public abstract class PagedMenu implements IMenu {
     List<Integer> getAvailableSlots();
 
     /**
-     * Gets the paged menu settings from a configuration section.
+     * Reads settings from the section each time a getter is called. To reserve decorations, omit
+     * their one-based positions from {@code available-slots}.
      *
      * @param section The configuration section to get the settings from
      * @return The paged settings as defined in the configuration section
@@ -411,13 +412,16 @@ public abstract class PagedMenu implements IMenu {
         public List<Integer> getAvailableSlots() {
           final List<Integer> available = new ArrayList<>();
 
-          try {
-            final String slots = section.getString("available-slots");
-            Common.forEachInt(slots == null ? "" : slots, slot -> available.add(slot - 1));
-          } catch (final IllegalArgumentException ex) {
-            Common.error(ex, "Failed to parse available slots.", false);
-          }
-
+          final String slots = section.getString("available-slots");
+          Common.forEachInt(
+              slots == null ? "" : slots,
+              slot -> {
+                if (slot < 1 || slot > 54) {
+                  throw new IllegalArgumentException(
+                      "Available slot must be between 1 and 54: " + slot);
+                }
+                available.add(slot - 1);
+              });
           return available;
         }
       };

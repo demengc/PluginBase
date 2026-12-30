@@ -209,7 +209,7 @@ public class ItemSerializer {
     }
     return skull.length() <= 16
         ? builder.skullOwner(skull).get()
-        : builder.skullTexture(skull).get();
+        : builder.skullTextureOrThrow(skull).get();
   }
 
   private static ConfigurationSection withoutDefaults(final ConfigurationSection section) {

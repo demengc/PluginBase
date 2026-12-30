@@ -49,6 +49,7 @@ final class YamlStructure {
   private final YamlConstructor keys;
   private final char separator;
   private final boolean versioned;
+  private final boolean rejectSerializedObjects;
   private int remaining;
   private boolean hasSerializedObjects;
 
@@ -56,7 +57,9 @@ final class YamlStructure {
       final LoaderOptions options,
       final char separator,
       final boolean versioned,
+      final boolean rejectSerializedObjects,
       final int length) {
+    this.rejectSerializedObjects = rejectSerializedObjects;
     keys = new YamlConstructor(options);
     this.separator = separator;
     this.versioned = versioned;
@@ -65,7 +68,11 @@ final class YamlStructure {
     remaining = Math.max(100_000, length);
   }
 
-  static void load(final YamlConfiguration parsed, final String text, final boolean versioned)
+  static void load(
+      final YamlConfiguration parsed,
+      final String text,
+      final boolean versioned,
+      final boolean rejectSerializedObjects)
       throws InvalidConfigurationException {
     final LoaderOptions options = new LoaderOptions();
     options.setNestingDepthLimit(100);
@@ -73,7 +80,12 @@ final class YamlStructure {
     options.setMaxAliasesForCollections(Integer.MAX_VALUE);
     final Node root = new Yaml(options).compose(new StringReader(text));
     final YamlStructure structure =
-        new YamlStructure(options, parsed.options().pathSeparator(), versioned, text.length());
+        new YamlStructure(
+            options,
+            parsed.options().pathSeparator(),
+            versioned,
+            rejectSerializedObjects,
+            text.length());
     if (root != null) {
       structure.check(root, true, true);
     }
@@ -95,7 +107,12 @@ final class YamlStructure {
       final Set<String> names = new HashSet<>();
       final boolean paths = section && (root || !serialized(map));
       for (final var pair : map.getValue()) {
-        if (!names.add(key(pair.getKeyNode()))) {
+        final String name = key(pair.getKeyNode());
+        if (rejectSerializedObjects
+            && name.equals(ConfigurationSerialization.SERIALIZED_TYPE_KEY)) {
+          throw problem(pair.getKeyNode(), "serialized Bukkit objects are not allowed");
+        }
+        if (!names.add(name)) {
           throw problem(pair.getKeyNode(), "duplicate key");
         }
         // A merge sequence supplies section keys. Ordinary list items remain literal maps.

@@ -36,8 +36,11 @@ final class LiveYamlConfiguration extends YamlConfiguration {
 
   private final Path file;
   private final boolean versioned;
+  final boolean rejectSerializedObjects;
 
-  LiveYamlConfiguration(final Path file, final boolean versioned) {
+  LiveYamlConfiguration(
+      final Path file, final boolean versioned, final boolean rejectSerializedObjects) {
+    this.rejectSerializedObjects = rejectSerializedObjects;
     this.versioned = versioned;
     this.file = file;
   }
@@ -57,7 +60,7 @@ final class LiveYamlConfiguration extends YamlConfiguration {
         .pathSeparator(options().pathSeparator())
         .parseComments(options().parseComments());
     try {
-      YamlStructure.load(parsed, contents, versioned);
+      YamlStructure.load(parsed, contents, versioned, rejectSerializedObjects);
       return parsed;
     } catch (final YamlConfig.Problem ex) {
       throw new InvalidConfigurationException(file + ": " + ex.getMessage());
