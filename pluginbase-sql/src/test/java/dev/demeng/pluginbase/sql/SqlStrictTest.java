@@ -21,8 +21,10 @@ import java.sql.BatchUpdateException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 
@@ -83,6 +86,59 @@ class SqlStrictTest {
                 return rs.getInt(1);
               })
           .orElseThrow();
+    }
+
+    @Test
+    void callerOwnsTheTransactionAcrossStatements() throws SQLException {
+      sql.executeStrict(
+          "CREATE TABLE items (id BIGINT GENERATED ALWAYS AS IDENTITY, name VARCHAR)");
+      try (final Connection connection = sql.getConnection()) {
+        connection.setAutoCommit(false);
+        final long id =
+            SqlStatements.insertReturningKey(
+                connection, "INSERT INTO items (name) VALUES (?)", stmt -> stmt.setString(1, "a"));
+        final String update = "UPDATE items SET name = 'b' WHERE id = ?";
+        assertThat(SqlStatements.update(connection, update, stmt -> stmt.setLong(1, id))).isOne();
+        assertThat(SqlStatements.update(connection, update, stmt -> stmt.setLong(1, id + 1)))
+            .isZero();
+        final String name =
+            SqlStatements.query(
+                connection,
+                "SELECT name FROM items WHERE id = ?",
+                stmt -> stmt.setLong(1, id),
+                rs -> rs.next() ? rs.getString(1) : null);
+        assertThat(name).isEqualTo("b");
+        assertThat(connection.getAutoCommit()).isFalse();
+        connection.rollback();
+      }
+      assertThat(sql.queryStrict("SELECT * FROM items", ResultSet::next)).contains(false);
+    }
+
+    @Test
+    void multipleInsertedRowsRollBackTheTransaction() throws SQLException {
+      sql.executeStrict(
+          "CREATE TABLE items (id BIGINT GENERATED ALWAYS AS IDENTITY, name VARCHAR)");
+      assertThatThrownBy(() ->
+              sql.transaction(connection ->
+                  SqlStatements.insertReturningKey(
+                      connection, "INSERT INTO items (name) VALUES ('a'), ('b')", stmt -> {})))
+          .isInstanceOf(SQLException.class)
+          .hasMessageContaining("Expected one inserted row, got 2");
+      assertThat(sql.queryStrict("SELECT * FROM items", ResultSet::next)).contains(false);
+    }
+
+    @Test
+    void missingGeneratedKeyFailsTheTransaction() throws SQLException {
+      sql.executeStrict("CREATE TABLE items (name VARCHAR)");
+      assertThatThrownBy(() ->
+              sql.transaction(connection ->
+                  SqlStatements.insertReturningKey(
+                      connection,
+                      "INSERT INTO items (name) VALUES (?)",
+                      stmt -> stmt.setString(1, "a"))))
+          .isInstanceOf(SQLException.class)
+          .hasMessageContaining("No key");
+      assertThat(sql.queryStrict("SELECT * FROM items", ResultSet::next)).contains(false);
     }
 
     @Test
@@ -365,6 +421,52 @@ class SqlStrictTest {
 
     private final HikariDataSource source = mock(HikariDataSource.class);
     private final Sql sql = new Sql(source);
+
+    @ParameterizedTest
+    @CsvSource({"0, 1", "2, 1", "1, 2"})
+    void singleRowInsertChecksBothUpdateCountAndKeyCount(final int count, final int keyCount)
+        throws SQLException {
+      final Connection connection = mock(Connection.class);
+      final PreparedStatement statement = mock(PreparedStatement.class);
+      final ResultSet keys = mock(ResultSet.class);
+      when(connection.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS))
+          .thenReturn(statement);
+      when(statement.executeUpdate()).thenReturn(count);
+      when(statement.getGeneratedKeys()).thenReturn(keys);
+      when(keys.next()).thenReturn(true, keyCount == 2, false);
+      when(keys.getLong(1)).thenReturn(42L);
+
+      assertThatThrownBy(
+              () -> SqlStatements.insertReturningKey(connection, INSERT, row(1, "alice")))
+          .isInstanceOf(SQLException.class)
+          .hasMessageContaining("Expected one");
+      verify(statement).close();
+    }
+
+    @Test
+    void handlerFailureClosesOnlyTheQueryResources() throws SQLException {
+      final Connection connection = mock(Connection.class);
+      final PreparedStatement statement = mock(PreparedStatement.class);
+      final ResultSet rows = mock(ResultSet.class);
+      when(connection.prepareStatement("SELECT 1")).thenReturn(statement);
+      when(statement.executeQuery()).thenReturn(rows);
+      final SQLException failure = new SQLException("mapping failed");
+
+      assertThatThrownBy(() ->
+              SqlStatements.query(
+                  connection,
+                  "SELECT 1",
+                  stmt -> {},
+                  rs -> {
+                    throw failure;
+                  }))
+          .isSameAs(failure);
+      verify(rows).close();
+      verify(statement).close();
+      verify(connection, never()).close();
+      verify(connection, never()).rollback();
+      verify(connection, never()).commit();
+    }
 
     @Test
     void connectionAcquisitionFailurePropagates() throws SQLException {

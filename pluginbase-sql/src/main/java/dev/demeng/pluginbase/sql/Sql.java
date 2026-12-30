@@ -139,7 +139,7 @@ public class Sql implements ISql {
   /**
    * Creates the credentials-based constructor's configuration without assigning a pool name.
    * Includes the pool settings from {@link #createConfig()} and MySQL properties even when a custom
-   * driver or URL is supplied. Enable SSL in the credentials to require verified TLS with MySQL.
+   * driver or URL is supplied. Use {@link SqlDriver} for driver-specific URLs and properties.
    *
    * @param driverClass The driver class name, or null for {@link #MYSQL_DRIVER}
    * @param jdbcUrl The JDBC URL, or null for {@link #DEFAULT_JDBC_URL}
@@ -162,7 +162,12 @@ public class Sql implements ISql {
 
     hikari.setUsername(credentials.getUser());
     hikari.setPassword(credentials.getPassword());
+    configureMySql(hikari, credentials.isSsl());
+    hikari.addDataSourceProperty("socketTimeout", String.valueOf(TimeUnit.SECONDS.toMillis(30)));
+    return hikari;
+  }
 
+  static void configureMySql(final HikariConfig hikari, final boolean ssl) {
     final Map<String, String> properties = new HashMap<>();
     properties.put("characterEncoding", "utf8");
     properties.put("cachePrepStmts", "true");
@@ -177,17 +182,14 @@ public class Sql implements ISql {
     properties.put("maintainTimeStats", "false");
     properties.put("alwaysSendSetIsolation", "false");
     properties.put("cacheCallableStmts", "true");
-    properties.put("socketTimeout", String.valueOf(TimeUnit.SECONDS.toMillis(30)));
 
-    if (credentials.isSsl()) {
+    if (ssl) {
       properties.put("sslMode", "VERIFY_IDENTITY");
     }
 
     for (final Map.Entry<String, String> property : properties.entrySet()) {
       hikari.addDataSourceProperty(property.getKey(), property.getValue());
     }
-
-    return hikari;
   }
 
   /**

@@ -2,11 +2,17 @@ package dev.demeng.pluginbase.sql;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import be.bendem.sqlstreams.SqlStream;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -89,5 +95,69 @@ class SqlConfigTest {
 
     assertThat(config.getJdbcUrl()).isEqualTo("jdbc:mysql://localhost:3306/mc");
     assertThat(config.getDataSourceProperties()).doesNotContainKey("sslMode");
+  }
+
+  @Test
+  void mysqlConfigKeepsMySqlOptimizationsAndUsesMillisecondTimeouts() {
+    final HikariConfig config = driverConfig(SqlDriver.MYSQL, "mc", true);
+    verify(config).setDriverClassName(Sql.MYSQL_DRIVER);
+    assertThat(config.getJdbcUrl()).isEqualTo("jdbc:mysql://[::1]:5432/mc");
+    assertThat(config.getDataSourceProperties())
+        .containsEntry("connectTimeout", "500")
+        .containsEntry("socketTimeout", "20000")
+        .containsEntry("sslMode", "VERIFY_IDENTITY")
+        .containsEntry("cachePrepStmts", "true");
+  }
+
+  @Test
+  void mariaDbConfigUsesMillisecondTimeoutsWithoutMySqlOptimizations() {
+    final HikariConfig config = driverConfig(SqlDriver.MARIADB, "mc", true);
+    verify(config).setDriverClassName("org.mariadb.jdbc.Driver");
+    assertThat(config.getJdbcUrl()).isEqualTo("jdbc:mariadb://[::1]:5432/mc");
+    assertThat(config.getDataSourceProperties())
+        .containsEntry("connectTimeout", "500")
+        .containsEntry("socketTimeout", "20000")
+        .containsEntry("sslMode", "verify-full")
+        .doesNotContainKey("cachePrepStmts");
+  }
+
+  @Test
+  void postgresConfigEncodesTheDatabaseAndRoundsTimeoutsUpToSeconds() {
+    final HikariConfig config = driverConfig(SqlDriver.POSTGRESQL, "a +/b?", true);
+    verify(config).setDriverClassName("org.postgresql.Driver");
+    assertThat(config.getJdbcUrl()).isEqualTo("jdbc:postgresql://[::1]:5432/a+%2B%2Fb%3F");
+    assertThat(config.getUsername()).isEqualTo("user");
+    assertThat(config.getPassword()).isEqualTo("pass");
+    assertThat(config.getDataSourceProperties())
+        .containsEntry("tcpKeepAlive", "true")
+        .containsEntry("connectTimeout", "1")
+        .containsEntry("socketTimeout", "20")
+        .containsEntry("sslmode", "verify-full")
+        .containsEntry("sslfactory", "org.postgresql.ssl.DefaultJavaSSLFactory")
+        .doesNotContainKeys("sslMode", "cachePrepStmts");
+  }
+
+  @Test
+  void optionalTlsUsesDriverDefaultsExceptOnMariaDb() {
+    assertThat(driverConfig(SqlDriver.POSTGRESQL, "mc", false).getDataSourceProperties())
+        .doesNotContainKeys("sslmode", "sslfactory");
+    assertThat(driverConfig(SqlDriver.MARIADB, "mc", false).getDataSourceProperties())
+        .containsEntry("sslMode", "allow");
+    assertThat(driverConfig(SqlDriver.MYSQL, "mc", false).getDataSourceProperties())
+        .doesNotContainKey("sslMode");
+  }
+
+  private static HikariConfig driverConfig(
+      final SqlDriver driver, final String database, final boolean ssl) {
+    // Hikari loads the driver eagerly. Only H2 is on the test classpath.
+    final HikariConfig config = spy(Sql.createConfig());
+    doNothing().when(config).setDriverClassName(anyString());
+    try (var sql = mockStatic(Sql.class, CALLS_REAL_METHODS)) {
+      sql.when(Sql::createConfig).thenReturn(config);
+      return driver.createConfig(
+          SqlCredentials.of("::1", 5432, database, "user", "pass", ssl),
+          Duration.ofMillis(500),
+          Duration.ofSeconds(20));
+    }
   }
 }

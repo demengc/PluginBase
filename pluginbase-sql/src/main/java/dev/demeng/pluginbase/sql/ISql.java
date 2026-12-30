@@ -284,10 +284,8 @@ public interface ISql extends Terminable {
   default void executeStrict(
       @Language("SQL") final String statement, final SqlConsumer<PreparedStatement> preparer)
       throws SQLException {
-    try (final Connection connection = this.getConnection();
-        final PreparedStatement stmt = connection.prepareStatement(statement)) {
-      preparer.accept(stmt);
-      stmt.execute();
+    try (final Connection connection = this.getConnection()) {
+      SqlStatements.execute(connection, statement, preparer);
     }
   }
 
@@ -360,12 +358,8 @@ public interface ISql extends Terminable {
       final SqlConsumer<PreparedStatement> preparer,
       final SqlFunction<ResultSet, R> handler)
       throws SQLException {
-    try (final Connection connection = this.getConnection();
-        final PreparedStatement stmt = connection.prepareStatement(query)) {
-      preparer.accept(stmt);
-      try (final ResultSet result = stmt.executeQuery()) {
-        return Optional.ofNullable(handler.apply(result));
-      }
+    try (final Connection connection = this.getConnection()) {
+      return Optional.ofNullable(SqlStatements.query(connection, query, preparer, handler));
     }
   }
 
@@ -455,9 +449,9 @@ public interface ISql extends Terminable {
   /**
    * Runs work in a single transaction, on the calling thread.
    *
-   * <p>Use the supplied connection for all statements. Leave it open with auto-commit disabled.
-   * PluginBase commits when the callback returns and restores auto-commit after a successful commit
-   * or rollback.
+   * <p>Use the supplied connection for all statements, directly or via {@link SqlStatements}. Leave
+   * it open with auto-commit disabled. PluginBase commits when the callback returns and restores
+   * auto-commit after a successful commit or rollback.
    *
    * <p>If the callback or commit throws, PluginBase attempts rollback and rethrows the original
    * exception with cleanup failures suppressed. If rollback fails, PluginBase requests eviction of

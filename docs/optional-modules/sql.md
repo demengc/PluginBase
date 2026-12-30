@@ -4,9 +4,9 @@ description: HikariCP-based SQL database module with connection pooling and asyn
 
 # SQL
 
-The `pluginbase-sql` module wraps [HikariCP 7.x](https://github.com/brettwooldridge/HikariCP) with preconfigured connection pooling, prepared statement helpers, batch operations, transactions, and built-in async variants for every operation.
+The `pluginbase-sql` module wraps [HikariCP 7.x](https://github.com/brettwooldridge/HikariCP) with preconfigured connection pooling, prepared statement helpers, batch operations, transactions, and async pool operations.
 
-Every helper comes in two modes: **best-effort**, which logs failures and carries on, and **strict**, which reports failures to you. Read [Best-effort and strict modes](#best-effort-and-strict-modes) before choosing one for player data.
+Pool operations come in two modes: **best-effort**, which logs failures and carries on, and **strict**, which reports failures to you. Read [Best-effort and strict modes](#best-effort-and-strict-modes) before choosing one for player data.
 
 ## Setup
 
@@ -32,7 +32,7 @@ SqlCredentials credentials = SqlCredentials.of(getConfig().getConfigurationSecti
 
 ### Encryption
 
-By default, the connection is encrypted only if the server offers TLS, and it **doesn't verify the server**, so an attacker who can intercept it can still read or change your data. That's fine for a database on the same machine or a trusted private network. To connect to a remote database, enable verified TLS by passing `true` as the last argument (or setting `ssl: true` in the config section):
+With the default MySQL URL, the connection is encrypted only if the server offers TLS, and it **doesn't verify the server**, so an attacker who can intercept it can still read or change your data. That's fine for a database on the same machine or a trusted private network. To connect to a remote database, enable verified TLS by passing `true` as the last argument (or setting `ssl: true` in the config section):
 
 ```java
 SqlCredentials credentials = SqlCredentials.of(
@@ -41,7 +41,7 @@ SqlCredentials credentials = SqlCredentials.of(
 );
 ```
 
-With `ssl` enabled, the driver is given `sslMode=VERIFY_IDENTITY`: the connection fails unless the server presents a certificate trusted by the JVM whose host name matches `host`. This applies to custom JDBC URLs as well, and requires MySQL Connector/J 8.0.13 or newer (the default `Sql.MYSQL_DRIVER`). Other drivers, such as PostgreSQL or MariaDB, don't understand this property, so configure TLS in their JDBC URL instead.
+With `ssl` enabled, the MySQL configuration sets `sslMode=VERIFY_IDENTITY` (Connector/J 8.0.13 or newer). For MariaDB and PostgreSQL, use the [driver-specific configurations](#customizing-the-pool) below.
 
 ### Creating a connection
 
@@ -70,7 +70,17 @@ Sql sql = new Sql(Sql.MYSQL_DRIVER, Sql.DEFAULT_JDBC_URL, credentials);
 
 ### Customizing the pool
 
-`Sql.createConfig(null, null, credentials)` includes the constructor's MySQL defaults. For H2 or MariaDB, use `Sql.createConfig()` to keep PluginBase's pool sizes, connection timeout and maximum lifetime without MySQL properties.
+Use `SqlDriver.MYSQL`, `SqlDriver.MARIADB` or `SqlDriver.POSTGRESQL` to set the JDBC URL, TCP keepalive, TLS mode and driver timeouts. Supply the driver's port in the credentials.
+
+```java
+var config = SqlDriver.POSTGRESQL.createConfig(
+    credentials, Duration.ofSeconds(10), Duration.ofSeconds(20));
+Sql sql = Sql.open(config);
+```
+
+The connect and socket timeouts round up to milliseconds for MySQL and MariaDB, or seconds for PostgreSQL. With `ssl` enabled, MariaDB and PostgreSQL use `verify-full`. PostgreSQL uses the JVM trust store. With `ssl` disabled, MariaDB Connector/J 4 uses `allow` and the other drivers keep their defaults.
+
+`Sql.createConfig(null, null, credentials)` includes the constructor's MySQL defaults. For H2, use `Sql.createConfig()` to keep PluginBase's pool settings without MySQL properties.
 
 ```java
 var config = Sql.createConfig();
@@ -207,7 +217,7 @@ Optional<Integer> count = sql.query(
 
 ## Async operations
 
-Every synchronous method has an async counterpart that returns a `Promise`:
+These pool methods have async counterparts that return a `Promise`:
 
 | Synchronous | Asynchronous | Return type |
 |---|---|---|
@@ -300,22 +310,25 @@ try {
 
 `transaction` supplies one connection with auto-commit disabled. Use it for every statement and leave it open. `sql.execute` and `sql.query` borrow separate connections.
 
+`SqlStatements` runs strict, synchronous operations on the supplied connection. It closes statements and results and leaves transaction control to the caller. `query` returns the handler's value directly, `execute` discards results, `update` returns the row count and `insertReturningKey` requires one generated numeric key.
+
 PluginBase commits when the callback returns. If the callback or commit throws, PluginBase attempts a rollback and rethrows the original exception. If the connection drops during commit, verify the outcome before retrying.
 
 ```java
 try {
     sql.transaction(connection -> {
-        try (PreparedStatement withdraw = connection.prepareStatement(
-                "UPDATE players SET coins = coins - ? WHERE uuid = ?")) {
-            withdraw.setInt(1, amount);
-            withdraw.setString(2, from.toString());
-            withdraw.executeUpdate();
-        }
-        try (PreparedStatement deposit = connection.prepareStatement(
-                "UPDATE players SET coins = coins + ? WHERE uuid = ?")) {
-            deposit.setInt(1, amount);
-            deposit.setString(2, to.toString());
-            deposit.executeUpdate();
+        int withdrawn = SqlStatements.update(connection,
+            "UPDATE players SET coins = coins - ? WHERE uuid = ?", ps -> {
+                ps.setInt(1, amount);
+                ps.setString(2, from.toString());
+            });
+        int deposited = SqlStatements.update(connection,
+            "UPDATE players SET coins = coins + ? WHERE uuid = ?", ps -> {
+                ps.setInt(1, amount);
+                ps.setString(2, to.toString());
+            });
+        if (withdrawn != 1 || deposited != 1) {
+            throw new SQLException("Transfer requires two players");
         }
         return null;
     });

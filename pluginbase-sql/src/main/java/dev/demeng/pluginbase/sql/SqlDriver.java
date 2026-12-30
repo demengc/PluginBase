@@ -1,0 +1,111 @@
+/*
+ * MIT License
+ *
+ * Copyright (c) 2026 Demeng Chen
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package dev.demeng.pluginbase.sql;
+
+import com.zaxxer.hikari.HikariConfig;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+
+/**
+ * Driver-specific configurations for {@link Sql#open}. Supply the selected JDBC driver at runtime.
+ */
+public enum SqlDriver {
+  MYSQL(Sql.MYSQL_DRIVER, "jdbc:mysql://"),
+  MARIADB("org.mariadb.jdbc.Driver", "jdbc:mariadb://"),
+  POSTGRESQL("org.postgresql.Driver", "jdbc:postgresql://");
+
+  private final String driver;
+  private final String prefix;
+
+  SqlDriver(final String driver, final String prefix) {
+    this.driver = driver;
+    this.prefix = prefix;
+  }
+
+  /**
+   * Creates a pool configuration with TCP keepalive and the requested driver timeouts. Positive
+   * timeouts round up to whole seconds for PostgreSQL and milliseconds for MySQL and MariaDB. Zero
+   * disables the corresponding timeout.
+   *
+   * <p>Enabling SSL requires verified TLS. Otherwise MariaDB uses {@code sslMode=allow} and the
+   * other drivers use their defaults.
+   *
+   * @param credentials The database address, credentials and TLS setting
+   * @param connectTimeout Time to establish a connection, separate from Hikari's pool wait timeout
+   * @param socketTimeout Time to wait for a socket read
+   * @return A new configuration with {@link Sql#createConfig()} pool settings
+   */
+  public HikariConfig createConfig(
+      final SqlCredentials credentials,
+      final Duration connectTimeout,
+      final Duration socketTimeout) {
+    final HikariConfig config = Sql.createConfig();
+    config.setDriverClassName(driver);
+    config.setJdbcUrl(url(credentials));
+    config.setUsername(credentials.getUser());
+    config.setPassword(credentials.getPassword());
+    final boolean ssl = credentials.isSsl();
+    switch (this) {
+      case MYSQL -> Sql.configureMySql(config, ssl);
+      case MARIADB -> config.addDataSourceProperty("sslMode", ssl ? "verify-full" : "allow");
+      case POSTGRESQL -> {
+        if (ssl) {
+          config.addDataSourceProperty("sslmode", "verify-full");
+          config.addDataSourceProperty("sslfactory", "org.postgresql.ssl.DefaultJavaSSLFactory");
+        }
+      }
+    }
+    config.addDataSourceProperty("tcpKeepAlive", "true");
+    config.addDataSourceProperty("connectTimeout", timeout(connectTimeout));
+    config.addDataSourceProperty("socketTimeout", timeout(socketTimeout));
+    return config;
+  }
+
+  private String url(final SqlCredentials credentials) {
+    String host = credentials.getHost();
+    if (host.contains("?") || host.contains("/")) {
+      throw new IllegalArgumentException("Expected a database host without URL parameters");
+    }
+    if (host.contains(":") && !host.startsWith("[")) {
+      host = "[" + host + "]";
+    }
+    String database = credentials.getDatabase();
+    if (this == POSTGRESQL) {
+      database = URLEncoder.encode(database, StandardCharsets.UTF_8);
+    } else if (database.contains("?") || database.contains("/")) {
+      throw new IllegalArgumentException("Expected a database name without URL parameters");
+    }
+    return prefix + host + ":" + credentials.getPort() + "/" + database;
+  }
+
+  private String timeout(final Duration duration) {
+    if (duration.isNegative()) {
+      throw new IllegalArgumentException("Driver timeouts cannot be negative");
+    }
+    final long nanosPerUnit = this == POSTGRESQL ? 1_000_000_000L : 1_000_000L;
+    return Integer.toString(Math.toIntExact(Math.ceilDiv(duration.toNanos(), nanosPerUnit)));
+  }
+}
