@@ -75,6 +75,10 @@ dependencies {
 {% endtab %}
 {% endtabs %}
 
+## Test with MockBukkit
+
+For JUnit Jupiter tests, add `dev.demeng.pluginbase:pluginbase-core:VERSION:test-fixtures` to your test classpath alongside MockBukkit and the matching Paper API. Annotate a test class with `@PluginBaseTest` to load a fresh server and plugin for each test. Test and lifecycle methods can receive `TestServerMock` and `BasePlugin` as parameters.
+
 ## Shade and Relocate PluginBase
 
 PluginBase must be shaded into your plugin JAR and relocated to avoid conflicts with other plugins that bundle it. Replace `com.example.myplugin.lib.pluginbase` with a package under your own namespace.
