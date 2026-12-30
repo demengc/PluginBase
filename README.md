@@ -32,6 +32,11 @@ features is as follows:
 - SpigotMC resource update checker
 - Powerful command framework (Lamp)
 
+### pluginbase-time
+
+[Duration parsing](docs/core-features/utilities.md#duration-parsing) for Java 25+ with no runtime
+dependencies. The `pluginbase-core` jar already includes this module.
+
 ### pluginbase-games
 
 A framework for creating minigames. Uses a state-based system to allow for efficient handling of

@@ -61,7 +61,10 @@ tasks.javadoc {
 val libs = the<VersionCatalogsExtension>().named("libs")
 
 dependencies {
-    "compileOnly"(libs.findLibrary("spigot-api").get())
+    if (project.name != "pluginbase-time") {
+        "compileOnly"(libs.findLibrary("spigot-api").get())
+        "testImplementation"(libs.findLibrary("guava").get())
+    }
     "compileOnly"(libs.findLibrary("annotations").get())
     "compileOnly"(libs.findLibrary("jspecify").get())
     "compileOnly"(libs.findLibrary("errorprone-annotations").get())
@@ -74,7 +77,6 @@ dependencies {
     "testRuntimeOnly"(libs.findLibrary("junit-platform-launcher").get())
     "testImplementation"(libs.findLibrary("assertj-core").get())
     "testImplementation"(libs.findLibrary("mockito-core").get())
-    "testImplementation"(libs.findLibrary("guava").get())
     "testCompileOnly"(libs.findLibrary("lombok").get())
     "testAnnotationProcessor"(libs.findLibrary("lombok").get())
 }

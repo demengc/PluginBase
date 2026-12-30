@@ -200,15 +200,25 @@ Duration parsing, formatting, and timestamp utilities.
 
 ### Duration parsing
 
-`Time.parse(String)` accepts human-readable duration strings. Supported units: `y` (years), `mo` (months), `w` (weeks), `d` (days), `h` (hours), `m` (minutes), `s` (seconds). A number without a unit counts as seconds. The whole string must be a duration: each unit can appear once, from largest to smallest, so `30m 1h`, `-1h`, and `1h later` are all rejected. Throws `IllegalArgumentException` on invalid input.
+Parsing and formatting use fixed lengths. A year (`y`) is 365 days, a month (`mo`) is 30 days, and a week (`w`) is 7 days. The smaller units are days (`d`), hours (`h`), minutes (`m`), and seconds (`s`). Use nonnegative whole numbers and list each unit at most once, largest first. Units are case-insensitive.
+
+`Time.parse(String)` accepts full names, commas and unitless seconds. It throws `IllegalArgumentException` for invalid input or overflow. `Time.parseSafely(String)` returns an empty `Optional` in those cases.
 
 ```java
 Duration d1 = Time.parse("1h 30m");
-Duration d2 = Time.parse("3d 2h");
+Duration d2 = Time.parse("3 days, 2 hours");
 Duration d3 = Time.parse("1y 2mo 3w 4d 5h 6m 7s");
 ```
 
-`Time.parseSafely(String)` returns `Optional<Duration>` instead of throwing.
+For compact input, use `dev.demeng.pluginbase.time.DurationParser.parseCompact(String)`. Each number needs an adjacent unit symbol. Spaces between components are optional. The result is an `Optional<Duration>` that accepts zero and is empty for invalid input or overflow.
+
+```java
+DurationParser.parseCompact("1mo2d 3h"); // 32 days and 3 hours
+DurationParser.parseCompact("1 2h");     // empty
+DurationParser.parseCompact("90");       // empty
+```
+
+`pluginbase-core` includes the parser. For Java applications without a server API, depend on `dev.demeng.pluginbase:pluginbase-time:VERSION` alone. Its `DurationParser.parse(String)` accepts the same input as `Time.parseSafely(String)`.
 
 ### Duration formatting
 

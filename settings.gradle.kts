@@ -22,6 +22,7 @@ dependencyResolutionManagement {
 }
 
 include(
+    "pluginbase-time",
     "pluginbase-core",
     "pluginbase-sql",
     "pluginbase-mongo",

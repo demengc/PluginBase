@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.demeng.pluginbase.Time.DurationFormatter;
 import dev.demeng.pluginbase.plugin.BaseManager;
+import dev.demeng.pluginbase.time.DurationParser;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,21 +26,13 @@ class TimeTest {
         Arguments.of("1h30m", Duration.ofMinutes(90)),
         Arguments.of("2 days, 3 hours", Duration.ofDays(2).plusHours(3)),
         Arguments.of("1w 1d", Duration.ofDays(8)),
-        Arguments.of("1 month", ChronoUnit.MONTHS.getDuration()),
-        Arguments.of(
-            "1Y2MO",
-            ChronoUnit.YEARS.getDuration().plus(ChronoUnit.MONTHS.getDuration().multipliedBy(2))),
+        Arguments.of("1 month", Duration.ofDays(30)),
+        Arguments.of("1Y2MO", Duration.ofDays(425)),
         Arguments.of("10 secs", Duration.ofSeconds(10)),
         Arguments.of("  2 hours, 5 mins  ", Duration.ofHours(2).plusMinutes(5)),
         Arguments.of(
             "1y 2mo 3w 4d 5h 6m 7s",
-            ChronoUnit.YEARS
-                .getDuration()
-                .plus(ChronoUnit.MONTHS.getDuration().multipliedBy(2))
-                .plusDays(25)
-                .plusHours(5)
-                .plusMinutes(6)
-                .plusSeconds(7)),
+            Duration.ofDays(450).plusHours(5).plusMinutes(6).plusSeconds(7)),
         Arguments.of("0s", Duration.ZERO));
   }
 
@@ -53,7 +45,19 @@ class TimeTest {
 
   @ParameterizedTest
   @ValueSource(
-      strings = {"", "  ", ",", "abc", "-1h", "in 1h", "1h later", "1h 2h", "30m 1h", "1ms"})
+      strings = {
+        "",
+        "  ",
+        ",",
+        "abc",
+        "-1h",
+        "in 1h",
+        "1h later",
+        "1h 2h",
+        "30m 1h",
+        "1ms",
+        "9223372036854775807d"
+      })
   void parse_rejectsPartialOrMalformedInput(final String input) {
     assertThatThrownBy(() -> Time.parse(input)).isInstanceOf(IllegalArgumentException.class);
     assertThat(Time.parseSafely(input)).isEmpty();
@@ -71,6 +75,18 @@ class TimeTest {
   void formatDuration_respectsStyleAndAccuracy(
       final DurationFormatter formatter, final long seconds, final String expected) {
     assertThat(Time.formatDuration(formatter, seconds * 1000)).isEqualTo(expected);
+  }
+
+  @Test
+  void formatDuration_usesFixedMonthsAndYearsInBothStyles() {
+    final Duration duration = Duration.ofDays(426);
+    final String concise = DurationFormatter.CONCISE.format(duration);
+    final String full = DurationFormatter.LONG.format(duration);
+
+    assertThat(concise).isEqualTo("1y 2mo 1d");
+    assertThat(full).isEqualTo("1 year 2 months 1 day");
+    assertThat(DurationParser.parseCompact(concise)).contains(duration);
+    assertThat(Time.parse(full)).isEqualTo(duration);
   }
 
   @Test
