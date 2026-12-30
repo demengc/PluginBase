@@ -1,177 +1,67 @@
 ---
-description: Load bundled YAML defaults, save changes, and reload server edits.
+description: Load YAML files, save changes, and reload settings.
 ---
 
 # Configuration
 
 ## YamlConfig
 
-### Create Config
-
-`YamlConfig` copies the bundled file into the plugin data folder only if the file is missing. It doesn't merge new defaults into an existing file.
+Place your UTF-8 defaults in `src/main/resources/config.yml`. `YamlConfig` copies them to the plugin data folder if the file is missing. It leaves existing files alone, even when the bundled defaults change.
 
 ```java
-YamlConfig config;
-try {
-    config = new YamlConfig("config.yml");
-} catch (IOException | InvalidConfigurationException e) {
-    throw new IllegalStateException("Could not load config.yml", e);
-}
-```
-
-### Reading Values
-
-```java
-// YamlConfig wraps FileConfiguration - use getConfig() to access
-String name = config.getConfig().getString("server.name");
-int maxPlayers = config.getConfig().getInt("server.max-players");
-boolean enabled = config.getConfig().getBoolean("features.chat-filter");
-List<String> worlds = config.getConfig().getStringList("worlds");
-
-// With defaults
-String prefix = config.getConfig().getString("prefix", "&8[&bServer&8]");
-int port = config.getConfig().getInt("port", 25565);
-```
-
-### Writing Values
-
-Call `save()` to write in-memory changes to disk.
-
-```java
-config.getConfig().set("server.name", "My Server");
-config.getConfig().set("server.max-players", 100);
-
-try {
-    config.save();
-} catch (IOException e) {
-    e.printStackTrace();
-}
-```
-
-### Reload Config
-
-`reload()` updates the existing configuration in place, replacing unsaved edits with the file contents. If it fails, all current values and comments stay intact.
-
-```java
-try {
-    config.reload();
-} catch (IOException | InvalidConfigurationException e) {
-    e.printStackTrace();
-}
-```
-
-## Default Config File
-
-Create `src/main/resources/config.yml`:
-
-```yaml
-# Server settings
-server:
-  name: "My Server"
-  max-players: 100
-  motd: "&aWelcome to the server!"
-
-# Features
-features:
-  chat-filter: true
-  auto-save: true
-  auto-save-interval: 300
-
-# Worlds
-worlds:
-  - world
-  - world_nether
-  - world_the_end
-
-# Database
-database:
-  enabled: true
-  host: localhost
-  port: 3306
-  database: minecraft
-  user: root
-  password: password
-```
-
-## Complete Example
-
-```java
-public class MyPlugin extends BasePlugin {
-
+public final class MyPlugin extends BasePlugin {
     private YamlConfig config;
 
     @Override
     protected void enable() {
-        // Load config
         try {
-            this.config = new YamlConfig("config.yml");
+            config = new YamlConfig("config.yml");
         } catch (IOException | InvalidConfigurationException e) {
-            e.printStackTrace();
-            return;
-        }
-
-        // Read settings
-        String serverName = config.getConfig().getString("server.name");
-        int maxPlayers = config.getConfig().getInt("server.max-players");
-        boolean chatFilter = config.getConfig().getBoolean("features.chat-filter");
-
-        Text.console("&aLoaded config:");
-        Text.console("&7Server: " + serverName);
-        Text.console("&7Max players: " + maxPlayers);
-        Text.console("&7Chat filter: " + chatFilter);
-
-        // Auto-save if enabled
-        if (config.getConfig().getBoolean("features.auto-save")) {
-            int interval = config.getConfig().getInt("features.auto-save-interval");
-            Schedulers.sync().runRepeating(() -> {
-                saveData();
-                Text.console("&aAuto-saved!");
-            }, 0L, interval * 20L).bindWith(this);
-        }
-    }
-
-    public void reloadConfig() {
-        try {
-            config.reload();
-            Text.console("&aConfig reloaded!");
-        } catch (IOException | InvalidConfigurationException e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Could not load config.yml", e);
         }
     }
 }
 ```
 
-## BaseSettings
+Use dotted paths to read nested settings from Bukkit's `FileConfiguration`.
 
-Configure plugin-wide settings:
+```yaml
+server:
+  name: "Lobby"
+  max-players: 100
+worlds: [world, world_nether]
+```
 
 ```java
-@Override
-protected void enable() {
-    setBaseSettings(new BaseSettings() {
-        @Override
-        public String prefix() {
-            // Load from config
-            return config.getConfig().getString("prefix", "&8[&bMyPlugin&8]&r ");
-        }
-
-        @Override
-        public ColorScheme colorScheme() {
-            String primary = config.getConfig().getString("colors.primary", "&6");
-            String secondary = config.getConfig().getString("colors.secondary", "&7");
-            String tertiary = config.getConfig().getString("colors.tertiary", "&f");
-            return new ColorScheme(primary, secondary, tertiary);
-        }
-
-        @Override
-        public boolean includePrefixOnEachLine() {
-            return config.getConfig().getBoolean("prefix-on-each-line", true);
-        }
-    });
-}
+FileConfiguration settings = config.getConfig();
+String name = settings.getString("server.name", "My Server");
+int limit = settings.getInt("server.max-players");
+List<String> worlds = settings.getStringList("worlds");
 ```
 
-## Reload Command
+A fallback such as `"My Server"` applies only to that read.
+
+## Saving and Reloading
+
+Use `YamlConfig` for file operations. Calling Bukkit's file methods directly bypasses validation and atomic saves.
+
+```java
+config.getConfig().set("server.max-players", 150);
+config.save();
+```
+
+| Operation | On success | On failure |
+|---|---|---|
+| `save()` | Atomically replaces the file if settings changed | Keeps edits in memory. Throws `IOException`. |
+| `reload()` | Updates the same root object and discards unsaved edits | Keeps current values and comments. Throws `IOException` or `InvalidConfigurationException`. |
+
+If the file changed on disk, reload it and reapply your edits before saving. Fetch nested sections again after a successful reload.
+
+Simple edits usually preserve comments, spacing, quotes, and key order. Complex changes can require Bukkit to rewrite the document, which may normalize formatting or drop null placeholders and list comments.
+
+### Reload Command
+
+Register the following method with your [command handler](commands.md#creating-the-command-handler).
 
 ```java
 @Command("myplugin reload")
@@ -179,31 +69,101 @@ protected void enable() {
 public void reload(Player sender) {
     try {
         config.reload();
-        // Reapply settings
-        setBaseSettings(/* ... */);
-        Text.tell(sender, "&aConfiguration reloaded!");
+        Text.tell(sender, "&aSettings reloaded.");
     } catch (IOException | InvalidConfigurationException e) {
-        e.printStackTrace();
-        Text.tell(sender, "&cFailed to reload configuration!");
+        getLogger().warning(e.getMessage());
+        Text.tell(sender, "&cReload failed. Keeping current settings.");
     }
 }
 ```
 
-## Nested Configuration
+## BaseSettings
 
-```yaml
-database:
-  enabled: true
-  credentials:
-    host: localhost
-    port: 3306
-    database: minecraft
-    user: root
-    password: password
+In `enable()`, set up `BaseSettings` after loading the file. Reading the prefix from the live configuration lets it change on reload.
+
+```java
+setBaseSettings(new BaseSettings() {
+    @Override
+    public String prefix() {
+        return config.getConfig().getString("prefix", "&8[&bServer&8]&r ");
+    }
+});
+```
+
+See [color schemes](text-and-localization.md#color-schemes) and [prefix configuration](text-and-localization.md#prefix-configuration) for other message settings.
+
+## Standalone Files
+
+Pass a `Path` to load an exact filename without a plugin instance. The Bukkit API must be on the classpath. A missing file raises `IOException` unless you supply defaults.
+
+```java
+YamlConfig existing = new YamlConfig(Path.of("server.yaml"));
+YamlConfig local = YamlConfig.builder(Path.of("settings.yml"))
+    .defaults(Path.of("examples/settings.yml"))
+    .load();
+```
+
+## Validation
+
+Use `validate` to check settings on load, reload, and save. Checks use the types Bukkit reads from disk, so `"100"` fails an integer check. Errors identify the file, path, and expected value type or range.
+
+```java
+private static void checkServer(YamlValidation settings) {
+    settings.require("server.name", String.class);
+    settings.requireInt("server.max-players", 1, 1000);
+    settings.requireList("worlds", String.class);
+}
 ```
 
 ```java
-boolean enabled = config.getConfig().getBoolean("database.enabled");
-String host = config.getConfig().getString("database.credentials.host");
-int port = config.getConfig().getInt("database.credentials.port");
+YamlConfig config = YamlConfig.builder("config.yml")
+    .validate(MyPlugin::checkServer)
+    .load();
+```
+
+Use `requireNumber` for a finite number in a range and `requireOneOf` for case-sensitive string choices.
+
+## Migrations
+
+Set `config-version` in the bundled file to match the target version (here, `2`). Each `migrate(n, ...)` upgrades version `n` to `n + 1`. An unversioned file starts at zero and runs both steps below.
+
+```java
+YamlConfig config = YamlConfig.builder("config.yml")
+    .version(2)
+    .migrate(0, m -> {
+        m.rename("server.slots", "server.max-players");
+        m.add("server.max-players", 100);
+    })
+    .migrate(1, m -> {
+        m.transform("restart.minutes", Integer.class, n -> Math.multiplyExact(n, 60));
+        m.rename("restart.minutes", "restart.seconds");
+        m.remove("legacy-mode");
+        m.addMissingDefaults();
+    })
+    .validate(MyPlugin::checkServer)
+    .load();
+```
+
+`add` and `addMissingDefaults` fill gaps without overwriting existing settings. A rename moves comments with the key and fails if the destination is occupied. Missing source keys are skipped.
+
+PluginBase rejects newer versions and missing steps. Before upgrading an existing file, it creates a `.bak` copy beside the original. It replaces the file only after parsing and validating the result.
+
+## Asynchronous Loading
+
+For plugin files, call `loadAsync` on the server thread so PluginBase can resolve bundled resources. Callbacks and deserializers run on the worker and must be thread-safe.
+
+```java
+CompletableFuture<YamlConfig> loaded =
+    YamlConfig.loadAsync("config.yml", Schedulers.async());
+```
+
+For shared settings, read the file on a worker and apply it on the server thread. Schedule Bukkit callbacks explicitly because read failures can complete the future on the worker.
+
+```java
+config.reloadAsync(Schedulers.async(), Schedulers.sync())
+    .whenCompleteAsync((ignored, failure) -> {
+        if (failure != null) {
+            getLogger().warning("Reload failed. Keeping current settings.");
+        }
+    }, Schedulers.sync());
 ```

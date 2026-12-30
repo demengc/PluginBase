@@ -3,10 +3,12 @@ package dev.demeng.pluginbase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestPlugin;
 import java.io.File;
 import java.nio.file.Files;
+import java.util.ArrayDeque;
 import java.util.List;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -54,6 +56,29 @@ class YamlConfigTest {
     config.reload();
     assertThat(live.getString("greeting")).isEqualTo("Fixed");
     assertThat(live.contains("config-version")).isFalse();
+  }
+
+  @Test
+  void loadAsync_resolvesBundledDefaultsBeforeLeavingTheCaller(final TestPlugin plugin)
+      throws Exception {
+    final var pending = new ArrayDeque<Runnable>();
+    final var future =
+        YamlConfig.builder("settings")
+            .version(2)
+            .migrate(1, YamlMigration::addMissingDefaults)
+            .loadAsync(pending::add);
+    BaseManager.setPlugin(null);
+    try {
+      pending.remove().run();
+      final var config = future.join();
+      assertThat(config.getConfig().getString("greeting")).isEqualTo("&aHello");
+      Files.writeString(config.getFile().toPath(), "config-version: 1\ncustom: true\n");
+      config.reloadAsync(Runnable::run).join();
+      assertThat(config.getConfig().getString("greeting")).isEqualTo("&aHello");
+      assertThat(config.getConfig().getBoolean("custom")).isTrue();
+    } finally {
+      BaseManager.setPlugin(plugin);
+    }
   }
 
   @Test

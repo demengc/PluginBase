@@ -28,7 +28,7 @@ features is as follows:
 - Item builder
 - Typed keys for persistent data on items, entities, and more
 - GSON provider
-- Custom YAML configuration files
+- [YAML configuration files](docs/core-features/configuration.md)
 - SpigotMC resource update checker
 - Powerful command framework (Lamp)
 
