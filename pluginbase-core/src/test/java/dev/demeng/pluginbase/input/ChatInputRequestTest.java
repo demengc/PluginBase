@@ -109,6 +109,26 @@ class ChatInputRequestTest {
   }
 
   @Test
+  void nestedInput_doesNotReplaceAnAcceptedValueOrRepeatCallbacks() {
+    final List<Integer> results = new ArrayList<>();
+    request()
+        .onFinish(value -> {
+          accepted.add(value);
+          if (value == 1) {
+            player.acceptConversationInput("2");
+          }
+        })
+        .onComplete(results::add)
+        .start(player);
+
+    player.acceptConversationInput("1");
+
+    assertThat(accepted).containsExactly(1);
+    assertThat(results).containsExactly(1);
+    assertThat(exits).hasValue(1);
+  }
+
+  @Test
   void start_showsTitleAndInitialMessage() {
     request().withTitle("&6Number?").withSubtitle("&fType it in chat").start(player);
 

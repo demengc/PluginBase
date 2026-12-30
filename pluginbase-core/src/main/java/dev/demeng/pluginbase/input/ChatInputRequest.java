@@ -322,6 +322,12 @@ public class ChatInputRequest<T> {
     @Override
     public Prompt acceptInput(final ConversationContext context, @Nullable final String input) {
 
+      if (ended || accepted != null) {
+        return Prompt.END_OF_CONVERSATION;
+      }
+      if (handlingInput) {
+        return this;
+      }
       if (input == null || input.equals(resolveExitValue())) {
         hideTitle();
         return Prompt.END_OF_CONVERSATION;
