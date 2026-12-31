@@ -189,6 +189,7 @@ public final class YamlMigration {
   // Creating a section directly can collapse conflicting paths and bypass Bukkit object
   // deserialization. Apply the same checks and conversions that the next reload would use.
   private Object normalizeMap(final String path, final Map<?, ?> map) {
+    LiveYamlConfiguration.checkMap(map, config.options().pathSeparator());
     final YamlConfiguration raw = new YamlConfiguration();
     final String key = separator.equals("_") ? "-" : "_";
     raw.set(key, map);

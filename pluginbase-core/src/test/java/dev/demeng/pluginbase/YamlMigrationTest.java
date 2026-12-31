@@ -10,6 +10,7 @@ import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.Map;
 import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -103,6 +104,47 @@ class YamlMigrationTest {
     config.reload();
     assertThat(config.getConfig().get("imported/ranks/vip.plus")).isEqualTo(2);
     assertThat(config.getConfig().get("imported/ranks/vip")).isEqualTo(1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void migrate_checksLiteralSectionKeysInNestedMaps(final boolean wrapInSection) throws Exception {
+    final Path ranks = Files.writeString(dir.resolve("ranks.yml"), "ranks:\n  vip.plus: 2\n");
+    final var imported = YamlConfig.builder(ranks).pathSeparator('/').load().getConfig();
+    final var nested = Map.of("imported", imported);
+    final var wrapper = new YamlConfiguration();
+    wrapper.set("inner", nested);
+    final String original = "name: Lobby\n";
+    final Path file = settings(original);
+    final var builder =
+        YamlConfig.builder(file)
+            .version(1)
+            .migrate(0, m -> m.add("outer", wrapInSection ? wrapper : Map.of("inner", nested)));
+
+    assertThatThrownBy(builder::load)
+        .isInstanceOf(InvalidConfigurationException.class)
+        .hasMessageContaining("separator");
+    assertThat(Files.readString(file)).isEqualTo(original);
+
+    final var config = builder.pathSeparator('/').load();
+    config.reload();
+    assertThat(config.getConfig().get("outer/inner/imported/ranks/vip.plus")).isEqualTo(2);
+  }
+
+  @Test
+  void migrate_keepsDotPathsInPlainMapsAndLiteralKeysInLists() throws Exception {
+    final var entry = new YamlConfiguration();
+    entry.options().pathSeparator('/');
+    entry.set("vip.plus", 2);
+    final var config =
+        YamlConfig.builder(settings("name: Lobby\n"))
+            .version(1)
+            .migrate(0, m -> m.add("data", Map.of("ranks.vip", 1, "entries", List.of(entry))))
+            .load();
+
+    config.reload();
+    assertThat(config.getConfig().getConfigurationSection("data.ranks").get("vip")).isEqualTo(1);
+    assertThat(config.getConfig().get("data.entries")).isEqualTo(List.of(Map.of("vip.plus", 2)));
   }
 
   @Test

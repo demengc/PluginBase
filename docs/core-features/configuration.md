@@ -41,7 +41,7 @@ List<String> worlds = settings.getStringList("worlds");
 
 A fallback such as `"My Server"` applies only to that read.
 
-For keys containing literal dots, set the separator before loading. With `YamlConfig.builder("ranks.yml").pathSeparator('/').load()`, the path `ranks/vip.plus` reads the key `vip.plus` under `ranks`. Defaults, validation and migrations use the same separator.
+For keys containing literal dots, set the separator before loading. With `YamlConfig.builder("ranks.yml").pathSeparator('/').load()`, the path `ranks/vip.plus` reads the key `vip.plus` under `ranks`. Bundled defaults, Bukkit's `addDefault`, validation and migrations use the same separator.
 
 ## Saving and Reloading
 
@@ -149,6 +149,8 @@ YamlConfig config = YamlConfig.builder("config.yml")
 ```
 
 `add` and `addMissingDefaults` fill gaps without overwriting existing settings. A rename moves comments with the key and fails if the destination is occupied. Missing source keys are skipped.
+
+When importing a Bukkit section, choose a destination separator that does not appear in its literal keys. A migration rejects a section if a key would become a nested path, even when the section is inside a map.
 
 PluginBase rejects newer versions and missing steps. Before upgrading an existing file, it creates a `.bak` copy beside the original. It replaces the file only after parsing and validating the result.
 
