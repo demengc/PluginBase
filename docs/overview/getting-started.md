@@ -77,7 +77,26 @@ dependencies {
 
 ## Test with MockBukkit
 
-For JUnit Jupiter tests, add `dev.demeng.pluginbase:pluginbase-core:VERSION:test-fixtures` to your test classpath alongside MockBukkit and the matching Paper API. Annotate a test class with `@PluginBaseTest` to load a fresh server and plugin for each test. Test and lifecycle methods can receive `TestServerMock` and `BasePlugin` as parameters.
+The `test-fixtures` classifier requires explicit test dependencies. Use the same PluginBase version as your plugin. This combination matches the fixtures in this checkout.
+
+```kotlin
+repositories {
+    mavenCentral()
+    maven("https://repo.papermc.io/repository/maven-public/")
+}
+
+dependencies {
+    testImplementation("dev.demeng.pluginbase:pluginbase-core:VERSION:test-fixtures")
+    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("org.mockbukkit.mockbukkit:mockbukkit-v26.3:4.134.1")
+    testImplementation("io.papermc.paper:paper-api:26.3.build.277-stable")
+}
+
+tasks.test { useJUnitPlatform() }
+```
+
+Annotate a JUnit Jupiter class with `@PluginBaseTest` from `dev.demeng.pluginbase.testing` to load a fresh server and plugin for each test. Test methods, `@BeforeEach` and `@AfterEach` can receive `TestServerMock` and `BasePlugin` as parameters.
 
 ## Shade and Relocate PluginBase
 

@@ -45,7 +45,15 @@ public class MyPlugin extends BasePlugin {
 }
 ```
 
-Pass a `BukkitLampConfig` to `createCommandHandler(config)` to customize Bukkit options while keeping PluginBase's error handlers. For example, use `BukkitLampConfig.<BukkitCommandActor>builder(this).disableBrigadier().build()` to disable Brigadier.
+Pass a `BukkitLampConfig` to `createCommandHandler(config)` to customize Bukkit options while keeping PluginBase's error handlers. Lamp's custom builder disables async completion by default. To disable Brigadier and keep async tab completion on Paper, use the following inside `enable()`.
+
+```java
+var config = BukkitLampConfig.<BukkitCommandActor>builder(this)
+    .disableBrigadier()
+    .enableAsyncCompletion()
+    .build();
+var lamp = createCommandHandler(config).build();
+```
 
 You can customize the builder before calling `.build()`, for example to add suggestion providers or parameter types.
 
