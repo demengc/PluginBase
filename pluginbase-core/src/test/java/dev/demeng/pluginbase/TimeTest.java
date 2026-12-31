@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.demeng.pluginbase.Time.DurationFormatter;
 import dev.demeng.pluginbase.plugin.BaseManager;
-import dev.demeng.pluginbase.time.DurationParser;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -15,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class TimeTest {
@@ -64,6 +64,41 @@ class TimeTest {
   }
 
   @ParameterizedTest
+  @ValueSource(strings = {"1y2mo3w4d5h6m7s", " 1Y  2Mo3W 4D 5H6M 7S "})
+  void bothGrammarsUseTheSameFixedUnits(final String input) {
+    final Duration expected = Duration.ofDays(450).plusHours(5).plusMinutes(6).plusSeconds(7);
+    assertThat(Time.parseCompact(input)).contains(expected);
+    assertThat(Time.parseSafely(input)).contains(expected);
+  }
+
+  @Test
+  void compactAcceptsZeroAndTheLargestWholeSecondDuration() {
+    assertThat(Time.parseCompact("0mo0m")).contains(Duration.ZERO);
+    assertThat(Time.parseCompact("9223372036854775807s"))
+        .contains(Duration.ofSeconds(Long.MAX_VALUE));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"90", "1h 30", "1 h", "1 hour", "1hr", "1h, 30m", "1h,", "2 months"})
+  void compactRequiresExplicitSymbolsAndSpaceOnlySeparators(final String input) {
+    assertThat(Time.parseCompact(input)).isEmpty();
+    assertThat(Time.parseSafely(input)).isPresent();
+  }
+
+  @ParameterizedTest
+  @NullAndEmptySource
+  @ValueSource(
+      strings = {
+        " ", "1 2h", "1h 3 0m", "1m2mo", "1mo 1MO", "1s1d", "1h1H",
+        "1ms", "-1s", "+1d", "1.5h", "x1h", "1h later", "mo",
+        "9223372036854775808s", "9223372036854775807y", "1m9223372036854775807s"
+      })
+  void bothGrammarsRejectMalformedOrOverflowingDurations(final String input) {
+    assertThat(Time.parseCompact(input)).isEmpty();
+    assertThat(Time.parseSafely(input)).isEmpty();
+  }
+
+  @ParameterizedTest
   @CsvSource({
     "LONG, 3661, 1 hour 1 minute 1 second",
     "LONG, 7322, 2 hours 2 minutes 2 seconds",
@@ -85,7 +120,7 @@ class TimeTest {
 
     assertThat(concise).isEqualTo("1y 2mo 1d");
     assertThat(full).isEqualTo("1 year 2 months 1 day");
-    assertThat(DurationParser.parseCompact(concise)).contains(duration);
+    assertThat(Time.parseCompact(concise)).contains(duration);
     assertThat(Time.parse(full)).isEqualTo(duration);
   }
 

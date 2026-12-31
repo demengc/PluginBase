@@ -215,15 +215,13 @@ Duration d2 = Time.parse("3 days, 2 hours");
 Duration d3 = Time.parse("1y 2mo 3w 4d 5h 6m 7s");
 ```
 
-For compact input, use `dev.demeng.pluginbase.time.DurationParser.parseCompact(String)`. Each number needs an adjacent unit symbol. Spaces between components are optional. The result is an `Optional<Duration>` that accepts zero and is empty for invalid input or overflow.
+For compact input, use `Time.parseCompact(String)`. Each number needs an adjacent unit symbol. Spaces between components are optional. The result is an `Optional<Duration>` that accepts zero and is empty for invalid input or overflow.
 
 ```java
-DurationParser.parseCompact("1mo2d 3h"); // 32 days and 3 hours
-DurationParser.parseCompact("1 2h");     // empty
-DurationParser.parseCompact("90");       // empty
+Time.parseCompact("1mo2d 3h"); // 32 days and 3 hours
+Time.parseCompact("1 2h");     // empty
+Time.parseCompact("90");       // empty
 ```
-
-`pluginbase-core` includes the parser. For Java applications without a server API, depend on `dev.demeng.pluginbase:pluginbase-time:VERSION` alone. Its `DurationParser.parse(String)` accepts the same input as `Time.parseSafely(String)`.
 
 ### Duration formatting
 

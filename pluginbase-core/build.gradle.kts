@@ -8,7 +8,6 @@ dependencies {
     compileOnly(libs.adventure.text.minimessage)
     compileOnly(libs.adventure.text.serializer.legacy)
 
-    implementation(project(":pluginbase-time"))
     implementation(libs.bundles.lamp)
 
     testFixturesApi(libs.paper.api)
