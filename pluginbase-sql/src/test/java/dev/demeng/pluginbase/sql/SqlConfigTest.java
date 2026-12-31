@@ -110,6 +110,43 @@ class SqlConfigTest {
   }
 
   @Test
+  void legacyUrlsKeepEscapedDatabaseNamesWhileMysqlDriverAcceptsRawNames() {
+    final SqlCredentials credentials =
+        SqlCredentials.of("[::1]", 5432, "mc%2Bprod", "user", "pass");
+    final String url = "jdbc:mysql://[::1]:5432/mc%2Bprod";
+    assertThat(Sql.createConfig(DRIVER, null, credentials).getJdbcUrl()).isEqualTo(url);
+    assertThat(Sql.createConfig(DRIVER, Sql.DEFAULT_JDBC_URL, credentials).getJdbcUrl())
+        .isEqualTo(url);
+    final String custom = Sql.DEFAULT_JDBC_URL + "?connectTimeout=500";
+    assertThat(Sql.createConfig(DRIVER, custom, credentials).getJdbcUrl())
+        .isEqualTo(url + "?connectTimeout=500");
+    assertThat(driverConfig(SqlDriver.MYSQL, "mc+prod", false).getJdbcUrl()).isEqualTo(url);
+  }
+
+  @Test
+  void mysqlDriverEncodesLiteralSpacesPlusSignsAndPercentEscapes() {
+    assertThat(driverConfig(SqlDriver.MYSQL, "mc +%23", false).getJdbcUrl())
+        .isEqualTo("jdbc:mysql://[::1]:5432/mc+%2B%2523");
+  }
+
+  @Test
+  void urlValidationRejectsAmbiguousComponentsBeforeLoadingTheDriver() {
+    for (final SqlDriver driver : SqlDriver.values()) {
+      assertThat(driver.isValidHost(" ")).isFalse();
+      assertThat(driver.isValidDatabase(" ")).isFalse();
+      assertThat(driver.isValidHost("db#other")).isFalse();
+      assertThat(driver.isValidHost("::invalid")).isFalse();
+    }
+    assertThat(SqlDriver.MYSQL.isValidDatabase(" mc")).isFalse();
+    assertThat(SqlDriver.MYSQL.isValidDatabase("mc#other")).isFalse();
+    final SqlCredentials credentials = SqlCredentials.of("db", 3306, "mc#other", "user", "pass");
+    assertThatThrownBy(
+            () -> SqlDriver.MYSQL.createConfig(credentials, Duration.ZERO, Duration.ZERO))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("Invalid database name");
+  }
+
+  @Test
   void mariaDbConfigUsesMillisecondTimeoutsWithoutMySqlOptimizations() {
     final HikariConfig config = driverConfig(SqlDriver.MARIADB, "mc", true);
     verify(config).setDriverClassName("org.mariadb.jdbc.Driver");

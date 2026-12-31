@@ -55,7 +55,7 @@ Sql sql = new Sql(null, null, credentials);
 Sql sql = new Sql(Sql.MYSQL_DRIVER, Sql.DEFAULT_JDBC_URL, credentials);
 ```
 
-`DEFAULT_JDBC_URL` is `jdbc:mysql://{host}:{port}/{database}`. The `{host}`, `{port}`, and `{database}` placeholders are replaced automatically from the credentials. You can provide a custom JDBC URL with the same placeholders, or a fully hardcoded URL.
+`DEFAULT_JDBC_URL` is `jdbc:mysql://{host}:{port}/{database}`. The `Sql` constructor and `Sql.createConfig(driverClass, jdbcUrl, credentials)` replace these placeholders literally in both default and custom URLs. Supply any required escaping yourself. For example, use `mc%2Bprod` for the MySQL database `mc+prod`. With `SqlDriver.MYSQL.createConfig`, pass `mc+prod` directly and the driver configuration handles escaping.
 
 ### Constants
 
@@ -72,13 +72,15 @@ Sql sql = new Sql(Sql.MYSQL_DRIVER, Sql.DEFAULT_JDBC_URL, credentials);
 
 Use `SqlDriver.MYSQL`, `SqlDriver.MARIADB` or `SqlDriver.POSTGRESQL` to set the JDBC URL, TCP keepalive, TLS mode and driver timeouts. Supply the driver's port in the credentials.
 
+Use `driver.isValidHost(host)` and `driver.isValidDatabase(database)` to check configuration values before loading a driver or opening a pool. Supply one host name or IP address and a nonblank, unencoded database name. MySQL and MariaDB reject `#`, `?` and `/` in the database name. MySQL also rejects surrounding whitespace and preserves internal spaces, literal plus signs and percent signs.
+
 ```java
 var config = SqlDriver.POSTGRESQL.createConfig(
     credentials, Duration.ofSeconds(10), Duration.ofSeconds(20));
 Sql sql = Sql.open(config);
 ```
 
-The connect and socket timeouts round up to milliseconds for MySQL and MariaDB, or seconds for PostgreSQL. With `ssl` enabled, MariaDB and PostgreSQL use `verify-full`. PostgreSQL uses the JVM trust store. With `ssl` disabled, MariaDB Connector/J 4 uses `allow` and the other drivers keep their defaults.
+The connect and socket timeouts round up to milliseconds for MySQL and MariaDB, or seconds for PostgreSQL. With `ssl` enabled, MariaDB and PostgreSQL use `verify-full`. PostgreSQL uses the JVM trust store. **`SqlDriver.MARIADB` requires MariaDB Connector/J 4 or newer** for `sslMode=allow` when `ssl` is disabled. The other drivers keep their defaults when `ssl` is disabled.
 
 `Sql.createConfig(null, null, credentials)` includes the constructor's MySQL defaults. For H2, use `Sql.createConfig()` to keep PluginBase's pool settings without MySQL properties.
 
@@ -310,7 +312,9 @@ try {
 
 `transaction` supplies one connection with auto-commit disabled. Use it for every statement and leave it open. `sql.execute` and `sql.query` borrow separate connections.
 
-`SqlStatements` runs strict, synchronous operations on the supplied connection. It closes statements and results and leaves transaction control to the caller. `query` returns the handler's value directly, `execute` discards results, `update` returns the row count and `insertReturningKey` requires one generated numeric key.
+`SqlStatements` runs strict, synchronous operations on the supplied connection. It closes statements and results and leaves transaction control to the caller. `query` returns the handler's value directly, `execute` discards results and `update` returns the row count.
+
+Pass the generated column name as stored in the database to `SqlStatements.insertReturningKey(connection, sql, "id", preparer)`. The insert must affect one row and the driver must return one non-null numeric key in a single row and column. Use a transaction if the insert should roll back when the driver returns an unexpected result.
 
 PluginBase commits when the callback returns. If the callback or commit throws, PluginBase attempts a rollback and rethrows the original exception. If the connection drops during commit, verify the outcome before retrying.
 

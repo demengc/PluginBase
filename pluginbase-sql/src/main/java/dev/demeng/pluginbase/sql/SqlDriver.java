@@ -25,6 +25,7 @@
 package dev.demeng.pluginbase.sql;
 
 import com.zaxxer.hikari.HikariConfig;
+import java.net.Inet6Address;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -51,7 +52,7 @@ public enum SqlDriver {
    * disables the corresponding timeout.
    *
    * <p>Enabling SSL requires verified TLS. Otherwise MariaDB uses {@code sslMode=allow} and the
-   * other drivers use their defaults.
+   * other drivers use their defaults. The MariaDB configuration requires Connector/J 4 or newer.
    *
    * @param credentials The database address, credentials and TLS setting
    * @param connectTimeout Time to establish a connection, separate from Hikari's pool wait timeout
@@ -63,8 +64,8 @@ public enum SqlDriver {
       final Duration connectTimeout,
       final Duration socketTimeout) {
     final HikariConfig config = Sql.createConfig();
-    config.setDriverClassName(driver);
     config.setJdbcUrl(url(credentials));
+    config.setDriverClassName(driver);
     config.setUsername(credentials.getUser());
     config.setPassword(credentials.getPassword());
     final boolean ssl = credentials.isSsl();
@@ -84,19 +85,59 @@ public enum SqlDriver {
     return config;
   }
 
+  /**
+   * Checks whether a single host can be used in this driver's URL without looking it up. Accepts
+   * host names and IP addresses, including bracketed or bare IPv6 literals without a scope ID.
+   */
+  public boolean isValidHost(final String host) {
+    if (!host.contains(":")) {
+      return host.matches("[\\p{L}\\p{N}._-]+");
+    }
+    if (host.contains("%")) {
+      return false;
+    }
+    try {
+      var _ = Inet6Address.ofLiteral(host);
+      return true;
+    } catch (final IllegalArgumentException ex) {
+      return false;
+    }
+  }
+
+  /**
+   * Checks whether a nonblank, unencoded database name can be used in this driver's URL. This does
+   * not check the server's identifier rules or whether the database exists.
+   */
+  public boolean isValidDatabase(final String database) {
+    if (database.isBlank()
+        || database.indexOf('\0') >= 0
+        || !StandardCharsets.UTF_8.newEncoder().canEncode(database)) {
+      return false;
+    }
+    if (this == POSTGRESQL) {
+      return true;
+    }
+    // MySQL Connector/J trims the decoded database name.
+    return !database.contains("?")
+        && !database.contains("/")
+        && !database.contains("#")
+        && (this != MYSQL || database.equals(database.trim()));
+  }
+
   private String url(final SqlCredentials credentials) {
     String host = credentials.getHost();
-    if (host.contains("?") || host.contains("/")) {
-      throw new IllegalArgumentException("Expected a database host without URL parameters");
+    if (!isValidHost(host)) {
+      throw new IllegalArgumentException("Invalid database host");
     }
     if (host.contains(":") && !host.startsWith("[")) {
       host = "[" + host + "]";
     }
     String database = credentials.getDatabase();
-    if (this == POSTGRESQL) {
+    if (!isValidDatabase(database)) {
+      throw new IllegalArgumentException("Invalid database name");
+    }
+    if (this == MYSQL || this == POSTGRESQL) {
       database = URLEncoder.encode(database, StandardCharsets.UTF_8);
-    } else if (database.contains("?") || database.contains("/")) {
-      throw new IllegalArgumentException("Expected a database name without URL parameters");
     }
     return prefix + host + ":" + credentials.getPort() + "/" + database;
   }

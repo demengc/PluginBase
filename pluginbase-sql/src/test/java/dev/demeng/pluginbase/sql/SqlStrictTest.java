@@ -22,9 +22,9 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -91,12 +91,17 @@ class SqlStrictTest {
     @Test
     void callerOwnsTheTransactionAcrossStatements() throws SQLException {
       sql.executeStrict(
-          "CREATE TABLE items (id BIGINT GENERATED ALWAYS AS IDENTITY, name VARCHAR)");
+          "CREATE TABLE items (owner_id BIGINT DEFAULT 42, id BIGINT GENERATED ALWAYS AS IDENTITY,"
+              + " name VARCHAR)");
       try (final Connection connection = sql.getConnection()) {
         connection.setAutoCommit(false);
         final long id =
             SqlStatements.insertReturningKey(
-                connection, "INSERT INTO items (name) VALUES (?)", stmt -> stmt.setString(1, "a"));
+                connection,
+                "INSERT INTO items (name) VALUES (?)",
+                "id",
+                stmt -> stmt.setString(1, "a"));
+        assertThat(id).isOne();
         final String update = "UPDATE items SET name = 'b' WHERE id = ?";
         assertThat(SqlStatements.update(connection, update, stmt -> stmt.setLong(1, id))).isOne();
         assertThat(SqlStatements.update(connection, update, stmt -> stmt.setLong(1, id + 1)))
@@ -121,23 +126,27 @@ class SqlStrictTest {
       assertThatThrownBy(() ->
               sql.transaction(connection ->
                   SqlStatements.insertReturningKey(
-                      connection, "INSERT INTO items (name) VALUES ('a'), ('b')", stmt -> {})))
+                      connection,
+                      "INSERT INTO items (name) VALUES ('a'), ('b')",
+                      "id",
+                      stmt -> {})))
           .isInstanceOf(SQLException.class)
           .hasMessageContaining("Expected one inserted row, got 2");
       assertThat(sql.queryStrict("SELECT * FROM items", ResultSet::next)).contains(false);
     }
 
     @Test
-    void missingGeneratedKeyFailsTheTransaction() throws SQLException {
-      sql.executeStrict("CREATE TABLE items (name VARCHAR)");
+    void nullGeneratedKeyFailsTheTransaction() throws SQLException {
+      sql.executeStrict("CREATE TABLE items (id BIGINT, name VARCHAR)");
       assertThatThrownBy(() ->
               sql.transaction(connection ->
                   SqlStatements.insertReturningKey(
                       connection,
                       "INSERT INTO items (name) VALUES (?)",
+                      "id",
                       stmt -> stmt.setString(1, "a"))))
           .isInstanceOf(SQLException.class)
-          .hasMessageContaining("No key");
+          .hasMessageContaining("non-null generated key");
       assertThat(sql.queryStrict("SELECT * FROM items", ResultSet::next)).contains(false);
     }
 
@@ -423,21 +432,23 @@ class SqlStrictTest {
     private final Sql sql = new Sql(source);
 
     @ParameterizedTest
-    @CsvSource({"0, 1", "2, 1", "1, 2"})
-    void singleRowInsertChecksBothUpdateCountAndKeyCount(final int count, final int keyCount)
-        throws SQLException {
+    @CsvSource({"0, 1, 1", "2, 1, 1", "1, 0, 1", "1, 2, 1", "1, 1, 2"})
+    void insertRequiresOneAffectedRowAndOneKey(
+        final int count, final int keyRows, final int keyColumns) throws SQLException {
       final Connection connection = mock(Connection.class);
       final PreparedStatement statement = mock(PreparedStatement.class);
       final ResultSet keys = mock(ResultSet.class);
-      when(connection.prepareStatement(INSERT, Statement.RETURN_GENERATED_KEYS))
-          .thenReturn(statement);
+      final ResultSetMetaData metadata = mock(ResultSetMetaData.class);
+      when(connection.prepareStatement(INSERT, new String[] {"id"})).thenReturn(statement);
       when(statement.executeUpdate()).thenReturn(count);
       when(statement.getGeneratedKeys()).thenReturn(keys);
-      when(keys.next()).thenReturn(true, keyCount == 2, false);
+      when(keys.next()).thenReturn(keyRows > 0, keyRows == 2, false);
+      when(keys.getMetaData()).thenReturn(metadata);
+      when(metadata.getColumnCount()).thenReturn(keyColumns);
       when(keys.getLong(1)).thenReturn(42L);
 
       assertThatThrownBy(
-              () -> SqlStatements.insertReturningKey(connection, INSERT, row(1, "alice")))
+              () -> SqlStatements.insertReturningKey(connection, INSERT, "id", row(1, "alice")))
           .isInstanceOf(SQLException.class)
           .hasMessageContaining("Expected one");
       verify(statement).close();

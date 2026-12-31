@@ -30,7 +30,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import org.intellij.lang.annotations.Language;
 import org.jspecify.annotations.Nullable;
 
@@ -83,26 +82,31 @@ public final class SqlStatements {
   }
 
   /**
-   * Inserts one row and reads its generated numeric key from the first column.
+   * Inserts one row and requests its generated numeric key by column name.
    *
+   * @param keyColumn The generated column name as stored in the database
    * @throws SQLException if execution fails or the driver does not report exactly one affected row
-   *     and one non-null key
+   *     and one non-null key in a single column
    */
   public static long insertReturningKey(
       final Connection connection,
       @Language("SQL") final String sql,
+      final String keyColumn,
       final SqlConsumer<PreparedStatement> preparer)
       throws SQLException {
+    if (keyColumn.isBlank()) {
+      throw new IllegalArgumentException("Expected a generated key column name");
+    }
     try (final PreparedStatement statement =
-        connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        connection.prepareStatement(sql, new String[] {keyColumn})) {
       preparer.accept(statement);
       final int count = statement.executeUpdate();
       if (count != 1) {
         throw new SQLException("Expected one inserted row, got " + count);
       }
       try (final ResultSet keys = statement.getGeneratedKeys()) {
-        if (!keys.next()) {
-          throw new SQLException("No key was generated");
+        if (!keys.next() || keys.getMetaData().getColumnCount() != 1) {
+          throw new SQLException("Expected one generated key column in one row");
         }
         final long key = keys.getLong(1);
         if (keys.wasNull() || keys.next()) {

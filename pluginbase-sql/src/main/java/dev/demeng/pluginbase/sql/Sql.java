@@ -139,7 +139,8 @@ public class Sql implements ISql {
   /**
    * Creates the credentials-based constructor's configuration without assigning a pool name.
    * Includes the pool settings from {@link #createConfig()} and MySQL properties even when a custom
-   * driver or URL is supplied. Use {@link SqlDriver} for driver-specific URLs and properties.
+   * driver or URL is supplied. URL placeholders are replaced literally, so supply any required
+   * escaping. Use {@link SqlDriver} for driver-specific URLs and properties.
    *
    * @param driverClass The driver class name, or null for {@link #MYSQL_DRIVER}
    * @param jdbcUrl The JDBC URL, or null for {@link #DEFAULT_JDBC_URL}
