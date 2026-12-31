@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "dev.demeng.pluginbase"
-version = findProperty("releaseVersion") as String? ?: "1.44.0-SNAPSHOT"
+version = findProperty("releaseVersion") as String? ?: "1.44.0"
 
 java {
     toolchain {
