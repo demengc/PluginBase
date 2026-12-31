@@ -221,7 +221,7 @@ class BasePluginTest {
   public static class FailingLoadPlugin extends BasePlugin {
 
     private Promise<Integer> pending;
-    private final CompletableFuture<Void> future = new CompletableFuture<>();
+    private final CompletableFuture<Void> future = cancelOnDisable(new CompletableFuture<>());
     private int closes;
     private int disableCalls;
 
@@ -230,7 +230,7 @@ class BasePluginTest {
       bind(() -> closes++);
       provideService(Greeter.class, () -> "broken");
       pending = Promise.supplyingDelayedAsync(() -> 1, 1, TimeUnit.HOURS);
-      var _ = cancelOnDisable(future);
+      assertThat(future).isNotDone();
       throw new IllegalStateException("load failed");
     }
 

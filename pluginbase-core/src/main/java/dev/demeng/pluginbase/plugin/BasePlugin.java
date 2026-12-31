@@ -67,7 +67,8 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
   /** The backing terminable registry for this plugin. */
   private CompositeTerminable terminableRegistry;
 
-  private volatile @Nullable Set<CompletableFuture<?>> pendingFutures;
+  private volatile @Nullable Set<CompletableFuture<?>> pendingFutures =
+      ConcurrentHashMap.newKeySet();
 
   /** The dependency injection container for this plugin. */
   private DependencyContainer dependencyContainer;
@@ -86,7 +87,9 @@ public abstract class BasePlugin extends JavaPlugin implements TerminableConsume
   @Override
   public final void onLoad() {
     this.terminableRegistry = CompositeTerminable.create();
-    this.pendingFutures = ConcurrentHashMap.newKeySet();
+    if (this.pendingFutures == null) {
+      this.pendingFutures = ConcurrentHashMap.newKeySet();
+    }
     BaseManager.setPlugin(this);
     try {
       BaseExecutors.start();
