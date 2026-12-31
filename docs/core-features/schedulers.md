@@ -94,17 +94,12 @@ Schedulers.async().supply(() -> {
 });
 ```
 
-When the plugin is disabled, any promise whose task is still waiting to run (for example, a delayed task or a sync task queued from another thread) is cancelled, because the server drops those tasks. Callbacks that are already running finish normally. Code that blocks on `join()` or `get()` therefore gets a `CancellationException` instead of hanging.
+Finish required saves in `disable()`. After it returns, PluginBase shuts down in this order.
 
-For a `CompletableFuture` waiting on the server thread, pass the queued stage itself to `BasePlugin.cancelOnDisable(future)`. It returns the same future and forgets it on completion. Pending stages are cancelled after `disable()` returns and before bound resources close.
-
-The async thread pool shuts down during disable, in this order:
-
-1. After your `disable()` method returns, the terminables bound to your plugin are closed. Async work started from a terminable's `close()` method (for example, a bound game state's `onEnd()`) is still accepted.
-2. The pool stops accepting work. Delayed and repeating async tasks that have not started are cancelled. Anything submitted from then on is rejected with a `RejectedExecutionException`, and a promise whose async task is rejected completes exceptionally with it.
-3. Tasks that are still running get up to 3 seconds to finish before they are interrupted.
-
-Terminables close in the reverse order they were bound, so async work started from a `close()` method may find a resource bound earlier (such as a database connection) already closed by the time it runs. Finish any async work you depend on, such as saving data, inside `disable()`.
+1. PluginBase cancels pending futures registered with `cancelOnDisable(future)`. For a `CompletableFuture` queued on the server thread, register the stage that runs the action.
+2. Bound resources close in reverse order. The pool still accepts work, but resources may close before that work runs.
+3. The async pool rejects new work with `RejectedExecutionException` and cancels pending delayed and repeating tasks. Running tasks get up to 3 seconds to finish before interruption.
+4. PluginBase cancels promises still waiting for their tasks to start. Calling `join()` or `get()` on a cancelled promise throws `CancellationException`.
 
 ## TaskBuilder API
 

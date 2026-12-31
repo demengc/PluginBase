@@ -8,193 +8,96 @@ Use `Menu` for a single page and `PagedMenu` for multiple pages. Both implement 
 
 `BasePlugin` registers `MenuManager` automatically and closes open menus on disable without calling `onClose`.
 
-Buttons show the item's names and lore, but hide details such as attributes and enchantments.
+Buttons display item names and lore while hiding attributes and enchantments.
 
 ## Single-page menu
 
-Extend `Menu`, call `super(size, title)`, and add buttons in the constructor. Titles use `TextMode.COLORIZE` by default. If you have already formatted a title and inserted [literal values](text-and-localization.md#literal-values), use `super(size, title, TextMode.LITERAL)` to preserve them.
-
-Button actions run inside `InventoryClickEvent`. Filter clicks first, then use `MenuManager.deferOnce(click, action)` to change inventories on the next tick. While the first action is pending, further calls for that viewer and view are ignored, even for different buttons. Page navigation uses the same rule. Other viewers can queue their own actions.
-
-Closing the view, replacing it, reopening the same menu, or disconnecting cancels the pending action. A new view can accept a click immediately.
+Extend `Menu`, pass the inventory size and title to `super`, and add buttons by zero-based slot. Button actions run inside `InventoryClickEvent`. Filter clicks first, then use `MenuManager.deferOnce` to open or close inventories on the next tick.
 
 ```java
+import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.menu.MenuManager;
 import dev.demeng.pluginbase.menu.layout.Menu;
-import dev.demeng.pluginbase.item.ItemBuilder;
-import dev.demeng.pluginbase.text.Text;
 import org.bukkit.Material;
-import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 public class ShopMenu extends Menu {
-
     public ShopMenu() {
         super(27, "&6Shop");
-        populate();
-    }
-
-    private void populate() {
-        addButton(10, ItemBuilder.create(Material.DIAMOND)
+        addButton(11, ItemBuilder.create(Material.DIAMOND)
             .name("&bDiamonds")
             .lore("&7Price: $100")
-            .get(), click -> {
-                Player player = (Player) click.getWhoClicked();
-                MenuManager.deferOnce(click, () -> {
-                    Text.tell(player, "&aPurchased diamonds!");
-                    player.closeInventory();
-                });
-            });
-
-        addButton(12, ItemBuilder.create(Material.GOLD_INGOT)
-            .name("&6Gold")
-            .lore("&7Price: $50")
-            .get(), click -> {
-                Player player = (Player) click.getWhoClicked();
-                MenuManager.deferOnce(click, () -> {
-                    Text.tell(player, "&aPurchased gold!");
-                    player.closeInventory();
-                });
-            });
-
+            .get(), null);
+        addButton(15, ItemBuilder.create(Material.BARRIER)
+            .name("&cClose")
+            .get(), click -> MenuManager.deferOnce(click, click.getWhoClicked()::closeInventory));
         setBackground(new ItemStack(Material.GRAY_STAINED_GLASS_PANE));
     }
 }
 ```
 
-Open the menu:
+Open the menu with `new ShopMenu().open(player)` or pass multiple players to `open`. For each viewer, `deferOnce` runs only the first queued action, and only if the same view is still open next tick.
 
-```java
-new ShopMenu().open(player);
-```
-
-`open(Player... players)` accepts varargs, so you can open for multiple players at once:
-
-```java
-menu.open(player1, player2, player3);
-```
+Menu titles are colorized by default. For a preformatted title containing [literal values](text-and-localization.md#literal-values), pass `TextMode.LITERAL` as the last constructor argument to `Menu` or `PagedMenu`.
 
 ## Paginated menu
 
-Extend `PagedMenu` and implement a `Settings` object that controls navigation buttons and available slots.
+Extend `PagedMenu` and call `fill(buttons)` once. `%current-page%` in the title displays the page number starting at 1. Use `open(player)` for the first page or `open(index, player)` with a zero-based index.
 
-Use `super(pageSize, title, settings)` to colorize titles or `super(pageSize, title, settings, TextMode.LITERAL)` for preformatted titles. Both modes replace `%current-page%` with the page number starting at 1.
-
-Assign distinct slots to the previous and next buttons. Each dummy must use its corresponding button's slot or `fill()` throws `IllegalArgumentException`. The menu handles navigation itself and ignores click handlers on all four settings buttons. The previous dummy on the first page and the next dummy on the last page are inactive.
-
-Buttons with slot `-1` are auto-assigned across pages. Buttons with a slot `>= 0` are placed on the first page at that fixed position.
-
-Auto-assigned buttons skip navigation slots on every page and fixed slots on the first page. `fill()` throws an `IllegalArgumentException` if a slot is outside the page, a fixed button overlaps another fixed button or navigation slot, an available slot is listed twice, or every available slot is taken by navigation buttons. It places copies of the buttons, so the same list can be reused for another menu. Each menu can only be filled once.
-
-```java
-import dev.demeng.pluginbase.menu.layout.PagedMenu;
-import dev.demeng.pluginbase.menu.MenuManager;
-import dev.demeng.pluginbase.menu.model.MenuButton;
-import dev.demeng.pluginbase.item.ItemBuilder;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
-import org.bukkit.Material;
-import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.InventoryCloseEvent;
-
-public class PlayerListMenu extends PagedMenu {
-
-    public PlayerListMenu(List<Player> players) {
-        super(54, "&bPlayers - Page %current-page%", createSettings());
-
-        List<MenuButton> buttons = new ArrayList<>();
-        for (Player player : players) {
-            buttons.add(MenuButton.create(
-                -1,
-                ItemBuilder.create(Material.PLAYER_HEAD)
-                    .skullOwner(player.getName())
-                    .name("&e" + player.getName())
-                    .lore("&7Click to teleport")
-                    .get(),
-                click -> {
-                    Player viewer = (Player) click.getWhoClicked();
-                    MenuManager.deferOnce(click, () -> {
-                        viewer.closeInventory();
-                        viewer.teleport(player.getLocation());
-                    });
-                }
-            ));
-        }
-
-        fill(buttons);
-    }
-
-    private static Settings createSettings() {
-        return new Settings() {
-            @Override
-            public MenuButton getPreviousButton() {
-                return MenuButton.create(45,
-                    ItemBuilder.create(Material.ARROW).name("&aPrevious Page").get(), null);
-            }
-
-            @Override
-            public MenuButton getDummyPreviousButton() {
-                return MenuButton.create(45,
-                    ItemBuilder.create(Material.GRAY_STAINED_GLASS_PANE)
-                        .name("&cNo previous page").get(), null);
-            }
-
-            @Override
-            public MenuButton getNextButton() {
-                return MenuButton.create(53,
-                    ItemBuilder.create(Material.ARROW).name("&aNext Page").get(), null);
-            }
-
-            @Override
-            public MenuButton getDummyNextButton() {
-                return MenuButton.create(53,
-                    ItemBuilder.create(Material.GRAY_STAINED_GLASS_PANE)
-                        .name("&cNo next page").get(), null);
-            }
-
-            @Override
-            public List<Integer> getAvailableSlots() {
-                return IntStream.range(0, 45).boxed().collect(Collectors.toList());
-            }
-        };
-    }
-
-    @Override
-    public boolean onClose(InventoryCloseEvent event) {
-        return false;
-    }
-}
-```
+| Button | Placement |
+|---|---|
+| Slot `-1` | Next available slot in ascending order, continuing onto new pages |
+| Fixed slot | First page only, reserved before automatic placement |
+| Previous and next | Distinct slots reserved on every page |
+| Static | Same slot on every page, added after `fill()` with `addStaticButton` or `addButton` |
 
 ### Loading settings from config
 
-`Settings.fromConfig(ConfigurationSection)` reads navigation buttons and available slots from YAML each time the corresponding getter runs. Config slots are 1-indexed and converted automatically. Invalid `available-slots` sequences and positions outside 1 to 54 throw `IllegalArgumentException` when read. `fill()` checks positions against the actual page size.
+`Settings.fromConfig(section)` reads one-based YAML positions. This layout leaves the bottom row for navigation. Each `no-more-pages` item replaces its arrow when that direction is unavailable.
+
+```yaml
+available-slots: "1-45"
+previous-page:
+  slot: 46
+  material: ARROW
+  name: "&aPrevious page"
+  no-more-pages: {material: GRAY_STAINED_GLASS_PANE}
+next-page:
+  slot: 54
+  material: ARROW
+  name: "&aNext page"
+  no-more-pages: {material: GRAY_STAINED_GLASS_PANE}
+```
 
 ```java
-public class SimplePagedMenu extends PagedMenu {
+public class PlayerListMenu extends PagedMenu {
+    public PlayerListMenu(ConfigurationSection section, List<Player> players) {
+        super(54, "&bPlayers - Page %current-page%", Settings.fromConfig(section));
 
-    public SimplePagedMenu(ConfigurationSection config, List<ItemStack> items) {
-        super(54, "&6Items - Page %current-page%", Settings.fromConfig(config));
-
-        List<MenuButton> buttons = items.stream()
-            .map(item -> MenuButton.create(-1, item, null))
-            .collect(Collectors.toList());
-
+        List<MenuButton> buttons = new ArrayList<>();
+        for (Player target : players) {
+            ItemStack head = ItemBuilder.create(Material.PLAYER_HEAD)
+                .skullOwner(target.getUniqueId())
+                .name("&e" + target.getName())
+                .get();
+            buttons.add(MenuButton.create(-1, head, click -> {
+                Player viewer = (Player) click.getWhoClicked();
+                MenuManager.deferOnce(click, () -> {
+                    if (target.isOnline()) {
+                        viewer.closeInventory();
+                        viewer.teleport(target.getLocation());
+                    }
+                });
+            }));
+        }
         fill(buttons);
-    }
-
-    @Override
-    public boolean onClose(InventoryCloseEvent event) {
-        return false;
     }
 }
 ```
 
-### Static buttons on all pages
+To define the layout in Java, implement `PagedMenu.Settings` with zero-based slots. Each inactive button must use the same slot as its active counterpart. The menu handles navigation and ignores handlers on all four buttons.
 
-Use `addStaticButton(MenuButton)` or `addButton(int slot, ItemStack, Consumer)` after calling `fill()` to place a button on every page.
+List each available slot once and leave at least one slot outside navigation. `fill()` rejects out-of-range slots and fixed buttons that overlap each other or a navigation button.
 
 ## MenuButton factory methods
 
@@ -280,71 +183,15 @@ Return `true` from `onClose(InventoryCloseEvent)` to reopen the menu next tick, 
 
 `PagedMenu` calls `onClose` only when the player leaves the menu.
 
-## Full example with command registration
+## Opening a menu from a command
+
+Register this class with your [command handler](commands.md#creating-the-command-handler) to open the single-page menu above.
 
 ```java
-public class MyPlugin extends BasePlugin {
-
-    @Override
-    protected void enable() {
-        Lamp<BukkitCommandActor> handler = createCommandHandler().build();
-        handler.register(new ShopCommands());
-    }
-}
-
 public class ShopCommands {
-
     @Command("shop")
     public void shop(Player sender) {
         new ShopMenu().open(sender);
-    }
-}
-
-public class ShopMenu extends Menu {
-
-    public ShopMenu() {
-        super(36, "&6&lShop");
-        populate();
-    }
-
-    private void populate() {
-        addButton(10, ItemBuilder.create(Material.DIAMOND_SWORD)
-            .name("&bDiamond Sword")
-            .lore("&7Price: $500", "", "&eClick to purchase")
-            .get(), this::purchaseWeapon);
-
-        addButton(12, ItemBuilder.create(Material.DIAMOND_CHESTPLATE)
-            .name("&bDiamond Armor")
-            .lore("&7Price: $1000", "", "&eClick to purchase")
-            .get(), this::purchaseArmor);
-
-        addButton(14, ItemBuilder.create(Material.COOKED_BEEF)
-            .name("&6Food Pack")
-            .lore("&7Price: $50", "", "&eClick to purchase")
-            .get(), this::purchaseFood);
-
-        addButton(31, ItemBuilder.create(Material.BARRIER)
-            .name("&cClose")
-            .get(), click -> MenuManager.deferOnce(click, click.getWhoClicked()::closeInventory));
-
-        setBorder(new ItemStack(Material.BLACK_STAINED_GLASS_PANE));
-    }
-
-    private void purchaseWeapon(InventoryClickEvent click) {
-        Player player = (Player) click.getWhoClicked();
-        MenuManager.deferOnce(click, () -> {
-            player.getInventory().addItem(new ItemStack(Material.DIAMOND_SWORD));
-            Text.tell(player, "&aPurchased Diamond Sword!");
-            player.closeInventory();
-        });
-    }
-
-    private void purchaseArmor(InventoryClickEvent click) {
-        // Purchase logic
-    }
-
-    private void purchaseFood(InventoryClickEvent click) {
-        // Purchase logic
     }
 }
 ```

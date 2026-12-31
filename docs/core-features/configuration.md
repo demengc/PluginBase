@@ -41,7 +41,7 @@ List<String> worlds = settings.getStringList("worlds");
 
 A fallback such as `"My Server"` applies only to that read.
 
-For keys containing literal dots, set the separator before loading. With `YamlConfig.builder("ranks.yml").pathSeparator('/').load()`, the path `ranks/vip.plus` reads the key `vip.plus` under `ranks`. Bundled defaults, Bukkit's `addDefault`, validation and migrations use the same separator.
+If keys contain dots, choose another separator before loading. With `YamlConfig.builder("ranks.yml").pathSeparator('/').load()`, `ranks/vip.plus` reads the key `vip.plus` under `ranks`. Defaults, validation and migrations use the same separator.
 
 ## Saving and Reloading
 
@@ -125,7 +125,7 @@ YamlConfig config = YamlConfig.builder("config.yml")
 
 Use `requireNumber` for a finite number in a range and `requireOneOf` for case-sensitive string choices.
 
-To collect multiple errors, create `new YamlValidation(section)` and catch `YamlValidation.Failure` around each check. Its `path()` includes the index of an invalid list element. An uncaught failure in a validator becomes the cause of the load, reload or save exception.
+To report multiple errors, create `new YamlValidation(section)` and catch `YamlValidation.Failure` around each check. Its `path()` identifies the failing value, including list indices such as `ports[1]`. Uncaught failures become the cause of the load, reload or save exception.
 
 ## Migrations
 
@@ -150,7 +150,7 @@ YamlConfig config = YamlConfig.builder("config.yml")
 
 `add` and `addMissingDefaults` fill gaps without overwriting existing settings. A rename moves comments with the key and fails if the destination is occupied. Missing source keys are skipped.
 
-When importing a Bukkit section, choose a destination separator that does not appear in its literal keys. A migration rejects a section if a key would become a nested path, even when the section is inside a map.
+Migrations reject imported sections whose literal keys contain the destination path separator.
 
 PluginBase rejects newer versions and missing steps. Before upgrading an existing file, it creates a `.bak` copy beside the original. It replaces the file only after parsing and validating the result.
 

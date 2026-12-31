@@ -75,29 +75,6 @@ dependencies {
 {% endtab %}
 {% endtabs %}
 
-## Test with MockBukkit
-
-The `test-fixtures` classifier requires explicit test dependencies. Use the same PluginBase version as your plugin. This combination matches the fixtures in this checkout.
-
-```kotlin
-repositories {
-    mavenCentral()
-    maven("https://repo.papermc.io/repository/maven-public/")
-}
-
-dependencies {
-    testImplementation("dev.demeng.pluginbase:pluginbase-core:VERSION:test-fixtures")
-    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testImplementation("org.mockbukkit.mockbukkit:mockbukkit-v26.3:4.134.1")
-    testImplementation("io.papermc.paper:paper-api:26.3.build.277-stable")
-}
-
-tasks.test { useJUnitPlatform() }
-```
-
-Annotate a JUnit Jupiter class with `@PluginBaseTest` from `dev.demeng.pluginbase.testing` to load a fresh server and plugin for each test. Test methods, `@BeforeEach` and `@AfterEach` can receive `TestServerMock` and `BasePlugin` as parameters.
-
 ## Shade and Relocate PluginBase
 
 PluginBase must be shaded into your plugin JAR and relocated to avoid conflicts with other plugins that bundle it. Replace `com.example.myplugin.lib.pluginbase` with a package under your own namespace.
@@ -286,3 +263,26 @@ protected void enable() {
 | `colorScheme()` | `null` | 3-color scheme accessible as `&p`, `&s`, `&t` in any colorized text |
 | `dateTimeFormat()` | `"MMMM dd yyyy HH:mm z"` | [`DateTimeFormatter`](../core-features/utilities.md#timestamp-formatting-and-conversion) pattern for combined date/time strings |
 | `dateFormat()` | `"MMMM dd yyyy"` | `DateTimeFormatter` pattern for date-only strings |
+
+## Test with MockBukkit
+
+For a fresh server and plugin per test, annotate a JUnit Jupiter class with `@PluginBaseTest` from `dev.demeng.pluginbase.testing`. Test methods, `@BeforeEach` and `@AfterEach` can take `TestServerMock` and `BasePlugin` parameters.
+
+Use the same `VERSION` as your core dependency. The `test-fixtures` classifier requires explicit dependencies on JUnit, MockBukkit and the matching Paper API.
+
+```kotlin
+repositories {
+    mavenCentral()
+    maven("https://repo.papermc.io/repository/maven-public/")
+}
+
+dependencies {
+    testImplementation("dev.demeng.pluginbase:pluginbase-core:VERSION:test-fixtures")
+    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("org.mockbukkit.mockbukkit:mockbukkit-v26.3:4.134.1")
+    testImplementation("io.papermc.paper:paper-api:26.3.build.277-stable")
+}
+
+tasks.test { useJUnitPlatform() }
+```

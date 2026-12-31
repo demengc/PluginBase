@@ -40,10 +40,8 @@ phase, etc.).
 
 ### pluginbase-sql
 
-The [SQL module](docs/optional-modules/sql.md) provides [HikariCP](https://github.com/brettwooldridge/HikariCP)
-connection pools for MySQL, MariaDB and PostgreSQL. Run prepared statements, read generated
-keys and group operations in a transaction. Synchronous calls throw SQL errors and asynchronous
-calls report them through the returned promise.
+The [SQL module](docs/optional-modules/sql.md) supports prepared statements, transactions and
+async queries using [HikariCP](https://github.com/brettwooldridge/HikariCP) connection pools.
 
 ### pluginbase-mongo
 
