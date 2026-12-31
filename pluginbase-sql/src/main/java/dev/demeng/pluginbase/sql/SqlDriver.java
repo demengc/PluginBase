@@ -34,7 +34,7 @@ import java.time.Duration;
  * Driver-specific configurations for {@link Sql#open}. Supply the selected JDBC driver at runtime.
  */
 public enum SqlDriver {
-  MYSQL(Sql.MYSQL_DRIVER, "jdbc:mysql://"),
+  MYSQL("com.mysql.cj.jdbc.Driver", "jdbc:mysql://"),
   MARIADB("org.mariadb.jdbc.Driver", "jdbc:mariadb://"),
   POSTGRESQL("org.postgresql.Driver", "jdbc:postgresql://");
 
@@ -44,6 +44,11 @@ public enum SqlDriver {
   SqlDriver(final String driver, final String prefix) {
     this.driver = driver;
     this.prefix = prefix;
+  }
+
+  /** Uses a 10-second connect timeout and a 30-second socket timeout. */
+  public HikariConfig createConfig(final SqlCredentials credentials) {
+    return createConfig(credentials, Duration.ofSeconds(10), Duration.ofSeconds(30));
   }
 
   /**
@@ -70,7 +75,7 @@ public enum SqlDriver {
     config.setPassword(credentials.getPassword());
     final boolean ssl = credentials.isSsl();
     switch (this) {
-      case MYSQL -> Sql.configureMySql(config, ssl);
+      case MYSQL -> configureMySql(config, ssl);
       case MARIADB -> config.addDataSourceProperty("sslMode", ssl ? "verify-full" : "allow");
       case POSTGRESQL -> {
         if (ssl) {
@@ -117,11 +122,34 @@ public enum SqlDriver {
     if (this == POSTGRESQL) {
       return true;
     }
+    // MariaDB uses the raw name at the end of the URL, which Hikari trims.
+    if (this == MARIADB && database.charAt(database.length() - 1) <= ' ') {
+      return false;
+    }
     // MySQL Connector/J trims the decoded database name.
     return !database.contains("?")
         && !database.contains("/")
         && !database.contains("#")
         && (this != MYSQL || database.equals(database.trim()));
+  }
+
+  private static void configureMySql(final HikariConfig config, final boolean ssl) {
+    config.addDataSourceProperty("characterEncoding", "utf8");
+    config.addDataSourceProperty("cachePrepStmts", "true");
+    config.addDataSourceProperty("prepStmtCacheSize", "250");
+    config.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");
+    config.addDataSourceProperty("useServerPrepStmts", "true");
+    config.addDataSourceProperty("useLocalSessionState", "true");
+    config.addDataSourceProperty("rewriteBatchedStatements", "true");
+    config.addDataSourceProperty("cacheResultSetMetadata", "true");
+    config.addDataSourceProperty("cacheServerConfiguration", "true");
+    config.addDataSourceProperty("elideSetAutoCommits", "true");
+    config.addDataSourceProperty("maintainTimeStats", "false");
+    config.addDataSourceProperty("alwaysSendSetIsolation", "false");
+    config.addDataSourceProperty("cacheCallableStmts", "true");
+    if (ssl) {
+      config.addDataSourceProperty("sslMode", "VERIFY_IDENTITY");
+    }
   }
 
   private String url(final SqlCredentials credentials) {

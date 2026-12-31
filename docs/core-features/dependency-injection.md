@@ -14,7 +14,7 @@ description: Simple DI system for managing class dependencies with constructor i
 @Override
 protected DependencyContainer configureDependencies() {
     // Create instances
-    Sql sql = new Sql(null, null, credentials);
+    Sql sql = Sql.open(SqlDriver.MYSQL, credentials);
     DataStorage storage = new MySQLStorage(sql);
 
     // Register dependencies
@@ -58,13 +58,13 @@ PlayerManager manager = plugin.getDependencyContainer().getInstance(PlayerManage
 
 ## Example with SQL storage
 
-The storage methods below use synchronous, [best-effort SQL](../optional-modules/sql.md#best-effort-and-strict-modes). Run them [off the server thread](schedulers.md). For player data, prefer strict queries so a database error can't be mistaken for a missing player.
+Run these [synchronous SQL operations](../optional-modules/sql.md#executing-statements) [off the server thread](schedulers.md). A missing player yields an empty `Optional`. A database failure throws `SQLException`, which the caller can handle separately.
 
 ```java
 // Interface
 public interface DataStorage {
-    void save(UUID uuid, PlayerData data);
-    PlayerData load(UUID uuid);
+    void save(UUID uuid, PlayerData data) throws SQLException;
+    Optional<PlayerData> load(UUID uuid) throws SQLException;
 }
 
 // Implementation
@@ -76,19 +76,22 @@ public class MySQLStorage implements DataStorage {
     }
 
     @Override
-    public void save(UUID uuid, PlayerData data) {
-        sql.execute("INSERT INTO players VALUES (?, ?)", stmt -> {
-            stmt.setString(1, uuid.toString());
-            stmt.setString(2, data.serialize());
-        });
+    public void save(UUID uuid, PlayerData data) throws SQLException {
+        String serialized = data.serialize();
+        sql.execute("INSERT INTO players (uuid, data) VALUES (?, ?) "
+            + "ON DUPLICATE KEY UPDATE data = ?", stmt -> {
+                stmt.setString(1, uuid.toString());
+                stmt.setString(2, serialized);
+                stmt.setString(3, serialized);
+            });
     }
 
     @Override
-    public PlayerData load(UUID uuid) {
-        return sql.query("SELECT * FROM players WHERE uuid = ?",
+    public Optional<PlayerData> load(UUID uuid) throws SQLException {
+        return sql.query("SELECT data FROM players WHERE uuid = ?",
             stmt -> stmt.setString(1, uuid.toString()),
             rs -> rs.next() ? PlayerData.deserialize(rs.getString("data")) : null
-        ).orElse(null);
+        );
     }
 }
 
@@ -101,7 +104,7 @@ public class PlayerManager {
         this.storage = storage;
     }
 
-    public void savePlayer(UUID uuid, PlayerData data) {
+    public void savePlayer(UUID uuid, PlayerData data) throws SQLException {
         storage.save(uuid, data);
     }
 }
@@ -110,7 +113,7 @@ public class PlayerManager {
 public class MyPlugin extends BasePlugin {
     @Override
     protected DependencyContainer configureDependencies() {
-        Sql sql = new Sql(null, null, credentials);
+        Sql sql = Sql.open(SqlDriver.MYSQL, credentials);
         DataStorage storage = new MySQLStorage(sql);
 
         return DependencyInjection.builder()

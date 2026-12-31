@@ -50,9 +50,8 @@ public final class SqlCredentials {
   @NonNull @ToString.Exclude private final String password;
 
   /**
-   * Whether to require TLS and verify the server's identity. The {@link Sql} constructor configures
-   * this for MySQL Connector/J 8.0.13 or newer. Use {@link SqlDriver} for MariaDB and PostgreSQL.
-   * When false, plaintext connections are possible.
+   * Whether the selected {@link SqlDriver} must require TLS and verify the server's identity. When
+   * false, plaintext connections are possible.
    */
   private final boolean ssl;
 

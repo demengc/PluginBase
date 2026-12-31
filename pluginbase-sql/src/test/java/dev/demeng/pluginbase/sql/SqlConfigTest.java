@@ -18,8 +18,6 @@ import org.mockito.ArgumentCaptor;
 
 class SqlConfigTest {
 
-  private static final String DRIVER = "org.h2.Driver";
-
   @Test
   void createConfig_withoutCredentials_onlySetsPoolDefaults() {
     final HikariConfig config = Sql.createConfig();
@@ -80,47 +78,32 @@ class SqlConfigTest {
   }
 
   @Test
-  void createConfig_withSsl_requiresVerifiedTls() {
-    final HikariConfig config =
-        Sql.createConfig(
-            DRIVER, null, SqlCredentials.of("db.example.com", 3306, "mc", "user", "pass", true));
-
-    assertThat(config.getDataSourceProperties()).containsEntry("sslMode", "VERIFY_IDENTITY");
-  }
-
-  @Test
-  void createConfig_withoutSsl_leavesTlsToDriverDefault() {
-    final HikariConfig config =
-        Sql.createConfig(DRIVER, null, SqlCredentials.of("localhost", 3306, "mc", "user", "pass"));
-
-    assertThat(config.getJdbcUrl()).isEqualTo("jdbc:mysql://localhost:3306/mc");
-    assertThat(config.getDataSourceProperties()).doesNotContainKey("sslMode");
+  void openUsesDefaultDriverTimeoutsAndEncodedUrl() {
+    final SqlCredentials credentials = SqlCredentials.of("::1", 3306, "mc+prod", "user", "pass");
+    final HikariConfig config = spy(Sql.createConfig());
+    doNothing().when(config).setDriverClassName(anyString());
+    try (var sql = mockStatic(Sql.class)) {
+      sql.when(Sql::createConfig).thenReturn(config);
+      sql.when(() -> Sql.open(SqlDriver.MYSQL, credentials)).thenCallRealMethod();
+      Sql.open(SqlDriver.MYSQL, credentials);
+      sql.verify(() -> Sql.open(config));
+    }
+    assertThat(config.getJdbcUrl()).isEqualTo("jdbc:mysql://[::1]:3306/mc%2Bprod");
+    assertThat(config.getDataSourceProperties())
+        .containsEntry("connectTimeout", "10000")
+        .containsEntry("socketTimeout", "30000");
   }
 
   @Test
   void mysqlConfigKeepsMySqlOptimizationsAndUsesMillisecondTimeouts() {
     final HikariConfig config = driverConfig(SqlDriver.MYSQL, "mc", true);
-    verify(config).setDriverClassName(Sql.MYSQL_DRIVER);
+    verify(config).setDriverClassName("com.mysql.cj.jdbc.Driver");
     assertThat(config.getJdbcUrl()).isEqualTo("jdbc:mysql://[::1]:5432/mc");
     assertThat(config.getDataSourceProperties())
         .containsEntry("connectTimeout", "500")
         .containsEntry("socketTimeout", "20000")
         .containsEntry("sslMode", "VERIFY_IDENTITY")
         .containsEntry("cachePrepStmts", "true");
-  }
-
-  @Test
-  void legacyUrlsKeepEscapedDatabaseNamesWhileMysqlDriverAcceptsRawNames() {
-    final SqlCredentials credentials =
-        SqlCredentials.of("[::1]", 5432, "mc%2Bprod", "user", "pass");
-    final String url = "jdbc:mysql://[::1]:5432/mc%2Bprod";
-    assertThat(Sql.createConfig(DRIVER, null, credentials).getJdbcUrl()).isEqualTo(url);
-    assertThat(Sql.createConfig(DRIVER, Sql.DEFAULT_JDBC_URL, credentials).getJdbcUrl())
-        .isEqualTo(url);
-    final String custom = Sql.DEFAULT_JDBC_URL + "?connectTimeout=500";
-    assertThat(Sql.createConfig(DRIVER, custom, credentials).getJdbcUrl())
-        .isEqualTo(url + "?connectTimeout=500");
-    assertThat(driverConfig(SqlDriver.MYSQL, "mc+prod", false).getJdbcUrl()).isEqualTo(url);
   }
 
   @Test
@@ -142,6 +125,18 @@ class SqlConfigTest {
     final SqlCredentials credentials = SqlCredentials.of("db", 3306, "mc#other", "user", "pass");
     assertThatThrownBy(
             () -> SqlDriver.MYSQL.createConfig(credentials, Duration.ZERO, Duration.ZERO))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("Invalid database name");
+  }
+
+  @Test
+  void mariaDbRejectsDatabaseSuffixesThatHikariWouldTrimFromTheRawUrl() {
+    assertThat(SqlDriver.MARIADB.isValidDatabase("mc ")).isFalse();
+    assertThat(SqlDriver.MARIADB.isValidDatabase("mc\t")).isFalse();
+    assertThat(SqlDriver.MARIADB.isValidDatabase(" mc prod")).isTrue();
+    assertThat(SqlDriver.POSTGRESQL.isValidDatabase("mc ")).isTrue();
+    final SqlCredentials credentials = SqlCredentials.of("db", 3306, "mc ", "user", "pass");
+    assertThatThrownBy(() -> SqlDriver.MARIADB.createConfig(credentials))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessage("Invalid database name");
   }

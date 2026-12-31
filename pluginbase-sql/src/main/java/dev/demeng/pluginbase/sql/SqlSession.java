@@ -26,27 +26,35 @@ package dev.demeng.pluginbase.sql;
 
 import be.bendem.sqlstreams.util.SqlConsumer;
 import be.bendem.sqlstreams.util.SqlFunction;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Optional;
 import org.intellij.lang.annotations.Language;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Strict statements on a caller-owned connection, including one supplied by {@link
- * ISql#transaction}. Each call closes its statement and results and propagates failures. The caller
- * controls auto-commit, commit, rollback and connection lifetime.
+ * Synchronous access to one transaction's connection. Use the session only inside the callback. The
+ * pool manages commit, rollback and connection lifetime.
  */
-public final class SqlStatements {
+public final class SqlSession implements SqlExecutor {
 
-  private SqlStatements() {}
+  private final Connection connection;
 
-  /** Executes a statement, discarding any results. */
-  public static void execute(
-      final Connection connection,
-      @Language("SQL") final String sql,
-      final SqlConsumer<PreparedStatement> preparer)
+  SqlSession(final Connection connection) {
+    this.connection = connection;
+  }
+
+  /** Returns the current connection for direct JDBC work. Leave it open with auto-commit off. */
+  public Connection getConnection() {
+    return connection;
+  }
+
+  @Override
+  public void execute(
+      @Language("SQL") final String sql, final SqlConsumer<PreparedStatement> preparer)
       throws SQLException {
     try (final PreparedStatement statement = connection.prepareStatement(sql)) {
       preparer.accept(statement);
@@ -54,26 +62,23 @@ public final class SqlStatements {
     }
   }
 
-  /** Returns the handler's value, including null. The handler advances the result set itself. */
-  public static <R extends @Nullable Object> R query(
-      final Connection connection,
+  @Override
+  public <R> Optional<R> query(
       @Language("SQL") final String sql,
       final SqlConsumer<PreparedStatement> preparer,
-      final SqlFunction<ResultSet, R> handler)
+      final SqlFunction<ResultSet, @Nullable R> handler)
       throws SQLException {
     try (final PreparedStatement statement = connection.prepareStatement(sql)) {
       preparer.accept(statement);
       try (final ResultSet result = statement.executeQuery()) {
-        return handler.apply(result);
+        return Optional.ofNullable(handler.apply(result));
       }
     }
   }
 
-  /** Returns the driver's update count, including zero when no rows matched. */
-  public static int update(
-      final Connection connection,
-      @Language("SQL") final String sql,
-      final SqlConsumer<PreparedStatement> preparer)
+  @Override
+  public int update(
+      @Language("SQL") final String sql, final SqlConsumer<PreparedStatement> preparer)
       throws SQLException {
     try (final PreparedStatement statement = connection.prepareStatement(sql)) {
       preparer.accept(statement);
@@ -81,15 +86,8 @@ public final class SqlStatements {
     }
   }
 
-  /**
-   * Inserts one row and requests its generated numeric key by column name.
-   *
-   * @param keyColumn The generated column name as stored in the database
-   * @throws SQLException if execution fails or the driver does not report exactly one affected row
-   *     and one non-null key in a single column
-   */
-  public static long insertReturningKey(
-      final Connection connection,
+  @Override
+  public long insertReturningKey(
       @Language("SQL") final String sql,
       final String keyColumn,
       final SqlConsumer<PreparedStatement> preparer)
@@ -108,12 +106,38 @@ public final class SqlStatements {
         if (!keys.next() || keys.getMetaData().getColumnCount() != 1) {
           throw new SQLException("Expected one generated key column in one row");
         }
-        final long key = keys.getLong(1);
-        if (keys.wasNull() || keys.next()) {
-          throw new SQLException("Expected one non-null generated key");
+        final Object key = keys.getObject(1);
+        if (!(key instanceof Number number) || keys.next()) {
+          throw new SQLException("Expected one non-null numeric generated key");
         }
-        return key;
+        // JDBC getLong can silently round or truncate a key.
+        try {
+          if (number instanceof Long || number instanceof Integer) {
+            return number.longValue();
+          }
+          if (number instanceof Float || number instanceof Double) {
+            return new BigDecimal(number.doubleValue()).longValueExact();
+          }
+          return new BigDecimal(number.toString()).longValueExact();
+        } catch (final ArithmeticException | NumberFormatException ex) {
+          throw new SQLException("Generated key must be an exact long", ex);
+        }
       }
+    }
+  }
+
+  @Override
+  public int[] executeBatch(final BatchBuilder builder) throws SQLException {
+    if (builder.getHandlers().isEmpty()) {
+      return new int[0];
+    }
+    try (final PreparedStatement statement = connection.prepareStatement(builder.getStatement())) {
+      for (final SqlConsumer<PreparedStatement> handler : builder.getHandlers()) {
+        statement.clearParameters();
+        handler.accept(statement);
+        statement.addBatch();
+      }
+      return statement.executeBatch();
     }
   }
 }

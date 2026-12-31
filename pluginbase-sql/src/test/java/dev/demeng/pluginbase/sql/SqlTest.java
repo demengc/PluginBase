@@ -42,7 +42,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 
-class SqlStrictTest {
+class SqlTest {
 
   private static final String INSERT = "INSERT INTO players (id, name) VALUES (?, ?)";
 
@@ -70,7 +70,7 @@ class SqlStrictTest {
       config.setJdbcUrl("jdbc:h2:mem:" + UUID.randomUUID());
       config.setMaximumPoolSize(2);
       sql = Sql.open(config);
-      sql.executeStrict("CREATE TABLE players (id INT PRIMARY KEY, name VARCHAR(16) NOT NULL)");
+      sql.execute("CREATE TABLE players (id INT PRIMARY KEY, name VARCHAR(16) NOT NULL)");
     }
 
     @AfterEach
@@ -79,7 +79,7 @@ class SqlStrictTest {
     }
 
     private int countRows() throws SQLException {
-      return sql.queryStrict(
+      return sql.query(
               "SELECT COUNT(*) FROM players",
               rs -> {
                 rs.next();
@@ -89,78 +89,106 @@ class SqlStrictTest {
     }
 
     @Test
-    void callerOwnsTheTransactionAcrossStatements() throws SQLException {
-      sql.executeStrict(
+    void sessionSharesConnectionAcrossStatementsAndCommitsTheResult() throws SQLException {
+      sql.execute(
           "CREATE TABLE items (owner_id BIGINT DEFAULT 42, id BIGINT GENERATED ALWAYS AS IDENTITY,"
               + " name VARCHAR)");
-      try (final Connection connection = sql.getConnection()) {
-        connection.setAutoCommit(false);
-        final long id =
-            SqlStatements.insertReturningKey(
-                connection,
-                "INSERT INTO items (name) VALUES (?)",
-                "id",
-                stmt -> stmt.setString(1, "a"));
-        assertThat(id).isOne();
-        final String update = "UPDATE items SET name = 'b' WHERE id = ?";
-        assertThat(SqlStatements.update(connection, update, stmt -> stmt.setLong(1, id))).isOne();
-        assertThat(SqlStatements.update(connection, update, stmt -> stmt.setLong(1, id + 1)))
-            .isZero();
-        final String name =
-            SqlStatements.query(
-                connection,
-                "SELECT name FROM items WHERE id = ?",
-                stmt -> stmt.setLong(1, id),
-                rs -> rs.next() ? rs.getString(1) : null);
-        assertThat(name).isEqualTo("b");
-        assertThat(connection.getAutoCommit()).isFalse();
-        connection.rollback();
-      }
-      assertThat(sql.queryStrict("SELECT * FROM items", ResultSet::next)).contains(false);
+      final long id =
+          sql.transaction(session -> {
+            final Connection connection = session.getConnection();
+            assertThat(connection.getAutoCommit()).isFalse();
+            final long key =
+                session.insertReturningKey(
+                    "INSERT INTO items (name) VALUES (?)", "id", stmt -> stmt.setString(1, "a"));
+            assertThat(
+                    session.update(
+                        "UPDATE items SET name = 'b' WHERE id = ?", stmt -> stmt.setLong(1, key)))
+                .isOne();
+            assertThat(session.update("UPDATE items SET name = 'c' WHERE id = 0")).isZero();
+            assertThat(
+                    session.query(
+                        "SELECT name FROM items", rs -> rs.next() ? rs.getString(1) : null))
+                .contains("b");
+            assertThat(
+                    session.query(
+                        "SELECT name FROM items WHERE id = ?",
+                        stmt -> stmt.setLong(1, key + 1),
+                        rs -> rs.next() ? rs.getString(1) : null))
+                .isEmpty();
+            assertThat(session.getConnection()).isSameAs(connection);
+            return key;
+          });
+      assertThat(id).isOne();
+      assertThat(sql.query("SELECT * FROM items", ResultSet::next)).contains(true);
+    }
+
+    @Test
+    void poolReturnsGeneratedKeysAndUpdateCounts() throws Exception {
+      sql.execute("CREATE TABLE items (id BIGINT GENERATED ALWAYS AS IDENTITY, name VARCHAR)");
+      final String insert = "INSERT INTO items (name) VALUES (?)";
+      assertThat(sql.insertReturningKey(insert, "id", ps -> ps.setString(1, "a"))).isOne();
+      assertThat(
+              sql.insertReturningKeyAsync(insert, "id", ps -> ps.setString(1, "b"))
+                  .get(10, TimeUnit.SECONDS))
+          .isEqualTo(2L);
+      assertThat(
+              sql.insertReturningKeyAsync("INSERT INTO items (name) VALUES ('c')", "id")
+                  .get(10, TimeUnit.SECONDS))
+          .isEqualTo(3L);
+      assertThat(
+              sql.updateAsync("DELETE FROM items WHERE id = ?", ps -> ps.setLong(1, 1))
+                  .get(10, TimeUnit.SECONDS))
+          .isOne();
+      assertThat(sql.updateAsync("DELETE FROM items").get(10, TimeUnit.SECONDS)).isEqualTo(2);
+      assertThat(sql.update("DELETE FROM items")).isZero();
+    }
+
+    @Test
+    void asyncTransactionReturnsTheFullKeyAfterCommit() throws Exception {
+      sql.execute("CREATE TABLE items (id DECIMAL(19) DEFAULT 9223372036854775807, name VARCHAR)");
+      final Promise<Long> id =
+          sql.transactionAsync(
+              session -> session.insertReturningKey("INSERT INTO items (name) VALUES ('a')", "id"));
+      assertThat(id.get(10, TimeUnit.SECONDS)).isEqualTo(Long.MAX_VALUE);
+      assertThat(sql.queryAsync("SELECT * FROM items", ResultSet::next).get(10, TimeUnit.SECONDS))
+          .contains(true);
     }
 
     @Test
     void multipleInsertedRowsRollBackTheTransaction() throws SQLException {
-      sql.executeStrict(
-          "CREATE TABLE items (id BIGINT GENERATED ALWAYS AS IDENTITY, name VARCHAR)");
+      sql.execute("CREATE TABLE items (id BIGINT GENERATED ALWAYS AS IDENTITY, name VARCHAR)");
       assertThatThrownBy(() ->
-              sql.transaction(connection ->
-                  SqlStatements.insertReturningKey(
-                      connection,
-                      "INSERT INTO items (name) VALUES ('a'), ('b')",
-                      "id",
-                      stmt -> {})))
+              sql.transaction(session ->
+                  session.insertReturningKey("INSERT INTO items (name) VALUES ('a'), ('b')", "id")))
           .isInstanceOf(SQLException.class)
           .hasMessageContaining("Expected one inserted row, got 2");
-      assertThat(sql.queryStrict("SELECT * FROM items", ResultSet::next)).contains(false);
+      assertThat(sql.query("SELECT * FROM items", ResultSet::next)).contains(false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NULL", "'123'", "1.5", "9223372036854775808"})
+    void invalidGeneratedKeyFailsAndRollsBackPoolInsert(final String key) throws SQLException {
+      final String type = key.startsWith("'") ? "VARCHAR" : "DECIMAL(22, 1)";
+      sql.execute("CREATE TABLE items (id " + type + " DEFAULT " + key + ", name VARCHAR)");
+      final String insert = "INSERT INTO items (name) VALUES ('a')";
+      assertThatThrownBy(() -> sql.insertReturningKey(insert, "id"))
+          .isInstanceOf(SQLException.class);
+      assertThat(failureOf(sql.insertReturningKeyAsync(insert, "id")))
+          .isInstanceOf(SQLException.class);
+      assertThat(sql.query("SELECT * FROM items", ResultSet::next)).contains(false);
     }
 
     @Test
-    void nullGeneratedKeyFailsTheTransaction() throws SQLException {
-      sql.executeStrict("CREATE TABLE items (id BIGINT, name VARCHAR)");
-      assertThatThrownBy(() ->
-              sql.transaction(connection ->
-                  SqlStatements.insertReturningKey(
-                      connection,
-                      "INSERT INTO items (name) VALUES (?)",
-                      "id",
-                      stmt -> stmt.setString(1, "a"))))
-          .isInstanceOf(SQLException.class)
-          .hasMessageContaining("non-null generated key");
-      assertThat(sql.queryStrict("SELECT * FROM items", ResultSet::next)).contains(false);
-    }
-
-    @Test
-    void queryStrictReturnsEmptyOnlyWhenHandlerReturnsNull() throws SQLException {
-      sql.executeStrict(INSERT, row(1, "alice"));
+    void queryReturnsEmptyOnlyWhenHandlerReturnsNull() throws SQLException {
+      sql.execute(INSERT, row(1, "alice"));
 
       final Optional<String> found =
-          sql.queryStrict(
+          sql.query(
               "SELECT name FROM players WHERE id = ?",
               stmt -> stmt.setInt(1, 1),
               rs -> rs.next() ? rs.getString(1) : null);
       final Optional<String> missing =
-          sql.queryStrict(
+          sql.query(
               "SELECT name FROM players WHERE id = ?",
               stmt -> stmt.setInt(1, 2),
               rs -> rs.next() ? rs.getString(1) : null);
@@ -173,29 +201,28 @@ class SqlStrictTest {
     void prepareFailurePropagates() {
       final String badSql = "INSERT INTO missing_table (id) VALUES (1)";
 
-      assertThatThrownBy(() -> sql.executeStrict(badSql)).isInstanceOf(SQLException.class);
-      assertThat(failureOf(sql.executeStrictAsync(badSql))).isInstanceOf(SQLException.class);
-      assertThat(failureOf(sql.queryStrictAsync("SELECT * FROM missing_table", rs -> 1)))
+      assertThatThrownBy(() -> sql.execute(badSql)).isInstanceOf(SQLException.class);
+      assertThat(failureOf(sql.executeAsync(badSql))).isInstanceOf(SQLException.class);
+      assertThat(failureOf(sql.queryAsync("SELECT * FROM missing_table", rs -> 1)))
           .isInstanceOf(SQLException.class);
     }
 
     @Test
     void executeFailurePropagates() throws SQLException {
-      sql.executeStrict(INSERT, row(1, "alice"));
+      sql.execute(INSERT, row(1, "alice"));
 
-      assertThatThrownBy(() -> sql.executeStrict(INSERT, row(1, "bob")))
-          .isInstanceOf(SQLException.class);
-      assertThat(failureOf(sql.executeStrictAsync(INSERT, row(1, "bob"))))
+      assertThatThrownBy(() -> sql.execute(INSERT, row(1, "bob"))).isInstanceOf(SQLException.class);
+      assertThat(failureOf(sql.executeAsync(INSERT, row(1, "bob"))))
           .isInstanceOf(SQLException.class);
     }
 
     @Test
     void mapperFailurePropagates() throws SQLException {
-      sql.executeStrict(INSERT, row(1, "alice"));
+      sql.execute(INSERT, row(1, "alice"));
       final String query = "SELECT name FROM players WHERE id = ?";
 
       assertThatThrownBy(() ->
-              sql.queryStrict(
+              sql.query(
                   query,
                   stmt -> stmt.setInt(1, 1),
                   rs -> {
@@ -205,7 +232,7 @@ class SqlStrictTest {
           .isInstanceOf(SQLException.class);
       assertThat(
               failureOf(
-                  sql.queryStrictAsync(
+                  sql.queryAsync(
                       query,
                       stmt -> stmt.setInt(1, 1),
                       rs -> {
@@ -216,16 +243,16 @@ class SqlStrictTest {
     }
 
     @Test
-    void strictBatchCommitsAllEntriesAndReturnsUpdateCounts() throws SQLException {
+    void batchCommitsAllEntriesAndReturnsUpdateCounts() throws SQLException {
       final BatchBuilder batch =
           sql.batch(INSERT).batch(row(1, "alice")).batch(row(2, "bob")).batch(row(3, "carol"));
 
-      assertThat(sql.executeBatchStrict(batch)).containsExactly(1, 1, 1);
+      assertThat(sql.executeBatch(batch)).containsExactly(1, 1, 1);
       assertThat(countRows()).isEqualTo(3);
     }
 
     @Test
-    void strictBatchRollsBackEarlierEntriesWhenOneFails() throws SQLException {
+    void batchRollsBackEarlierEntriesWhenOneFails() throws SQLException {
       final BatchBuilder batch =
           sql.batch(INSERT)
               .batch(row(1, "alice"))
@@ -233,22 +260,20 @@ class SqlStrictTest {
               .batch(row(1, "duplicate"))
               .batch(row(3, "carol"));
 
-      assertThatThrownBy(() -> sql.executeBatchStrict(batch))
-          .isInstanceOf(BatchUpdateException.class);
+      assertThatThrownBy(() -> sql.executeBatch(batch)).isInstanceOf(BatchUpdateException.class);
       assertThat(countRows()).isZero();
 
-      assertThat(failureOf(sql.executeBatchStrictAsync(batch)))
-          .isInstanceOf(BatchUpdateException.class);
+      assertThat(failureOf(sql.executeBatchAsync(batch))).isInstanceOf(BatchUpdateException.class);
       assertThat(countRows()).isZero();
     }
 
     @Test
-    void strictAsyncBatchRunsEntriesAsSubmitted() throws Exception {
+    void asyncBatchRunsEntriesAsSubmitted() throws Exception {
       final CountDownLatch bound = new CountDownLatch(1);
       final CountDownLatch changed = new CountDownLatch(1);
       final BatchBuilder batch = blockingBatch(bound, changed);
 
-      final Promise<int[]> result = sql.executeBatchStrictAsync(batch);
+      final Promise<int[]> result = sql.executeBatchAsync(batch);
       changeWhileRunning(batch, bound, changed);
 
       assertThat(result.get(10, TimeUnit.SECONDS)).containsExactly(1, 1);
@@ -256,16 +281,53 @@ class SqlStrictTest {
     }
 
     @Test
-    void bestEffortAsyncBatchRunsEntriesAsSubmitted() throws Exception {
-      final CountDownLatch bound = new CountDownLatch(1);
-      final CountDownLatch changed = new CountDownLatch(1);
-      final BatchBuilder batch = blockingBatch(bound, changed);
+    void sessionBatchesJoinTheTransactionAndRollBackWithOtherWrites() throws SQLException {
+      final SQLException failure = new SQLException("abort");
+      assertThat(
+              failureOf(
+                  sql.transactionAsync(session -> {
+                    session.execute(INSERT, row(1, "alice"));
+                    final BatchBuilder batch = session.batch(INSERT).batch(row(2, "bob"));
+                    assertThat(batch.execute()).containsExactly(1);
+                    assertThat(session.executeBatch(batch.reset().batch(row(3, "carol"))))
+                        .containsExactly(1);
+                    session.execute("DELETE FROM players WHERE id = 1");
+                    assertThat(
+                            session.query(
+                                "SELECT COUNT(*) FROM players",
+                                rs -> {
+                                  rs.next();
+                                  return rs.getInt(1);
+                                }))
+                        .contains(2);
+                    throw failure;
+                  })))
+          .isSameAs(failure);
+      assertThat(countRows()).isZero();
+    }
 
-      final Promise<Void> result = sql.executeBatchAsync(batch);
-      changeWhileRunning(batch, bound, changed);
+    @Test
+    void batchWithoutParametersRunsOncePerEntryAndCanBeReset() throws SQLException {
+      sql.execute("CREATE TABLE items (id BIGINT GENERATED ALWAYS AS IDENTITY)");
+      final BatchBuilder batch = sql.batch("INSERT INTO items DEFAULT VALUES");
+      assertThat(batch.batch().batch().execute()).containsExactly(1, 1);
+      assertThat(batch.reset().execute()).isEmpty();
+      assertThat(
+              sql.query(
+                  "SELECT COUNT(*) FROM items",
+                  rs -> {
+                    rs.next();
+                    return rs.getInt(1);
+                  }))
+          .contains(2);
+    }
 
-      result.get(10, TimeUnit.SECONDS);
-      assertThat(names()).containsExactly("alice", "bob");
+    @Test
+    void batchEntriesMustBindTheirOwnParameters() throws SQLException {
+      final BatchBuilder batch =
+          sql.batch(INSERT).batch(row(1, "alice")).batch(stmt -> stmt.setInt(1, 2));
+      assertThatThrownBy(batch::execute).isInstanceOf(SQLException.class);
+      assertThat(countRows()).isZero();
     }
 
     /**
@@ -295,7 +357,7 @@ class SqlStrictTest {
     }
 
     private List<String> names() throws SQLException {
-      return sql.queryStrict(
+      return sql.query(
               "SELECT name FROM players ORDER BY id",
               rs -> {
                 final List<String> names = new ArrayList<>();
@@ -312,11 +374,8 @@ class SqlStrictTest {
       final IllegalStateException failure = new IllegalStateException("boom");
 
       assertThatThrownBy(() ->
-              sql.transaction(connection -> {
-                try (PreparedStatement stmt = connection.prepareStatement(INSERT)) {
-                  row(1, "alice").accept(stmt);
-                  stmt.execute();
-                }
+              sql.transaction(session -> {
+                session.execute(INSERT, row(1, "alice"));
                 throw failure;
               }))
           .isSameAs(failure);
@@ -355,12 +414,9 @@ class SqlStrictTest {
           }) {
         final SQLException failure = new SQLException("work failed");
         assertThatThrownBy(() ->
-                pool.transaction(connection -> {
-                  assertThat(mockingDetails(connection).isMock()).isEqualTo(wrapped);
-                  try (PreparedStatement stmt = connection.prepareStatement(INSERT)) {
-                    row(1, "alice").accept(stmt);
-                    stmt.execute();
-                  }
+                pool.transaction(session -> {
+                  assertThat(mockingDetails(session.getConnection()).isMock()).isEqualTo(wrapped);
+                  session.execute(INSERT, row(1, "alice"));
                   throw failure;
                 }))
             .isSameAs(failure)
@@ -373,6 +429,42 @@ class SqlStrictTest {
           assertThat(next.getAutoCommit()).isTrue();
           assertThat(next.unwrap(Connection.class)).isNotSameAs(broken);
         }
+      }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void failedAutoCommitRestoreEvictsAfterCommitOrRollback(final boolean commit)
+        throws SQLException {
+      final Connection broken = mock(Connection.class, delegatesTo(driverConnection()));
+      final SQLException restoreFailure = new SQLException("restore failed", "HY000");
+      doThrow(restoreFailure).when(broken).setAutoCommit(true);
+      try (final Sql pool = new Sql(singleConnectionPool(broken))) {
+        final SQLException workFailure = new SQLException("abort");
+        final Throwable thrown =
+            catchThrowable(() ->
+                pool.transaction(session -> {
+                  session.execute(INSERT, row(1, "alice"));
+                  if (!commit) {
+                    throw workFailure;
+                  }
+                  return null;
+                }));
+
+        assertThat(thrown).isSameAs(commit ? restoreFailure : workFailure);
+        assertThat(countRows()).isEqualTo(commit ? 1 : 0);
+        try (final Connection next = pool.getConnection()) {
+          assertThat(next.getAutoCommit()).isTrue();
+          assertThat(next.unwrap(Connection.class)).isNotSameAs(broken);
+        }
+        if (commit) {
+          assertThat(thrown.getSuppressed()).isEmpty();
+        } else {
+          assertThat(thrown.getSuppressed()).containsExactly(restoreFailure);
+        }
+        verify(broken).setAutoCommit(true);
+        pool.execute(INSERT, row(2, "bob"));
+        assertThat(countRows()).isEqualTo(commit ? 2 : 1);
       }
     }
 
@@ -406,9 +498,9 @@ class SqlStrictTest {
           final SQLException failure = new SQLException("work failed");
           final Throwable thrown =
               catchThrowable(() ->
-                  database.transaction(connection -> {
+                  database.transaction(session -> {
                     try (PreparedStatement stmt =
-                        connection.unwrap(Connection.class).prepareStatement(INSERT)) {
+                        session.getConnection().unwrap(Connection.class).prepareStatement(INSERT)) {
                       row(1, "alice").accept(stmt);
                       stmt.execute();
                     }
@@ -445,10 +537,10 @@ class SqlStrictTest {
       when(keys.next()).thenReturn(keyRows > 0, keyRows == 2, false);
       when(keys.getMetaData()).thenReturn(metadata);
       when(metadata.getColumnCount()).thenReturn(keyColumns);
-      when(keys.getLong(1)).thenReturn(42L);
+      when(keys.getObject(1)).thenReturn(42L);
 
       assertThatThrownBy(
-              () -> SqlStatements.insertReturningKey(connection, INSERT, "id", row(1, "alice")))
+              () -> new SqlSession(connection).insertReturningKey(INSERT, "id", row(1, "alice")))
           .isInstanceOf(SQLException.class)
           .hasMessageContaining("Expected one");
       verify(statement).close();
@@ -464,13 +556,12 @@ class SqlStrictTest {
       final SQLException failure = new SQLException("mapping failed");
 
       assertThatThrownBy(() ->
-              SqlStatements.query(
-                  connection,
-                  "SELECT 1",
-                  stmt -> {},
-                  rs -> {
-                    throw failure;
-                  }))
+              new SqlSession(connection)
+                  .query(
+                      "SELECT 1",
+                      rs -> {
+                        throw failure;
+                      }))
           .isSameAs(failure);
       verify(rows).close();
       verify(statement).close();
@@ -480,17 +571,37 @@ class SqlStrictTest {
     }
 
     @Test
+    void bindingFailureClosesPoolResourcesAndFailsPromise() throws SQLException {
+      final Connection connection = mock(Connection.class);
+      final PreparedStatement statement = mock(PreparedStatement.class);
+      when(source.getConnection()).thenReturn(connection);
+      when(connection.prepareStatement(INSERT)).thenReturn(statement);
+      final SQLException failure = new SQLException("binding failed");
+      assertThat(
+              failureOf(
+                  sql.updateAsync(
+                      INSERT,
+                      stmt -> {
+                        throw failure;
+                      })))
+          .isSameAs(failure);
+      final InOrder order = inOrder(statement, connection);
+      order.verify(statement).close();
+      order.verify(connection).close();
+    }
+
+    @Test
     void connectionAcquisitionFailurePropagates() throws SQLException {
       final SQLException unavailable = new SQLTransientConnectionException("pool exhausted");
       when(source.getConnection()).thenThrow(unavailable);
 
-      assertThatThrownBy(() -> sql.executeStrict("DELETE FROM players")).isSameAs(unavailable);
-      assertThatThrownBy(() -> sql.queryStrict("SELECT 1", rs -> 1)).isSameAs(unavailable);
-      assertThatThrownBy(() -> sql.executeBatchStrict(sql.batch(INSERT).batch(row(1, "alice"))))
+      assertThatThrownBy(() -> sql.execute("DELETE FROM players")).isSameAs(unavailable);
+      assertThatThrownBy(() -> sql.query("SELECT 1", rs -> 1)).isSameAs(unavailable);
+      assertThatThrownBy(() -> sql.executeBatch(sql.batch(INSERT).batch(row(1, "alice"))))
           .isSameAs(unavailable);
-      assertThat(failureOf(sql.executeStrictAsync("DELETE FROM players"))).isSameAs(unavailable);
-      assertThat(failureOf(sql.queryStrictAsync("SELECT 1", rs -> 1))).isSameAs(unavailable);
-      assertThat(failureOf(sql.transactionAsync(connection -> null))).isSameAs(unavailable);
+      assertThat(failureOf(sql.executeAsync("DELETE FROM players"))).isSameAs(unavailable);
+      assertThat(failureOf(sql.queryAsync("SELECT 1", rs -> 1))).isSameAs(unavailable);
+      assertThat(failureOf(sql.transactionAsync(session -> null))).isSameAs(unavailable);
     }
 
     @Test

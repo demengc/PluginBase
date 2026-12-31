@@ -1,482 +1,217 @@
 ---
-description: HikariCP-based SQL database module with connection pooling and async operations.
+description: Pooled JDBC statements, transactions and async operations with HikariCP.
 ---
 
 # SQL
 
-The `pluginbase-sql` module wraps [HikariCP 7.x](https://github.com/brettwooldridge/HikariCP) with preconfigured connection pooling, prepared statement helpers, batch operations, transactions, and async pool operations.
+`pluginbase-sql` wraps [HikariCP](https://github.com/brettwooldridge/HikariCP). Each `Sql` owns a connection pool. Reuse one pool across your plugin and run database work [off the server thread](../core-features/schedulers.md).
 
-Pool operations come in two modes: **best-effort**, which logs failures and carries on, and **strict**, which reports failures to you. Read [Best-effort and strict modes](#best-effort-and-strict-modes) before choosing one for player data.
+Synchronous calls propagate `SQLException`. Async calls return a `Promise` that fails with the original exception. This includes errors while borrowing a connection, binding parameters, executing a statement or reading results. PluginBase leaves failure handling and logging to you.
 
 ## Setup
 
-### Credentials
-
-`SqlCredentials` holds the connection details. Create one directly or load from a config section:
+Supply the JDBC driver for your database. If the server doesn't provide it, shade the driver into your plugin or use `libraries` in `plugin.yml` where supported.
 
 ```java
 SqlCredentials credentials = SqlCredentials.of(
-    "localhost",  // host
-    3306,         // port
-    "minecraft",  // database
-    "root",       // user
-    "password"    // password
-);
+    "db.example.com", 3306, "minecraft", "user", "password", true);
+Sql sql = Sql.open(SqlDriver.MYSQL, credentials);
 ```
 
-You can also load credentials from a Bukkit `ConfigurationSection` (expects keys `host`, `port`, `database`, `user`, `password` and `ssl` with sensible defaults):
+The last argument enables verified TLS. You can also load credentials from a Bukkit configuration section with keys `host`, `port`, `database`, `user`, `password` and `ssl`.
 
 ```java
 SqlCredentials credentials = SqlCredentials.of(getConfig().getConfigurationSection("database"));
+Sql sql = Sql.open(SqlDriver.POSTGRESQL, credentials);
 ```
+
+Set the port for the selected driver. The configuration section defaults to port 3306. Use a single host name or IP address and an unencoded database name. Check them with `driver.isValidHost(host)` and `driver.isValidDatabase(database)`. MySQL and MariaDB reject `#`, `?` and `/` in database names. MySQL also rejects surrounding whitespace. MariaDB rejects trailing ASCII whitespace because Hikari trims the raw JDBC URL. Pass literal spaces, plus signs and percent signs directly.
 
 ### Encryption
 
-With the default MySQL URL, the connection is encrypted only if the server offers TLS, and it **doesn't verify the server**, so an attacker who can intercept it can still read or change your data. That's fine for a database on the same machine or a trusted private network. To connect to a remote database, enable verified TLS by passing `true` as the last argument (or setting `ssl: true` in the config section):
+Enable `ssl` for remote connections. When omitted, it defaults to `false`, which allows plaintext connections. MySQL's default can encrypt traffic without verifying the server's identity.
 
-```java
-SqlCredentials credentials = SqlCredentials.of(
-    "db.example.com", 3306, "minecraft", "user", "password",
-    true  // ssl
-);
-```
-
-With `ssl` enabled, the MySQL configuration sets `sslMode=VERIFY_IDENTITY` (Connector/J 8.0.13 or newer). For MariaDB and PostgreSQL, use the [driver-specific configurations](#customizing-the-pool) below.
-
-### Creating a connection
-
-The `Sql` constructor accepts a driver class, JDBC URL, and credentials. Both driver and URL can be `null` to use the built-in defaults (`Sql.MYSQL_DRIVER` and `Sql.DEFAULT_JDBC_URL`).
-
-```java
-// Minimal setup (uses default MySQL driver and JDBC URL):
-Sql sql = new Sql(null, null, credentials);
-
-// Equivalent explicit setup:
-Sql sql = new Sql(Sql.MYSQL_DRIVER, Sql.DEFAULT_JDBC_URL, credentials);
-```
-
-`DEFAULT_JDBC_URL` is `jdbc:mysql://{host}:{port}/{database}`. The `Sql` constructor and `Sql.createConfig(driverClass, jdbcUrl, credentials)` replace these placeholders literally in both default and custom URLs. Supply any required escaping yourself. For example, use `mc%2Bprod` for the MySQL database `mc+prod`. With `SqlDriver.MYSQL.createConfig`, pass `mc+prod` directly and the driver configuration handles escaping.
-
-### Constants
-
-| Constant | Value |
-|---|---|
-| `Sql.MYSQL_DRIVER` | `com.mysql.cj.jdbc.Driver` |
-| `Sql.DEFAULT_JDBC_URL` | `jdbc:mysql://{host}:{port}/{database}` |
-
-### JDBC driver
-
-`pluginbase-sql` does not ship a JDBC driver. The default requires MySQL Connector/J (`com.mysql.cj.jdbc.Driver`). If your server doesn't supply the driver you need, shade it into your plugin or declare it under `libraries` in `plugin.yml` where supported.
+| Driver | With `ssl` enabled | With `ssl` disabled |
+|---|---|---|
+| `SqlDriver.MYSQL` | `sslMode=VERIFY_IDENTITY` (Connector/J 8.0.13 or newer) | Driver default |
+| `SqlDriver.MARIADB` | `sslMode=verify-full` | `sslMode=allow` (requires Connector/J 4 or newer) |
+| `SqlDriver.POSTGRESQL` | `sslmode=verify-full` with the JVM trust store | Driver default |
 
 ### Customizing the pool
 
-Use `SqlDriver.MYSQL`, `SqlDriver.MARIADB` or `SqlDriver.POSTGRESQL` to set the JDBC URL, TCP keepalive, TLS mode and driver timeouts. Supply the driver's port in the credentials.
-
-Use `driver.isValidHost(host)` and `driver.isValidDatabase(database)` to check configuration values before loading a driver or opening a pool. Supply one host name or IP address and a nonblank, unencoded database name. MySQL and MariaDB reject `#`, `?` and `/` in the database name. MySQL also rejects surrounding whitespace and preserves internal spaces, literal plus signs and percent signs.
+`Sql.open(driver, credentials)` uses `driver.createConfig(credentials)`. The driver defaults to a 10-second connect timeout and a 30-second socket read timeout. Hikari's separate timeout for borrowing a pooled connection defaults to 10 seconds.
 
 ```java
 var config = SqlDriver.POSTGRESQL.createConfig(
-    credentials, Duration.ofSeconds(10), Duration.ofSeconds(20));
-Sql sql = Sql.open(config);
-```
-
-The connect and socket timeouts round up to milliseconds for MySQL and MariaDB, or seconds for PostgreSQL. With `ssl` enabled, MariaDB and PostgreSQL use `verify-full`. PostgreSQL uses the JVM trust store. **`SqlDriver.MARIADB` requires MariaDB Connector/J 4 or newer** for `sslMode=allow` when `ssl` is disabled. The other drivers keep their defaults when `ssl` is disabled.
-
-`Sql.createConfig(null, null, credentials)` includes the constructor's MySQL defaults. For H2, use `Sql.createConfig()` to keep PluginBase's pool settings without MySQL properties.
-
-```java
-var config = Sql.createConfig();
-config.setJdbcUrl("jdbc:h2:mem:players");
+    credentials, Duration.ofSeconds(5), Duration.ofSeconds(20));
+config.setMaximumPoolSize(8);
 config.setConnectionTimeout(5_000);
 Sql sql = Sql.open(config);
 ```
 
-`Sql.open(config)` creates a pool without accessing Bukkit or adding settings. Leave auto-commit enabled and use [`sql.transaction(...)`](#transactions) for atomic writes. The shaded JAR uses `dev.demeng.pluginbase.sql.lib.hikari.HikariConfig`.
+Positive driver timeouts round up to milliseconds for MySQL and MariaDB, or seconds for PostgreSQL. Zero disables that timeout.
 
-## Best-effort and strict modes
+For another driver or a custom URL, `Sql.createConfig()` supplies just the pool settings. You can also pass your own Hikari configuration to `Sql.open(config)`. Leave auto-commit enabled.
 
-| | Best-effort | Strict |
-|---|---|---|
-| Methods | `execute`, `query`, `executeBatch` and their `*Async` variants | `executeStrict`, `queryStrict`, `executeBatchStrict`, `transaction` and their `*Async` variants |
-| On `SQLException` | Logged to the console, then swallowed | Thrown (sync), or the promise completes exceptionally (async). Not logged. |
-| Failed write | Looks exactly like a successful one | Fails |
-| Failed query | Returns `Optional.empty()`, the same as "no row found" | Fails. `Optional.empty()` only means your handler returned `null`. |
-| Batches | Not atomic, update counts discarded | One transaction, rollback attempted on failure, returns update counts |
+```java
+var config = Sql.createConfig();
+config.setJdbcUrl("jdbc:h2:mem:players");
+Sql sql = Sql.open(config);
+```
 
-Strict mode reports every failure along the way: acquiring a connection (for example, a pool timeout), preparing the statement, binding parameters, executing it, and an `SQLException` thrown by your result handler. In both modes, unchecked exceptions thrown by your preparer or handler are never swallowed.
-
-Best-effort mode suits fire-and-forget writes where losing an update is acceptable, such as statistics. Use strict mode for anything that loads or saves data you can't afford to lose. In particular, never treat an empty best-effort `query` result as "this player is new": if the database was briefly unreachable, that path creates default data, which then overwrites the real row on the next save.
-
-Strict async failures are not logged for you. Always attach a handler such as `exceptionallySync`, or the failure goes unnoticed.
+The published JAR relocates HikariCP to `dev.demeng.pluginbase.sql.lib.hikari` and SQL Streams to `dev.demeng.pluginbase.sql.lib.sqlstreams`. Use those packages for explicit imports of `HikariConfig`, `util.SqlConsumer` or `util.SqlFunction`. The examples use type inference.
 
 ## Executing statements
 
-`execute` runs any non-query SQL statement (INSERT, UPDATE, DELETE, CREATE TABLE, etc.). The second argument is a `SqlConsumer<PreparedStatement>` that binds parameters.
+Both `Sql` and `SqlSession` implement `SqlExecutor`. A helper that accepts `SqlExecutor` can run on either the pool or a transaction's connection. Omit the preparer when a statement has no parameters.
 
 ```java
-sql.execute("INSERT INTO players (uuid, name, coins) VALUES (?, ?, ?)",
-    ps -> {
-        ps.setString(1, uuid.toString());
-        ps.setString(2, player.getName());
-        ps.setInt(3, 100);
-    });
-
-sql.execute("UPDATE players SET coins = ? WHERE uuid = ?",
-    ps -> {
-        ps.setInt(1, 500);
+static int setCoins(SqlExecutor db, UUID uuid, int coins) throws SQLException {
+    return db.update("UPDATE players SET coins = ? WHERE uuid = ?", ps -> {
+        ps.setInt(1, coins);
         ps.setString(2, uuid.toString());
     });
-
-sql.execute("DELETE FROM players WHERE uuid = ?",
-    ps -> ps.setString(1, uuid.toString()));
-```
-
-Use `executeStrict` (same arguments) when you need to know whether the statement ran:
-
-```java
-try {
-    sql.executeStrict("UPDATE players SET coins = ? WHERE uuid = ?",
-        ps -> {
-            ps.setInt(1, 500);
-            ps.setString(2, uuid.toString());
-        });
-} catch (SQLException ex) {
-    getLogger().log(Level.SEVERE, "Failed to save coins for " + uuid, ex);
 }
 ```
 
-For statements with no parameters, you can omit the preparer:
+`update` returns the driver's affected row count. Use `execute` when you can discard results.
 
 ```java
 sql.execute("CREATE TABLE IF NOT EXISTS players ("
-    + "uuid VARCHAR(36) PRIMARY KEY, "
-    + "name VARCHAR(16) NOT NULL, "
-    + "coins INT DEFAULT 0, "
-    + "level INT DEFAULT 1, "
-    + "last_login BIGINT"
-    + ")");
+    + "uuid VARCHAR(36) PRIMARY KEY, name VARCHAR(16) NOT NULL, coins INT DEFAULT 0)");
+sql.execute("INSERT INTO players (uuid, name) VALUES (?, ?)", ps -> {
+    ps.setString(1, uuid.toString());
+    ps.setString(2, name);
+});
 ```
 
-To store items or a whole inventory in a text column, use [`ItemSerializer.encode` and `decode`](../core-features/item-builder.md#storing-items-in-a-database).
+To store items or inventories in a text column, see [ItemSerializer](../core-features/item-builder.md#storing-items-in-a-database).
+
+### Generated keys
+
+Pass the generated column name as stored in the database. MySQL Connector/J and MariaDB Connector/J may ignore the requested name and return the auto-increment ID. Use this helper with those drivers only when that ID is the key you need.
+
+The insert must affect one row and the driver must return one non-null numeric key in a single row and column. Fractional values and values outside the `long` range fail. The pool wraps the insert and key read in a transaction, so a failure reading the key triggers rollback.
+
+```java
+long id = sql.insertReturningKey("INSERT INTO items (name) VALUES (?)", "id",
+    ps -> ps.setString(1, name));
+```
 
 ## Querying data
 
-`query` returns an `Optional<R>`. It takes the SQL string, a preparer for binding parameters, and a `SqlFunction<ResultSet, R>` handler that maps the result set to your return type. It is best-effort: if the handler returns `null` **or** an `SQLException` occurs, `Optional.empty()` is returned, and the two cases can't be told apart.
-
-`queryStrict` takes the same arguments but throws `SQLException` instead, so an empty result only ever means your handler returned `null`:
-
-```java
-try {
-    Optional<Integer> coins = sql.queryStrict(
-        "SELECT coins FROM players WHERE uuid = ?",
-        ps -> ps.setString(1, uuid.toString()),
-        rs -> rs.next() ? rs.getInt("coins") : null);
-    // coins.isEmpty() really means "no such player"
-} catch (SQLException ex) {
-    // the database could not be read; don't fall back to defaults
-}
-```
-
-The best-effort form:
+The query handler advances the result set and maps it before the statement and result set close. `Optional.empty()` means only that the handler returned `null`. In this example it means there is no matching player.
 
 ```java
 Optional<Integer> coins = sql.query(
     "SELECT coins FROM players WHERE uuid = ?",
     ps -> ps.setString(1, uuid.toString()),
-    rs -> {
-        if (rs.next()) {
-            return rs.getInt("coins");
-        }
-        return null;
-    });
+    rs -> rs.next() ? rs.getInt("coins") : null);
 
-List<PlayerData> topPlayers = sql.query(
-    "SELECT * FROM players ORDER BY coins DESC LIMIT 10",
-    ps -> {},
+List<String> leaders = sql.query("SELECT name FROM players ORDER BY coins DESC LIMIT 10",
     rs -> {
-        List<PlayerData> list = new ArrayList<>();
+        List<String> names = new ArrayList<>();
         while (rs.next()) {
-            list.add(new PlayerData(
-                UUID.fromString(rs.getString("uuid")),
-                rs.getString("name"),
-                rs.getInt("coins")
-            ));
+            names.add(rs.getString("name"));
         }
-        return list;
-    }).orElse(new ArrayList<>());
+        return names;
+    }).orElseThrow();
 ```
-
-For queries with no parameters, the preparer can be omitted:
-
-```java
-Optional<Integer> count = sql.query(
-    "SELECT COUNT(*) FROM players",
-    rs -> {
-        rs.next();
-        return rs.getInt(1);
-    });
-```
-
-## Async operations
-
-These pool methods have async counterparts that return a `Promise`:
-
-| Synchronous | Asynchronous | Return type |
-|---|---|---|
-| `execute(String, SqlConsumer)` | `executeAsync(String, SqlConsumer)` | `Promise<Void>` |
-| `execute(String)` | `executeAsync(String)` | `Promise<Void>` |
-| `query(String, SqlConsumer, SqlFunction)` | `queryAsync(String, SqlConsumer, SqlFunction)` | `Promise<Optional<R>>` |
-| `query(String, SqlFunction)` | `queryAsync(String, SqlFunction)` | `Promise<Optional<R>>` |
-| `executeBatch(BatchBuilder)` | `executeBatchAsync(BatchBuilder)` | `Promise<Void>` |
-| `executeStrict(String, SqlConsumer)` | `executeStrictAsync(String, SqlConsumer)` | `Promise<Void>` |
-| `executeStrict(String)` | `executeStrictAsync(String)` | `Promise<Void>` |
-| `queryStrict(String, SqlConsumer, SqlFunction)` | `queryStrictAsync(String, SqlConsumer, SqlFunction)` | `Promise<Optional<R>>` |
-| `queryStrict(String, SqlFunction)` | `queryStrictAsync(String, SqlFunction)` | `Promise<Optional<R>>` |
-| `executeBatchStrict(BatchBuilder)` | `executeBatchStrictAsync(BatchBuilder)` | `Promise<int[]>` |
-| `transaction(SqlFunction)` | `transactionAsync(SqlFunction)` | `Promise<R>` |
-
-Best-effort promises never fail because of an `SQLException`, though an unchecked exception from your preparer or handler still fails them. Strict promises complete exceptionally with the underlying exception when anything fails.
-
-Loading player data is a typical case for strict mode, since a failed load must not be mistaken for a new player:
-
-```java
-Events.subscribe(PlayerJoinEvent.class)
-    .handler(e -> {
-        Player player = e.getPlayer();
-        UUID uuid = player.getUniqueId();
-
-        sql.queryStrictAsync(
-            "SELECT * FROM players WHERE uuid = ?",
-            ps -> ps.setString(1, uuid.toString()),
-            rs -> {
-                if (rs.next()) {
-                    return new PlayerData(
-                        uuid,
-                        rs.getString("name"),
-                        rs.getInt("coins"),
-                        rs.getInt("level")
-                    );
-                }
-                return null;
-            }).thenAcceptSync(data -> {
-                if (data.isPresent()) {
-                    applyPlayerData(player, data.get());
-                } else {
-                    createNewPlayer(uuid, player.getName());
-                }
-            }).exceptionallySync(ex -> {
-                getLogger().log(Level.SEVERE, "Failed to load data for " + uuid, ex);
-                player.kickPlayer("Your data could not be loaded. Please rejoin.");
-                return null;
-            });
-    })
-    .bindWith(this);
-```
-
-## Batch operations
-
-Use `BatchBuilder` when you need to execute the same statement many times with different parameters. This uses a single connection and JDBC's `addBatch`/`executeBatch` under the hood.
-
-```java
-BatchBuilder batch = sql.batch("INSERT INTO players (uuid, name) VALUES (?, ?)");
-
-for (Player player : Bukkit.getOnlinePlayers()) {
-    String uuid = player.getUniqueId().toString();
-    String name = player.getName();
-    batch.batch(ps -> {
-        ps.setString(1, uuid);
-        ps.setString(2, name);
-    });
-}
-
-sql.executeBatchAsync(batch);
-```
-
-`executeBatch` is best-effort. It runs with auto-commit on, so it is not atomic: if one entry fails, the failure is logged and entries the driver already applied stay applied. Update counts are discarded. If the batch contains only one handler, `executeBatch` optimizes by calling `execute` instead.
-
-`executeBatchStrict` runs the batch in one [transaction](#transactions) and returns the driver's update counts in entry order.
-
-```java
-try {
-    int[] counts = sql.executeBatchStrict(batch);
-} catch (SQLException ex) {
-    throw new IllegalStateException("Could not confirm batch", ex);
-}
-```
-
-`BatchBuilder` also exposes:
-- `execute()` to execute the batch directly with the best-effort `sql.executeBatch(this)`. It declares `throws SQLException` but never throws; failures are logged instead. Call `sql.executeBatchStrict(batch)` when you need to observe them.
-- `reset()` to clear all handlers so the builder can be reused
 
 ## Transactions
 
-`transaction` supplies one connection with auto-commit disabled. Use it for every statement and leave it open. `sql.execute` and `sql.query` borrow separate connections.
-
-`SqlStatements` runs strict, synchronous operations on the supplied connection. It closes statements and results and leaves transaction control to the caller. `query` returns the handler's value directly, `execute` discards results and `update` returns the row count.
-
-Pass the generated column name as stored in the database to `SqlStatements.insertReturningKey(connection, sql, "id", preparer)`. The insert must affect one row and the driver must return one non-null numeric key in a single row and column. Use a transaction if the insert should roll back when the driver returns an unexpected result.
-
-PluginBase commits when the callback returns. If the callback or commit throws, PluginBase attempts a rollback and rethrows the original exception. If the connection drops during commit, verify the outcome before retrying.
+`transaction` supplies a `SqlSession` bound to one connection. Use the session for every statement in the callback. Pool calls borrow separate connections. A session offers only synchronous operations and cannot start nested transactions.
 
 ```java
-try {
-    sql.transaction(connection -> {
-        int withdrawn = SqlStatements.update(connection,
-            "UPDATE players SET coins = coins - ? WHERE uuid = ?", ps -> {
-                ps.setInt(1, amount);
-                ps.setString(2, from.toString());
-            });
-        int deposited = SqlStatements.update(connection,
-            "UPDATE players SET coins = coins + ? WHERE uuid = ?", ps -> {
-                ps.setInt(1, amount);
-                ps.setString(2, to.toString());
-            });
-        if (withdrawn != 1 || deposited != 1) {
-            throw new SQLException("Transfer requires two players");
-        }
-        return null;
+sql.transaction(session -> {
+    int withdrawn = session.update(
+        "UPDATE players SET coins = coins - ? WHERE uuid = ? AND coins >= ?", ps -> {
+            ps.setInt(1, amount);
+            ps.setString(2, from.toString());
+            ps.setInt(3, amount);
+        });
+    if (withdrawn != 1) {
+        throw new SQLException("Missing sender or insufficient funds");
+    }
+    int deposited = session.update("UPDATE players SET coins = coins + ? WHERE uuid = ?", ps -> {
+        ps.setInt(1, amount);
+        ps.setString(2, to.toString());
     });
-} catch (SQLException ex) {
-    throw new IllegalStateException("Could not confirm transfer", ex);
-}
+    if (deposited != 1) {
+        throw new SQLException("Missing recipient");
+    }
+    return null;
+});
 ```
 
-The callback can return a value, which `transaction` passes back. Return `null` when there is nothing to return. `transactionAsync` does the same on an async thread and returns a `Promise<R>`.
+The pool commits when the callback returns and passes its result back to the caller. Return `null` for no result. Let failures escape the callback to trigger rollback. If work or commit throws, the pool attempts rollback and propagates the original failure with cleanup failures suppressed. If rollback or restoring auto-commit fails, the pool requests eviction of the connection.
+
+An error restoring auto-commit after a successful commit still reaches the caller. The writes have already committed in that case. If the connection drops during commit, verify the outcome before retrying.
+
+For direct JDBC work, `session.getConnection()` returns the transaction's connection. Leave it open with auto-commit disabled. Keep both the session and connection inside the callback.
+
+## Batch operations
+
+Use `batch` to prepare multiple entries for the same statement. Bind every parameter for each entry, or call `batch.batch()` to add one execution without parameters. The pool executes a batch in one transaction. A session batch joins its existing transaction.
+
+```java
+BatchBuilder batch = sql.batch("UPDATE players SET coins = ? WHERE uuid = ?");
+balances.forEach((uuid, coins) -> batch.batch(ps -> {
+    ps.setInt(1, coins);
+    ps.setString(2, uuid.toString());
+}));
+int[] counts = sql.executeBatch(batch);
+```
+
+The driver returns update counts in entry order. An empty batch returns an empty array. `batch.execute()` runs on the pool or session that created the builder. `batch.reset()` clears its entries for reuse.
+
+## Async operations
+
+Only the pool offers asynchronous calls. Use `transactionAsync` to run a whole transaction on a worker thread. The statement overloads without preparers are also available asynchronously.
+
+| Pool method | Result |
+|---|---|
+| `executeAsync` | `Promise<Void>` |
+| `updateAsync` | `Promise<Integer>` |
+| `queryAsync` | `Promise<Optional<R>>` |
+| `insertReturningKeyAsync` | `Promise<Long>` |
+| `executeBatchAsync` | `Promise<int[]>` |
+| `transactionAsync` | `Promise<R>` |
+
+`executeBatchAsync` copies the entries when submitted, so you can reset the builder immediately. Capture stable values in the handlers. The snapshot copies the handlers, leaving any mutable objects they reference shared.
+
+### Player data example
+
+Read Bukkit state on the server thread before submitting work. Handle failures separately from missing players. The success and failure callbacks here both run on the server thread.
+
+```java
+UUID uuid = player.getUniqueId();
+sql.queryAsync("SELECT coins FROM players WHERE uuid = ?",
+    ps -> ps.setString(1, uuid.toString()),
+    rs -> rs.next() ? rs.getInt("coins") : null)
+    .thenAcceptSync(coins -> {
+        if (player.isOnline()) {
+            coins.ifPresentOrElse(
+                value -> player.sendMessage("Coins: " + value),
+                () -> player.sendMessage("Welcome, new player!"));
+        }
+    })
+    .exceptionallySync(ex -> {
+        getLogger().log(Level.SEVERE, "Failed to load coins for " + uuid, ex);
+        return null;
+    });
+```
 
 ## Low-level access
 
-For cases not covered by the helper methods:
+`sql.getHikari()` exposes the underlying pool and `sql.stream()` exposes SQL Streams. Close connections borrowed directly from the pool after use.
 
 ```java
-SqlStream stream = sql.stream();
-
-Connection connection = sql.getConnection();
-
-HikariDataSource hikari = sql.getHikari();
+try (Connection connection = sql.getConnection()) {
+    // Direct JDBC work
+}
 ```
-
-`getConnection()` returns a pooled connection that should be closed after use (returned to the pool). Prefer the helpers whenever possible, and `transaction` for multi-statement work.
 
 ## Cleanup
 
-Each `Sql` instance owns its pool. Call `sql.close()` when finished, or use `sql.bindWith(this)` in a `BasePlugin` to close it automatically when the plugin disables.
-
-## Player data example
-
-`PlayerData` and `playerDataCache` belong to your plugin. Capture values on the main thread before passing them to async statement handlers. Finish any required saves before [shutdown](../core-features/schedulers.md#promises) closes the pool.
-
-```java
-public class MyPlugin extends BasePlugin {
-
-    private Sql sql;
-
-    @Override
-    protected DependencyContainer configureDependencies() {
-        SqlCredentials credentials = SqlCredentials.of(
-            getConfig().getString("database.host", "localhost"),
-            getConfig().getInt("database.port", 3306),
-            getConfig().getString("database.database", "minecraft"),
-            getConfig().getString("database.user", "root"),
-            getConfig().getString("database.password", "password")
-        );
-
-        this.sql = new Sql(null, null, credentials);
-
-        return DependencyInjection.builder()
-            .register(this)
-            .register(Sql.class, sql)
-            .build();
-    }
-
-    @Override
-    protected void enable() {
-        createTables();
-
-        Events.subscribe(PlayerJoinEvent.class)
-            .handler(this::loadPlayerData)
-            .bindWith(this);
-
-        Events.subscribe(PlayerQuitEvent.class)
-            .handler(this::savePlayerData)
-            .bindWith(this);
-    }
-
-    private void createTables() {
-        sql.execute(
-            "CREATE TABLE IF NOT EXISTS players ("
-            + "uuid VARCHAR(36) PRIMARY KEY, "
-            + "name VARCHAR(16) NOT NULL, "
-            + "coins INT DEFAULT 0, "
-            + "level INT DEFAULT 1"
-            + ")");
-    }
-
-    private void loadPlayerData(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
-        UUID uuid = player.getUniqueId();
-
-        sql.queryStrictAsync(
-            "SELECT * FROM players WHERE uuid = ?",
-            ps -> ps.setString(1, uuid.toString()),
-            rs -> {
-                if (rs.next()) {
-                    return new PlayerData(
-                        uuid,
-                        rs.getString("name"),
-                        rs.getInt("coins"),
-                        rs.getInt("level")
-                    );
-                }
-                return null;
-            }).thenAcceptSync(data -> {
-                if (data.isPresent()) {
-                    playerDataCache.put(uuid, data.get());
-                    Text.tell(player, "&aData loaded! Coins: " + data.get().getCoins());
-                } else {
-                    createNewPlayer(uuid, player.getName());
-                }
-            }).exceptionallySync(ex -> {
-                getLogger().log(Level.SEVERE, "Failed to load data for " + uuid, ex);
-                player.kickPlayer("Your data could not be loaded. Please rejoin.");
-                return null;
-            });
-    }
-
-    private void savePlayerData(PlayerQuitEvent event) {
-        Player player = event.getPlayer();
-        UUID uuid = player.getUniqueId();
-        PlayerData data = playerDataCache.get(uuid);
-
-        if (data != null) {
-            String name = player.getName();
-            int coins = data.getCoins();
-            int level = data.getLevel();
-            sql.executeStrictAsync(
-                "INSERT INTO players (uuid, name, coins, level) "
-                + "VALUES (?, ?, ?, ?) "
-                + "ON DUPLICATE KEY UPDATE name=?, coins=?, level=?",
-                ps -> {
-                    ps.setString(1, uuid.toString());
-                    ps.setString(2, name);
-                    ps.setInt(3, coins);
-                    ps.setInt(4, level);
-                    ps.setString(5, name);
-                    ps.setInt(6, coins);
-                    ps.setInt(7, level);
-                }).exceptionallyAsync(ex -> {
-                    getLogger().log(Level.SEVERE, "Failed to save data for " + uuid, ex);
-                    return null;
-                });
-        }
-    }
-
-    private void createNewPlayer(UUID uuid, String name) {
-        sql.executeAsync("INSERT INTO players (uuid, name) VALUES (?, ?)",
-            ps -> {
-                ps.setString(1, uuid.toString());
-                ps.setString(2, name);
-            });
-        playerDataCache.put(uuid, new PlayerData(uuid, name, 0, 1));
-    }
-}
-```
+Finish required saves before [shutdown](../core-features/schedulers.md#promises). Close the pool with `sql.close()`, bind it to a `BasePlugin` with `sql.bindWith(this)`, or register it with the [dependency container](../core-features/dependency-injection.md#example-with-sql-storage) for automatic cleanup.
