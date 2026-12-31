@@ -63,6 +63,7 @@ public class YamlConfig {
 
   private final Path file;
   private final LiveYamlConfiguration config;
+  private final char pathSeparator;
   private final @Nullable Defaults defaults;
   private final int target;
   private final Map<Integer, Consumer<YamlMigration>> steps;
@@ -89,7 +90,8 @@ public class YamlConfig {
     }
     file = builder.file;
     config = new LiveYamlConfiguration(file, builder.target >= 0, builder.rejectSerializedObjects);
-    config.options().pathSeparator(builder.pathSeparator);
+    pathSeparator = builder.pathSeparator;
+    config.options().pathSeparator(pathSeparator);
     target = builder.target;
     steps = Map.copyOf(builder.steps);
     validators = List.copyOf(builder.validators);
@@ -217,6 +219,7 @@ public class YamlConfig {
   public synchronized void save() throws IOException {
     revision++;
     try {
+      checkPathSeparator();
       checkComments("header", config.options().getHeader());
       checkComments("footer", config.options().getFooter());
       for (final String key : config.getKeys(true)) {
@@ -245,6 +248,12 @@ public class YamlConfig {
     }
   }
 
+  private void checkPathSeparator() {
+    if (config.options().pathSeparator() != pathSeparator) {
+      throw new Problem("Path separator changed after loading");
+    }
+  }
+
   // Bukkit emits raw comment text. An embedded line break can create another YAML setting.
   private static void checkComments(final String path, final List<String> lines) {
     for (final String line : lines) {
@@ -259,6 +268,7 @@ public class YamlConfig {
   private void apply(final String text, final boolean create)
       throws IOException, InvalidConfigurationException {
     try {
+      checkPathSeparator();
       final YamlConfiguration parsed = config.parse(text);
       final int from = version(parsed);
       final Document document;
@@ -348,8 +358,7 @@ public class YamlConfig {
       final String after,
       final Map<String, String> renames)
       throws InvalidConfigurationException {
-    final String patched =
-        YamlFormat.render(original, before, after, renames, config.options().pathSeparator());
+    final String patched = YamlFormat.render(original, before, after, renames, pathSeparator);
     if (!patched.equals(after)) {
       try {
         final YamlConfiguration candidate = config.parse(patched);
@@ -418,7 +427,8 @@ public class YamlConfig {
     /**
      * Sets the Bukkit path separator for the file and its defaults before parsing. The default is
      * {@code .}. Choose a different character to keep dots in literal keys. With versioning
-     * enabled, the separator must not occur in {@code config-version}.
+     * enabled, the separator must not occur in {@code config-version}. Save and reload reject
+     * changes to the live configuration's separator.
      */
     public Builder pathSeparator(final char separator) {
       pathSeparator = separator;

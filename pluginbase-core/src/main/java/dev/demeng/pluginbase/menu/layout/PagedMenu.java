@@ -28,7 +28,6 @@ import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.menu.IMenu;
 import dev.demeng.pluginbase.menu.MenuManager;
 import dev.demeng.pluginbase.menu.model.MenuButton;
-import dev.demeng.pluginbase.serialize.ItemSerializer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -356,42 +355,43 @@ public abstract class PagedMenu implements IMenu {
      */
     static Settings fromConfig(final ConfigurationSection section) {
       return new Settings() {
+        private ConfigurationSection previousPage() {
+          return Objects.requireNonNull(
+              section.getConfigurationSection("previous-page"), "'Previous page' button is null");
+        }
+
+        private ConfigurationSection nextPage() {
+          return Objects.requireNonNull(
+              section.getConfigurationSection("next-page"), "'Next page' button is null");
+        }
+
         @Override
         public MenuButton getPreviousButton() {
-          return MenuButton.create(
-              Objects.requireNonNull(
-                  section.getConfigurationSection("previous-page"),
-                  "'Previous page' button is null"),
-              null);
+          return MenuButton.create(previousPage(), null);
         }
 
         @Override
         public MenuButton getDummyPreviousButton() {
           return MenuButton.create(
               getPreviousButton().getSlot(),
-              ItemSerializer.deserialize(
-                  Objects.requireNonNull(
-                      section.getConfigurationSection("previous-page.no-more-pages"),
-                      "'No more previous pages' button is null")),
+              Objects.requireNonNull(
+                  previousPage().getConfigurationSection("no-more-pages"),
+                  "'No more previous pages' button is null"),
               null);
         }
 
         @Override
         public MenuButton getNextButton() {
-          return MenuButton.create(
-              Objects.requireNonNull(
-                  section.getConfigurationSection("next-page"), "'Next page' button is null"),
-              null);
+          return MenuButton.create(nextPage(), null);
         }
 
         @Override
         public MenuButton getDummyNextButton() {
           return MenuButton.create(
               getNextButton().getSlot(),
-              ItemSerializer.deserialize(
-                  Objects.requireNonNull(
-                      section.getConfigurationSection("next-page.no-more-pages"),
-                      "'No more next pages' button is null")),
+              Objects.requireNonNull(
+                  nextPage().getConfigurationSection("no-more-pages"),
+                  "'No more next pages' button is null"),
               null);
         }
 

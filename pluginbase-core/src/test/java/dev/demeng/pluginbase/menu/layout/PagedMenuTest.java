@@ -169,24 +169,26 @@ class PagedMenuTest {
     assertThatThrownBy(settings::getAvailableSlots).isInstanceOf(IllegalArgumentException.class);
   }
 
-  @Test
-  void settingsFromConfig_readsOneIndexedSlotsAndButtons() {
-    final PagedMenu.Settings settings =
-        PagedMenu.Settings.fromConfig(
-            yaml(
-                """
-                available-slots: "10-12,20"
-                previous-page:
-                  slot: 19
-                  material: ARROW
-                  no-more-pages:
-                    material: BARRIER
-                next-page:
-                  slot: 27
-                  material: SPECTRAL_ARROW
-                  no-more-pages:
-                    material: STRUCTURE_VOID
-                """));
+  @ParameterizedTest
+  @ValueSource(chars = {'.', '/'})
+  void settingsFromConfig_readsOneIndexedSlotsAndButtons(final char separator) throws Exception {
+    final var config = new YamlConfiguration();
+    config.options().pathSeparator(separator);
+    config.loadFromString(
+        """
+        available-slots: "10-12,20"
+        previous-page:
+          slot: 19
+          material: ARROW
+          no-more-pages:
+            material: BARRIER
+        next-page:
+          slot: 27
+          material: SPECTRAL_ARROW
+          no-more-pages:
+            material: STRUCTURE_VOID
+        """);
+    final PagedMenu.Settings settings = PagedMenu.Settings.fromConfig(config);
 
     assertThat(settings.getAvailableSlots()).containsExactly(9, 10, 11, 19);
     assertThat(settings.getPreviousButton().getSlot()).isEqualTo(18);
@@ -194,6 +196,9 @@ class PagedMenuTest {
     assertThat(settings.getDummyPreviousButton().getStack().getType()).isEqualTo(Material.BARRIER);
     assertThat(settings.getNextButton().getSlot()).isEqualTo(26);
     assertThat(settings.getNextButton().getStack().getType()).isEqualTo(Material.SPECTRAL_ARROW);
+    assertThat(settings.getDummyNextButton().getSlot()).isEqualTo(26);
+    assertThat(settings.getDummyNextButton().getStack().getType())
+        .isEqualTo(Material.STRUCTURE_VOID);
   }
 
   private static PagedMenu menu(final List<Integer> availableSlots) {

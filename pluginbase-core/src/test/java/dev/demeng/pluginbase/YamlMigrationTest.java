@@ -46,6 +46,66 @@ class YamlMigrationTest {
   }
 
   @Test
+  void reload_rejectsChangedSeparatorBeforeWritingTheVersion() throws Exception {
+    final Path file = settings("config-version: 1\n");
+    final var config =
+        YamlConfig.builder(file).version(1).migrate(0, m -> m.add("limit", 10)).load();
+    config.getConfig().set("config", "unsaved");
+    config.getConfig().options().pathSeparator('-');
+    final String original = "config: custom\n";
+    Files.writeString(file, original);
+
+    assertThatThrownBy(config::reload)
+        .isInstanceOf(InvalidConfigurationException.class)
+        .hasMessageContaining("separator");
+    assertThat(Files.readString(file)).isEqualTo(original);
+    assertThat(config.getConfig().get("config")).isEqualTo("unsaved");
+    try (var entries = Files.list(dir)) {
+      assertThat(entries).containsExactly(file);
+    }
+  }
+
+  @Test
+  void save_rejectsChangedSeparatorAndKeepsUnsavedEdits() throws Exception {
+    final String original = "vip.plus: 2\n";
+    final Path file = settings(original);
+    final var config = YamlConfig.builder(file).pathSeparator('/').load();
+    config.getConfig().set("vip.plus", 3);
+    config.getConfig().options().pathSeparator('.');
+
+    assertThatThrownBy(config::save)
+        .isInstanceOf(IOException.class)
+        .hasMessageContaining("separator");
+    assertThat(Files.readString(file)).isEqualTo(original);
+    config.getConfig().options().pathSeparator('/');
+    assertThat(config.getConfig().get("vip.plus")).isEqualTo(3);
+    config.save();
+    assertThat(Files.readString(file)).isEqualTo("vip.plus: 3\n");
+  }
+
+  @Test
+  void migrate_rejectsNestedLiteralKeysThatWouldBecomePathsInTheDestination() throws Exception {
+    final String source = "ranks:\n  vip.plus: 2\n  vip: 1\n";
+    final Path ranks = Files.writeString(dir.resolve("ranks.yml"), source);
+    final var imported = YamlConfig.builder(ranks).pathSeparator('/').load().getConfig();
+    final String original = "name: Lobby\n";
+    final Path file = settings(original);
+    final var builder =
+        YamlConfig.builder(file).version(1).migrate(0, m -> m.add("imported", imported));
+
+    assertThatThrownBy(builder::load)
+        .isInstanceOf(InvalidConfigurationException.class)
+        .hasMessageContaining("separator");
+    assertThat(Files.readString(file)).isEqualTo(original);
+    assertThat(Files.readString(ranks)).isEqualTo(source);
+
+    final var config = builder.pathSeparator('/').load();
+    config.reload();
+    assertThat(config.getConfig().get("imported/ranks/vip.plus")).isEqualTo(2);
+    assertThat(config.getConfig().get("imported/ranks/vip")).isEqualTo(1);
+  }
+
+  @Test
   void customSeparator_appliesToImportedDefaultsAndMigrationMaps() throws Exception {
     final Path file = settings("ranks: {}\n");
     final Path defaults =

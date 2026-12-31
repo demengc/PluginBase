@@ -26,6 +26,7 @@ package dev.demeng.pluginbase;
 
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.Objects;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -92,9 +93,14 @@ final class LiveYamlConfiguration extends YamlConfiguration {
 
   // A shallow copy would leave nested sections attached to the disposable parser.
   static void copy(final ConfigurationSection source, final ConfigurationSection target) {
+    final char separator = Objects.requireNonNull(target.getRoot()).options().pathSeparator();
     source
         .getValues(false)
         .forEach((key, value) -> {
+          // Bukkit would interpret a literal key from another configuration as a nested path.
+          if (key.indexOf(separator) >= 0) {
+            throw new YamlConfig.Problem("Section key contains the destination path separator");
+          }
           if (value instanceof ConfigurationSection section) {
             copy(section, target.createSection(key));
           } else {
