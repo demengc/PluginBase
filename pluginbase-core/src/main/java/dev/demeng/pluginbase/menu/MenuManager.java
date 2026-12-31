@@ -218,14 +218,15 @@ public class MenuManager implements TerminableModule {
   }
 
   /**
-   * Defers a menu button action until the next tick. Call after filtering clicks. Only the first
-   * action queued for a viewer's current view runs, and only if that view stays open.
+   * Queues a menu button action for the next tick. Call after filtering clicks. While an action is
+   * pending, further calls for the same viewer and view are ignored, even for other buttons.
+   * Closing or replacing the view, reopening the same menu, or disconnecting cancels the action.
    *
    * @param event The accepted menu click
    * @param action The action to run on the server thread
    */
   @SuppressWarnings("ReferenceEquality") // Reopening the same menu creates a new view.
-  public static void defer(final InventoryClickEvent event, final Runnable action) {
+  public static void deferOnce(final InventoryClickEvent event, final Runnable action) {
     final Player player = (Player) event.getWhoClicked();
     final UUID id = player.getUniqueId();
     final UUID menu = openedMenus.get(id);

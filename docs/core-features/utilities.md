@@ -154,7 +154,7 @@ ChatInputRequest.create(Common::checkInt)
     .withSubtitle("&fType the new price in chat.")
     .withInitialMessage("&eEnter a price or type &6cancel&e.")
     .withRetryMessage("That is not a number!")
-    .onFinish(price -> shop.setPrice(price))
+    .onSuccess(shop::setPrice)
     .start(player)
     .bindWith(this);
 ```
@@ -169,9 +169,8 @@ Return `null` from the parser to prompt again.
 | `withRetryMessage(String)` | `Invalid input! Please try again.` | Message sent in red after invalid input. |
 | `withTimeoutMessage(String)` | `You did not respond in time!` | Message sent in red when the player types nothing for 5 minutes. |
 | `withExitValue(String)` | `cancel` | Input that cancels the request, case-sensitive. |
-| `onFinish(Consumer)` | None | Receives the parsed value. Can start another request. |
-| `onComplete(Consumer)` | None | Receives the accepted value or `null` once per start when the conversation ends, before `onExit`. |
-| `onExit(Runnable)` | None | Runs whenever the request ends, including after `onFinish`, on disconnect, or on cancellation. |
+| `onSuccess(Consumer<T>)` | None | Receives the accepted value after the title clears. Can start another request. |
+| `onComplete(Consumer<Optional<T>>)` | None | Runs once per conversation after any `onSuccess` callback. Receives the accepted value or `Optional.empty()` on cancellation, timeout, disconnect or parser failure. |
 
 Start and close requests on the server thread. Bind the `Terminable` returned by `start(player)` to cancel the request on disable.
 
@@ -179,23 +178,25 @@ The player's input is not sent to chat, and chat plugins can't intercept it. If 
 
 ## UpdateChecker
 
-Checks for plugin updates against the SpigotMC API. The constructor performs a blocking HTTP request, so it should be called asynchronously. If SpigotMC does not connect or respond within 10 seconds, the result is `ERROR`.
+Construct `UpdateChecker` asynchronously. It contacts SpigotMC with 10-second connect and read timeouts. Only a newer release under Java's `ModuleDescriptor.Version` ordering returns `OUTDATED`. Equal or older releases return `UP_TO_DATE`.
+
+The checker strips surrounding whitespace from the SpigotMC response. Either version can start with `v`. Whitespace or control characters in either version, missing or invalid versions, and connection failures return `ERROR`.
 
 | Method | Return type | Description |
 |---|---|---|
-| `new UpdateChecker(int)` | `UpdateChecker` | Reports any difference from the installed version as an update. |
-| `new UpdateChecker(int, String, Comparison)` | `UpdateChecker` | Compares the published version with the supplied installed version. Use `Comparison.NEWER` for Java module version ordering or `Comparison.DIFFERENT` for exact string comparison. |
+| `new UpdateChecker(int)` | `UpdateChecker` | Uses the plugin version from plugin.yml. |
+| `new UpdateChecker(int, String)` | `UpdateChecker` | Uses the supplied installed version without accessing Bukkit. |
 | `getResult()` | `UpdateChecker.Result` | `UP_TO_DATE`, `OUTDATED`, or `ERROR`. |
 | `getLatestVersion()` | `String` | The version string from SpigotMC, or null if unavailable. |
 | `getResourceId()` | `int` | The resource ID passed to the constructor. |
 | `notifyResult(CommandSender)` | `void` | Sends an update notification if outdated. Pass `null` for console. |
 
-Capture the installed version on the server thread. With `NEWER`, equal or older releases return `UP_TO_DATE` and unparseable versions return `ERROR`.
+To keep Bukkit calls on the server thread, capture the installed version before scheduling the check.
 
 ```java
 String installed = getDescription().getVersion();
 Schedulers.async()
-    .supply(() -> new UpdateChecker(spigotResourceId, installed, UpdateChecker.Comparison.NEWER))
+    .supply(() -> new UpdateChecker(spigotResourceId, installed))
     .thenAcceptSync(checker -> checker.notifyResult(null));
 ```
 
@@ -207,20 +208,14 @@ Duration parsing, formatting, and timestamp utilities.
 
 Parsing and formatting use fixed lengths. A year (`y`) is 365 days, a month (`mo`) is 30 days, and a week (`w`) is 7 days. The smaller units are days (`d`), hours (`h`), minutes (`m`), and seconds (`s`). Use nonnegative whole numbers and list each unit at most once, largest first. Units are case-insensitive.
 
-`Time.parse(String)` accepts full names, commas and unitless seconds. It throws `IllegalArgumentException` for invalid input or overflow. `Time.parseSafely(String)` returns an empty `Optional` in those cases.
+Every number needs a unit, either a symbol or a name. Components may be adjacent or separated by spaces or commas. `Time.parse` throws `IllegalArgumentException` for invalid input or overflow. `Time.parseSafely` returns an empty `Optional` in those cases.
 
 ```java
-Duration d1 = Time.parse("1h 30m");
+Duration d1 = Time.parse("1h30m");
 Duration d2 = Time.parse("3 days, 2 hours");
 Duration d3 = Time.parse("1y 2mo 3w 4d 5h 6m 7s");
-```
-
-For compact input, use `Time.parseCompact(String)`. Each number needs an adjacent unit symbol. Spaces between components are optional. The result is an `Optional<Duration>` that accepts zero and is empty for invalid input or overflow.
-
-```java
-Time.parseCompact("1mo2d 3h"); // 32 days and 3 hours
-Time.parseCompact("1 2h");     // empty
-Time.parseCompact("90");       // empty
+Time.parseSafely("0s");    // Optional containing Duration.ZERO
+Time.parseSafely("1h 30"); // empty
 ```
 
 ### Duration formatting

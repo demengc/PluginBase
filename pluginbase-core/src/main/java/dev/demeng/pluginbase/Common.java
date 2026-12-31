@@ -32,6 +32,7 @@ import dev.demeng.pluginbase.exceptions.BaseException;
 import dev.demeng.pluginbase.exceptions.PluginErrorException;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.text.Text;
+import dev.demeng.pluginbase.text.TextMode;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -185,17 +186,18 @@ public final class Common {
    */
   public static ItemStack applyOperator(
       @Nullable final ItemStack stack, @Nullable final UnaryOperator<String> operator) {
-    return applyOperator(stack, operator, true);
+    return applyOperator(stack, operator, TextMode.COLORIZE);
   }
 
   /**
-   * Applies the operator to a copy as in {@link #applyOperator(ItemStack, UnaryOperator)}. Disable
-   * colorization when the operator inserts literal values into formatted text.
+   * Applies the operator as in {@link #applyOperator(ItemStack, UnaryOperator)}, using the given
+   * mode for changed text. Use {@link TextMode#LITERAL} to insert values into formatted text
+   * without interpreting color codes again.
    */
   public static ItemStack applyOperator(
       @Nullable final ItemStack stack,
       @Nullable final UnaryOperator<String> operator,
-      final boolean colorize) {
+      final TextMode textMode) {
 
     if (stack == null || stack.getType() == Material.AIR) {
       return new ItemStack(Material.AIR);
@@ -214,7 +216,7 @@ public final class Common {
     final UnaryOperator<String> replacer =
         str -> {
           final String result = operator.apply(str);
-          return colorize && !result.equals(str) ? Text.colorize(result) : result;
+          return result.equals(str) ? str : textMode.apply(result);
         };
 
     if (meta.hasDisplayName()) {

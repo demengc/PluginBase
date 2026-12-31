@@ -21,9 +21,13 @@ class TimeTest {
 
   static Stream<Arguments> durations() {
     return Stream.of(
-        Arguments.of("90", Duration.ofSeconds(90)),
+        Arguments.of("90s", Duration.ofSeconds(90)),
+        Arguments.of("9223372036854775807s", Duration.ofSeconds(Long.MAX_VALUE)),
+        Arguments.of("0mo0m", Duration.ZERO),
         Arguments.of("5m", Duration.ofMinutes(5)),
         Arguments.of("1h30m", Duration.ofMinutes(90)),
+        Arguments.of("1 h,30 minutes", Duration.ofMinutes(90)),
+        Arguments.of("1hr 30m", Duration.ofMinutes(90)),
         Arguments.of("2 days, 3 hours", Duration.ofDays(2).plusHours(3)),
         Arguments.of("1w 1d", Duration.ofDays(8)),
         Arguments.of("1 month", Duration.ofDays(30)),
@@ -31,7 +35,9 @@ class TimeTest {
         Arguments.of("10 secs", Duration.ofSeconds(10)),
         Arguments.of("  2 hours, 5 mins  ", Duration.ofHours(2).plusMinutes(5)),
         Arguments.of(
-            "1y 2mo 3w 4d 5h 6m 7s",
+            "1y2mo3w4d5h6m7s", Duration.ofDays(450).plusHours(5).plusMinutes(6).plusSeconds(7)),
+        Arguments.of(
+            " 1Y  2Mo3W 4D 5H6M 7S ",
             Duration.ofDays(450).plusHours(5).plusMinutes(6).plusSeconds(7)),
         Arguments.of("0s", Duration.ZERO));
   }
@@ -44,57 +50,41 @@ class TimeTest {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "",
-        "  ",
-        ",",
-        "abc",
-        "-1h",
-        "in 1h",
-        "1h later",
-        "1h 2h",
-        "30m 1h",
-        "1ms",
-        "9223372036854775807d"
-      })
-  void parse_rejectsPartialOrMalformedInput(final String input) {
-    assertThatThrownBy(() -> Time.parse(input)).isInstanceOf(IllegalArgumentException.class);
-    assertThat(Time.parseSafely(input)).isEmpty();
-  }
-
-  @ParameterizedTest
-  @ValueSource(strings = {"1y2mo3w4d5h6m7s", " 1Y  2Mo3W 4D 5H6M 7S "})
-  void bothGrammarsUseTheSameFixedUnits(final String input) {
-    final Duration expected = Duration.ofDays(450).plusHours(5).plusMinutes(6).plusSeconds(7);
-    assertThat(Time.parseCompact(input)).contains(expected);
-    assertThat(Time.parseSafely(input)).contains(expected);
-  }
-
-  @Test
-  void compactAcceptsZeroAndTheLargestWholeSecondDuration() {
-    assertThat(Time.parseCompact("0mo0m")).contains(Duration.ZERO);
-    assertThat(Time.parseCompact("9223372036854775807s"))
-        .contains(Duration.ofSeconds(Long.MAX_VALUE));
-  }
-
-  @ParameterizedTest
-  @ValueSource(strings = {"90", "1h 30", "1 h", "1 hour", "1hr", "1h, 30m", "1h,", "2 months"})
-  void compactRequiresExplicitSymbolsAndSpaceOnlySeparators(final String input) {
-    assertThat(Time.parseCompact(input)).isEmpty();
-    assertThat(Time.parseSafely(input)).isPresent();
-  }
-
-  @ParameterizedTest
   @NullAndEmptySource
   @ValueSource(
       strings = {
-        " ", "1 2h", "1h 3 0m", "1m2mo", "1mo 1MO", "1s1d", "1h1H",
-        "1ms", "-1s", "+1d", "1.5h", "x1h", "1h later", "mo",
-        "9223372036854775808s", "9223372036854775807y", "1m9223372036854775807s"
+        " ",
+        ",",
+        "abc",
+        "90",
+        "0",
+        "1h 30",
+        "1 2h",
+        "1h 3 0m",
+        "1m2mo",
+        "1mo 1MO",
+        "1s1d",
+        "1h1H",
+        "1 hour, 2h",
+        "30m 1 hour",
+        "1ms",
+        "1ss",
+        "-1s",
+        "+1d",
+        "1.5h",
+        "in 1h",
+        "1h later",
+        "mo",
+        ",1h",
+        "1h,",
+        "1h,,30m",
+        "1h, , 30m",
+        "9223372036854775808s",
+        "9223372036854775807y",
+        "1m9223372036854775807s"
       })
-  void bothGrammarsRejectMalformedOrOverflowingDurations(final String input) {
-    assertThat(Time.parseCompact(input)).isEmpty();
+  void parse_rejectsMalformedOrOverflowingDurations(final String input) {
+    assertThatThrownBy(() -> Time.parse(input)).isInstanceOf(IllegalArgumentException.class);
     assertThat(Time.parseSafely(input)).isEmpty();
   }
 
@@ -120,7 +110,7 @@ class TimeTest {
 
     assertThat(concise).isEqualTo("1y 2mo 1d");
     assertThat(full).isEqualTo("1 year 2 months 1 day");
-    assertThat(Time.parseCompact(concise)).contains(duration);
+    assertThat(Time.parse(concise)).isEqualTo(duration);
     assertThat(Time.parse(full)).isEqualTo(duration);
   }
 

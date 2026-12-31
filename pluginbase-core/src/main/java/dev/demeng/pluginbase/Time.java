@@ -38,14 +38,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /** Utilities for time/duration parsing and formatting. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Time {
 
   private static final DurationUnit[] UNITS = DurationUnit.values();
-  private static final Pattern GENERAL = pattern(false);
-  private static final Pattern COMPACT = pattern(true);
+  private static final Pattern DURATION = durationPattern();
 
   /**
    * Formats the date and time using {@link BaseSettings#dateTimeFormat()} and the system time zone.
@@ -68,63 +68,33 @@ public final class Time {
   }
 
   /**
-   * Parses a duration string such as {@code 1h 30m}. Supported time units include years (y), months
-   * (mo), weeks (w), days (d), hours (h), minutes (m), and seconds (s). A number without a unit is
-   * read as seconds. Years are 365 days and months are 30 days.
+   * Parses nonnegative whole amounts with explicit units, as in {@code 1h30m} or {@code 1 hour, 30
+   * minutes}. Use each unit at most once, largest first. Units are case-insensitive and range from
+   * years (y, 365 days) and months (mo, 30 days) through weeks (w), days (d), hours (h), minutes
+   * (m) and seconds (s).
    *
-   * <p>The whole input, ignoring leading and trailing whitespace, must be a duration. Each unit may
-   * appear at most once, from largest to smallest, and at least one number is required.
-   *
-   * @param input The duration string
-   * @return The parsed duration
-   * @throws IllegalArgumentException If the input could not be parsed
+   * @throws IllegalArgumentException If the input is invalid or overflows
    */
-  public static Duration parse(final String input) throws IllegalArgumentException {
+  public static Duration parse(@Nullable final String input) {
     return parseSafely(input)
         .orElseThrow(() -> new IllegalArgumentException("Unable to parse duration: " + input));
   }
 
-  /**
-   * Attempts to parse a {@link Duration} and returns the result as an {@link Optional}-wrapped
-   * object.
-   *
-   * @param input The input string
-   * @return An Optional Duration
-   * @see #parse(String)
-   */
-  public static Optional<Duration> parseSafely(final String input) {
-    return parse(input, GENERAL);
-  }
-
-  /**
-   * Requires an explicit case-insensitive {@code y}, {@code mo}, {@code w}, {@code d}, {@code h},
-   * {@code m} or {@code s} immediately after each number. Spaces between components are optional,
-   * so {@code 1h30m} and {@code 1h 30m} are equivalent. Uses the same unit lengths and ordering as
-   * {@link #parse(String)}. Returns an empty result for invalid input or overflow.
-   */
-  public static Optional<Duration> parseCompact(final String input) {
-    return parse(input, COMPACT);
-  }
-
-  private static Pattern pattern(final boolean compact) {
+  private static Pattern durationPattern() {
     final StringBuilder regex = new StringBuilder();
+    // One optional group per unit enforces order. A comma must precede another amount.
     for (final DurationUnit unit : UNITS) {
-      regex.append("(?:(\\d++)");
-      if (compact) {
-        regex.append(unit.symbol).append(" *+");
-      } else {
-        regex.append("\\s*+").append(unit.generalPattern()).append("[,\\s]*+");
-      }
-      regex.append(")?");
+      regex.append("(?:(\\d++)\\s*+").append(unit.pattern).append("\\s*+(?:,\\s*+(?=\\d))?)?");
     }
     return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE);
   }
 
-  private static Optional<Duration> parse(final String input, final Pattern pattern) {
+  /** Like {@link #parse(String)}, returning an empty result for invalid input or overflow. */
+  public static Optional<Duration> parseSafely(@Nullable final String input) {
     if (input == null || input.isBlank()) {
       return Optional.empty();
     }
-    final Matcher matcher = pattern.matcher(input.strip());
+    final Matcher matcher = DURATION.matcher(input.strip());
     if (!matcher.matches()) {
       return Optional.empty();
     }
@@ -182,27 +152,22 @@ public final class Time {
   }
 
   private enum DurationUnit {
-    YEAR(Duration.ofDays(365), "y", "(?:ear)?s?"),
-    MONTH(Duration.ofDays(30), "mo", "(?:nth)?s?"),
-    WEEK(Duration.ofDays(7), "w", "(?:eek)?s?"),
-    DAY(Duration.ofDays(1), "d", "(?:ay)?s?"),
-    HOUR(Duration.ofHours(1), "h", "(?:our|r)?s?"),
-    MINUTE(Duration.ofMinutes(1), "m", "(?:in(?:ute)?s?)?"),
-    SECOND(Duration.ofSeconds(1), "s", "(?:econd|ec)?s?");
+    YEAR(Duration.ofDays(365), "y", "years?"),
+    MONTH(Duration.ofDays(30), "mo", "months?"),
+    WEEK(Duration.ofDays(7), "w", "weeks?"),
+    DAY(Duration.ofDays(1), "d", "days?"),
+    HOUR(Duration.ofHours(1), "h", "hours?|hrs?"),
+    MINUTE(Duration.ofMinutes(1), "m", "minutes?|mins?"),
+    SECOND(Duration.ofSeconds(1), "s", "seconds?|secs?");
 
     private final long seconds;
     private final String symbol;
-    private final String suffixPattern;
+    private final String pattern;
 
-    DurationUnit(final Duration duration, final String symbol, final String suffixPattern) {
+    DurationUnit(final Duration duration, final String symbol, final String names) {
       this.seconds = duration.toSeconds();
       this.symbol = symbol;
-      this.suffixPattern = suffixPattern;
-    }
-
-    String generalPattern() {
-      final String pattern = symbol + suffixPattern;
-      return this == SECOND ? "(?:" + pattern + ")?" : pattern;
+      this.pattern = "(?:" + names + "|" + symbol + ")";
     }
   }
 

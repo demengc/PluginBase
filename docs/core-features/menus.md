@@ -12,9 +12,11 @@ Buttons show the item's names and lore, but hide details such as attributes and 
 
 ## Single-page menu
 
-Extend `Menu`, call `super(size, title)`, and add buttons in the constructor. Use `super(size, title, false)` for an already formatted title containing literal player input.
+Extend `Menu`, call `super(size, title)`, and add buttons in the constructor. Titles use `TextMode.COLORIZE` by default. If you have already formatted a title and inserted [literal values](text-and-localization.md#literal-values), use `super(size, title, TextMode.LITERAL)` to preserve them.
 
-Button actions run inside `InventoryClickEvent`. After filtering clicks, use `MenuManager.defer(click, action)` to change inventories next tick. Only the first queued action per viewer and view runs. Closing or replacing that view or disconnecting cancels it.
+Button actions run inside `InventoryClickEvent`. Filter clicks first, then use `MenuManager.deferOnce(click, action)` to change inventories on the next tick. While the first action is pending, further calls for that viewer and view are ignored, even for different buttons. Page navigation uses the same rule. Other viewers can queue their own actions.
+
+Closing the view, replacing it, reopening the same menu, or disconnecting cancels the pending action. A new view can accept a click immediately.
 
 ```java
 import dev.demeng.pluginbase.menu.MenuManager;
@@ -38,7 +40,7 @@ public class ShopMenu extends Menu {
             .lore("&7Price: $100")
             .get(), click -> {
                 Player player = (Player) click.getWhoClicked();
-                MenuManager.defer(click, () -> {
+                MenuManager.deferOnce(click, () -> {
                     Text.tell(player, "&aPurchased diamonds!");
                     player.closeInventory();
                 });
@@ -49,7 +51,7 @@ public class ShopMenu extends Menu {
             .lore("&7Price: $50")
             .get(), click -> {
                 Player player = (Player) click.getWhoClicked();
-                MenuManager.defer(click, () -> {
+                MenuManager.deferOnce(click, () -> {
                     Text.tell(player, "&aPurchased gold!");
                     player.closeInventory();
                 });
@@ -76,17 +78,26 @@ menu.open(player1, player2, player3);
 
 Extend `PagedMenu` and implement a `Settings` object that controls navigation buttons and available slots.
 
+Use `super(pageSize, title, settings)` to colorize titles or `super(pageSize, title, settings, TextMode.LITERAL)` for preformatted titles. Both modes replace `%current-page%` with the page number starting at 1.
+
+Assign distinct slots to the previous and next buttons. Each dummy must use its corresponding button's slot or `fill()` throws `IllegalArgumentException`. The menu handles navigation itself and ignores click handlers on all four settings buttons. The previous dummy on the first page and the next dummy on the last page are inactive.
+
 Buttons with slot `-1` are auto-assigned across pages. Buttons with a slot `>= 0` are placed on the first page at that fixed position.
 
-Auto-assigned buttons never land on a navigation button's slot or on a first-page button's slot, so the order of the list doesn't matter. `fill()` throws an `IllegalArgumentException` if a slot is outside the page, two buttons share a slot, an available slot is listed twice, or every available slot is taken by navigation buttons. It places copies of the buttons, so the same list can be reused for another menu. Each menu can only be filled once.
+Auto-assigned buttons skip navigation slots on every page and fixed slots on the first page. `fill()` throws an `IllegalArgumentException` if a slot is outside the page, a fixed button overlaps another fixed button or navigation slot, an available slot is listed twice, or every available slot is taken by navigation buttons. It places copies of the buttons, so the same list can be reused for another menu. Each menu can only be filled once.
 
 ```java
 import dev.demeng.pluginbase.menu.layout.PagedMenu;
 import dev.demeng.pluginbase.menu.MenuManager;
 import dev.demeng.pluginbase.menu.model.MenuButton;
 import dev.demeng.pluginbase.item.ItemBuilder;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 
 public class PlayerListMenu extends PagedMenu {
 
@@ -104,7 +115,7 @@ public class PlayerListMenu extends PagedMenu {
                     .get(),
                 click -> {
                     Player viewer = (Player) click.getWhoClicked();
-                    MenuManager.defer(click, () -> {
+                    MenuManager.deferOnce(click, () -> {
                         viewer.closeInventory();
                         viewer.teleport(player.getLocation());
                     });
@@ -314,14 +325,14 @@ public class ShopMenu extends Menu {
 
         addButton(31, ItemBuilder.create(Material.BARRIER)
             .name("&cClose")
-            .get(), click -> MenuManager.defer(click, click.getWhoClicked()::closeInventory));
+            .get(), click -> MenuManager.deferOnce(click, click.getWhoClicked()::closeInventory));
 
         setBorder(new ItemStack(Material.BLACK_STAINED_GLASS_PANE));
     }
 
     private void purchaseWeapon(InventoryClickEvent click) {
         Player player = (Player) click.getWhoClicked();
-        MenuManager.defer(click, () -> {
+        MenuManager.deferOnce(click, () -> {
             player.getInventory().addItem(new ItemStack(Material.DIAMOND_SWORD));
             Text.tell(player, "&aPurchased Diamond Sword!");
             player.closeInventory();

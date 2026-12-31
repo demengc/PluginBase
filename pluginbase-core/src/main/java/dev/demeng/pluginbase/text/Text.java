@@ -433,7 +433,8 @@ public final class Text {
         index += Character.charCount(code);
       }
     }
-    if (start < line.length() || line.isEmpty()) {
+    // Preserve explicit blank lines, but never wrap trailing formatting onto its own line.
+    if (visible > 0 || start == 0) {
       wrapped.add(colors + line.substring(start));
     }
   }

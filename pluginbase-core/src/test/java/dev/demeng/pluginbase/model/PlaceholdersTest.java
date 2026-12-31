@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
+import dev.demeng.pluginbase.text.TextMode;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -14,6 +16,18 @@ import org.junit.jupiter.api.Test;
 
 @PluginBaseTest
 class PlaceholdersTest {
+
+  @Test
+  void of_appliesTheSelectedModeOnlyToItems() {
+    final UnaryOperator<String> operator = text -> text.replace("%name%", "&aAlex");
+    final Placeholders colored = Placeholders.of(operator);
+    final Placeholders literal = Placeholders.of(operator, TextMode.LITERAL);
+    final ItemStack item = ItemBuilder.create(Material.PAPER).name("%name%").get();
+
+    assertThat(colored.replace("%name%")).isEqualTo("&aAlex");
+    assertThat(colored.replace(item).getItemMeta().getDisplayName()).isEqualTo("§aAlex");
+    assertThat(literal.replace(item).getItemMeta().getDisplayName()).isEqualTo("&aAlex");
+  }
 
   @Test
   void literal_snapshotsTokensAndReplacesLongestMatchOnce() {

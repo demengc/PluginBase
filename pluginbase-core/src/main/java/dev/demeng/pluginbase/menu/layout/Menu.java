@@ -28,7 +28,7 @@ import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.menu.IMenu;
 import dev.demeng.pluginbase.menu.MenuManager;
 import dev.demeng.pluginbase.menu.model.MenuButton;
-import dev.demeng.pluginbase.text.Text;
+import dev.demeng.pluginbase.text.TextMode;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -73,16 +73,12 @@ public abstract class Menu implements IMenu {
    * @param title The menu title, colorized internally
    */
   protected Menu(final int size, final String title) {
-    this(size, title, true);
+    this(size, title, TextMode.COLORIZE);
   }
 
-  /**
-   * Creates a menu with optional title colorization. Disable it for a preformatted title that
-   * already contains literal player input.
-   */
-  protected Menu(final int size, final String title, final boolean colorizeTitle) {
-    this.inventory =
-        Bukkit.createInventory(null, size, colorizeTitle ? Text.colorize(title) : title);
+  /** Use {@link TextMode#LITERAL} for a formatted title containing literal values. */
+  protected Menu(final int size, final String title, final TextMode titleMode) {
+    this.inventory = Bukkit.createInventory(null, size, titleMode.apply(title));
   }
 
   /**

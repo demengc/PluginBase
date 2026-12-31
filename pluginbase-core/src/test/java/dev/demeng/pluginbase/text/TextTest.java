@@ -57,6 +57,12 @@ class TextTest {
   }
 
   @Test
+  void wrapLegacy_skipsFormattingOnlyRemaindersAndPreservesExplicitBlankLines() {
+    assertThat(Text.wrapLegacy(List.of("§6Hello §r\n\nWorld §a§l\n", ""), 5))
+        .containsExactly("§6Hello", "", "World", "", "");
+  }
+
+  @Test
   void wrapLegacy_countsCodePointsAndKeepsExplicitLineBreaks() {
     assertThat(Text.wrapLegacy(List.of("§eA😀B😀\r\n\n猫\n", "xy "), 2))
         .containsExactly("§eA😀", "§eB😀", "", "猫", "", "xy");

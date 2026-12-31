@@ -70,7 +70,7 @@ class MenuManagerTest {
   }
 
   @Test
-  void deferredActions_acceptFirstMatchingClickPerViewerUntilNextTick() {
+  void deferOnce_acceptsFirstMatchingClickPerViewerUntilNextTick() {
     final TestPlayerMock other = server.addPlayer();
     final List<String> actions = new ArrayList<>();
     final Menu menu = new TestMenu();
@@ -79,10 +79,10 @@ class MenuManagerTest {
         stack(),
         event -> {
           if (event.getClick() == ClickType.LEFT) {
-            MenuManager.defer(event, () -> actions.add("first"));
+            MenuManager.deferOnce(event, () -> actions.add("first"));
           }
         });
-    menu.addButton(1, stack(), event -> MenuManager.defer(event, () -> actions.add("second")));
+    menu.addButton(1, stack(), event -> MenuManager.deferOnce(event, () -> actions.add("second")));
     menu.open(player, other);
 
     simulation.simulateInventoryClick(player.getOpenInventory(), ClickType.RIGHT, 0);
@@ -99,10 +99,27 @@ class MenuManagerTest {
   }
 
   @Test
-  void deferredActions_areDiscardedOnReplacementAndQuit() {
+  void deferOnce_ignoresClicksFromAnEarlierViewOfTheSameMenu() {
+    final List<String> actions = new ArrayList<>();
+    final Menu menu = new TestMenu();
+    menu.addButton(0, stack(), event -> MenuManager.deferOnce(event, () -> actions.add("old")));
+    menu.addButton(1, stack(), event -> MenuManager.deferOnce(event, () -> actions.add("new")));
+    menu.open(player);
+    final InventoryClickEvent previous = simulation.simulateInventoryClick(0);
+
+    menu.open(player);
+    MenuManager.deferOnce(previous, () -> actions.add("stale"));
+    simulation.simulateInventoryClick(1);
+    server.getScheduler().performOneTick();
+
+    assertThat(actions).containsExactly("new");
+  }
+
+  @Test
+  void deferOnce_discardsActionsOnReplacementAndQuit() {
     final AtomicInteger actions = new AtomicInteger();
     final Menu menu = new TestMenu();
-    menu.addButton(0, stack(), event -> MenuManager.defer(event, actions::incrementAndGet));
+    menu.addButton(0, stack(), event -> MenuManager.deferOnce(event, actions::incrementAndGet));
     menu.open(player);
     simulation.simulateInventoryClick(0);
     MenuManager.replace(new TestMenu(), player);
@@ -321,10 +338,10 @@ class MenuManagerTest {
   }
 
   @Test
-  void quit_cleansUpMenuOpenedByChatExitAfterEvent() throws Exception {
+  void quit_cleansUpMenuOpenedByChatCompletionAfterEvent() throws Exception {
     final Terminable request =
         ChatInputRequest.create(input -> input)
-            .onExit(() -> new TestMenu().open(player))
+            .onComplete(result -> new TestMenu().open(player))
             .start(player);
     fireQuitEvent();
     request.close();

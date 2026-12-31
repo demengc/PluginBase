@@ -24,9 +24,30 @@ String colored = Text.colorize("&aGreen &cRed &bBlue");
 String hex = Text.colorize("<#FF5733>Custom orange text!");
 ```
 
-Apply `Placeholders.literal(Map.of("%name%", name)).replace(colored)` after formatting. It matches the longest token first and inserts values verbatim in one pass. Use `Placeholders.replace(colored, pattern, values)` for named tokens captured by a regular expression. Remove section signs from untrusted values before inserting them.
+### Literal Values
 
-`Text.wrapLegacy(lines, width)` wraps formatted lines by visible Unicode code points, preferring spaces and carrying colors and styles across wraps.
+Colorize the template first, then use `Placeholders.literal` to insert values such as `R&D`. It takes a snapshot of the replacements, matches the longest token at each position and inserts values in one pass. Bukkit still interprets section signs, so remove them from untrusted values.
+
+```java
+import dev.demeng.pluginbase.menu.layout.Menu;
+import dev.demeng.pluginbase.model.Placeholders;
+import dev.demeng.pluginbase.text.Text;
+import dev.demeng.pluginbase.text.TextMode;
+import java.util.Map;
+import org.bukkit.inventory.ItemStack;
+
+Placeholders names = Placeholders.literal(Map.of("%name%", name.replace("§", "")));
+String title = names.replace(Text.colorize("&6Shop for %name%"));
+Menu shop = new Menu(27, title, TextMode.LITERAL) {};
+ItemStack item = names.replace(templateItem);
+shop.addButton(0, item, null);
+```
+
+`TextMode.LITERAL` prevents [menus](menus.md) from colorizing the title again. For regex tokens, `Placeholders.replace(text, pattern, values)` uses the first capture group as the key, or the whole match if there are no groups.
+
+`Common.applyOperator(stack, operator)` and `Placeholders.of(operator)` use `TextMode.COLORIZE` for changed display names, item names and lore. Pass `TextMode.LITERAL` as the last argument to preserve color-like text. `Placeholders.literal` selects this mode automatically for items.
+
+`Text.wrapLegacy(lines, width)` wraps formatted lines by visible Unicode code points, preferring spaces and carrying colors and styles across wraps. Explicit blank lines are preserved. Trailing color and reset codes never create an extra line.
 
 ### Color Schemes
 

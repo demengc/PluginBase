@@ -24,26 +24,27 @@
 
 package dev.demeng.pluginbase.model;
 
-import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.DynamicPlaceholders;
+import dev.demeng.pluginbase.text.TextMode;
 import java.util.Comparator;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import lombok.Data;
-import org.bukkit.inventory.ItemStack;
-import org.jspecify.annotations.Nullable;
+import lombok.Value;
 
-/**
- * A shorthand version of {@link DynamicPlaceholders}, allowing for string placeholders to be easily
- * applied on strings, lists, and item stacks.
- */
-@Data(staticConstructor = "of")
+/** A reusable placeholder operator with a formatting mode for item text. */
+@Value(staticConstructor = "of")
 public class Placeholders implements DynamicPlaceholders {
 
   private final UnaryOperator<String> placeholderReplacer;
+  private final TextMode itemTextMode;
+
+  /** Creates a replacer that colorizes changed item text. */
+  public static Placeholders of(final UnaryOperator<String> placeholderReplacer) {
+    return of(placeholderReplacer, TextMode.COLORIZE);
+  }
 
   /**
    * Snapshots literal tokens for simultaneous replacement, preferring the longest token at each
@@ -54,7 +55,7 @@ public class Placeholders implements DynamicPlaceholders {
   public static Placeholders literal(final Map<String, String> replacements) {
     final Map<String, String> values = Map.copyOf(replacements);
     if (values.isEmpty()) {
-      return of(UnaryOperator.identity());
+      return of(UnaryOperator.identity(), TextMode.LITERAL);
     }
     if (values.containsKey("")) {
       throw new IllegalArgumentException("Replacement token cannot be empty");
@@ -65,12 +66,7 @@ public class Placeholders implements DynamicPlaceholders {
                 .sorted(Comparator.comparingInt(String::length).reversed())
                 .map(Pattern::quote)
                 .collect(Collectors.joining("|")));
-    return new Placeholders(text -> replace(text, tokens, values)) {
-      @Override
-      public ItemStack replace(@Nullable final ItemStack stack) {
-        return Common.applyOperator(stack, this::setPlaceholders, false);
-      }
-    };
+    return of(text -> replace(text, tokens, values), TextMode.LITERAL);
   }
 
   /**
