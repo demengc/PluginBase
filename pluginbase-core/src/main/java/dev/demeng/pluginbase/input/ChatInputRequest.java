@@ -28,6 +28,7 @@ import dev.demeng.pluginbase.Common;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import dev.demeng.pluginbase.terminable.Terminable;
 import dev.demeng.pluginbase.text.Text;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.AccessLevel;
@@ -73,8 +74,8 @@ public class ChatInputRequest<T> {
   @Nullable private String retryMessage;
   @Nullable private String timeoutMessage;
   @Nullable private String exitValue;
-  @Nullable private Consumer<T> consumer;
-  @Nullable private Runnable exitRunnable;
+  @Nullable private Consumer<T> success;
+  @Nullable private Consumer<Optional<T>> completion;
 
   /**
    * Creates a new chat input request builder.
@@ -161,29 +162,21 @@ public class ChatInputRequest<T> {
   }
 
   /**
-   * The consumer that is accepted with the parsed input when a valid input has been provided. The
-   * title and subtitle are cleared before it is called, and the request ends after it, even if it
-   * throws. It can start another request for the player.
-   *
-   * @param consumer The consumer to be accepted with the input
-   * @return this
+   * Receives accepted input after the title is cleared. The callback can start another request. The
+   * conversation ends even if the callback throws.
    */
-  public ChatInputRequest<T> onFinish(@Nullable final Consumer<T> consumer) {
-    this.consumer = consumer;
+  public ChatInputRequest<T> onSuccess(@Nullable final Consumer<T> success) {
+    this.success = success;
     return this;
   }
 
   /**
-   * The runnable ran on exit. This is called once each time the request is started: after an input
-   * is accepted, when the request times out, when the player quits, or when it is cancelled, either
-   * with the configured escape sequence or by closing the terminable returned from {@link
-   * #start(Player)}.
-   *
-   * @param exitRunnable The runnable to run on exit
-   * @return this
+   * Runs once when each conversation ends, after any {@link #onSuccess(Consumer)} callback.
+   * Receives the accepted value or an empty result on cancellation, timeout, disconnect or parser
+   * failure.
    */
-  public ChatInputRequest<T> onExit(@Nullable final Runnable exitRunnable) {
-    this.exitRunnable = exitRunnable;
+  public ChatInputRequest<T> onComplete(@Nullable final Consumer<Optional<T>> completion) {
+    this.completion = completion;
     return this;
   }
 
@@ -191,10 +184,8 @@ public class ChatInputRequest<T> {
    * Requests the specified player for input. The same request can be started for several players at
    * once, and each player's retries are tracked separately.
    *
-   * <p>Closing the returned terminable cancels the request: the title is cleared and the {@link
-   * #onExit(Runnable)} runnable runs, as it does when the player types the exit value. Closing it
-   * after the request has ended does nothing. Bind it to the plugin to cancel the request when the
-   * plugin is disabled.
+   * <p>Close the returned terminable to cancel the request or bind it to the plugin to cancel on
+   * disable. Closing it after the request has ended does nothing.
    *
    * @param p The player to request input from
    * @return A terminable that cancels the request, and is closed once the request has ended
@@ -221,8 +212,8 @@ public class ChatInputRequest<T> {
         .withRetryMessage(retryMessage)
         .withTimeoutMessage(timeoutMessage)
         .withExitValue(exitValue)
-        .onFinish(consumer)
-        .onExit(exitRunnable);
+        .onSuccess(success)
+        .onComplete(completion);
   }
 
   private String resolveTitle() {
@@ -277,6 +268,9 @@ public class ChatInputRequest<T> {
     private boolean asked;
     private boolean retrying;
     private boolean titleShown;
+    private boolean handlingInput;
+    private boolean ended;
+    @Nullable private T accepted;
 
     @Override
     public String getPromptText(final ConversationContext context) {
@@ -305,28 +299,43 @@ public class ChatInputRequest<T> {
     @Override
     public Prompt acceptInput(final ConversationContext context, @Nullable final String input) {
 
+      if (ended || accepted != null) {
+        return Prompt.END_OF_CONVERSATION;
+      }
+      if (handlingInput) {
+        return this;
+      }
       if (input == null || input.equals(resolveExitValue())) {
         hideTitle();
         return Prompt.END_OF_CONVERSATION;
       }
 
+      handlingInput = true;
       try {
         final T response = parser.apply(input);
 
+        if (ended) {
+          return Prompt.END_OF_CONVERSATION;
+        }
         if (response == null) {
           retrying = true;
           return this;
         }
 
+        accepted = response;
         hideTitle();
-
-        if (consumer != null) {
-          consumer.accept(response);
+        if (success != null) {
+          success.accept(response);
         }
       } catch (final Throwable t) {
         // Rethrowing would leave the conversation open, still taking the player's messages.
         hideTitle();
         Common.error(t, "Error whilst handling chat input.", false);
+      } finally {
+        handlingInput = false;
+        if (ended) {
+          notifyCompletion();
+        }
       }
 
       return Prompt.END_OF_CONVERSATION;
@@ -345,11 +354,26 @@ public class ChatInputRequest<T> {
     }
 
     private void onEnd() {
+      if (ended) {
+        return;
+      }
+      ended = true;
       timeout.stop();
       hideTitle();
 
-      if (exitRunnable != null) {
-        exitRunnable.run();
+      // Closing the handle inside the parser or onSuccess abandons the conversation synchronously.
+      if (!handlingInput) {
+        notifyCompletion();
+      }
+    }
+
+    private void notifyCompletion() {
+      if (completion != null) {
+        try {
+          completion.accept(Optional.ofNullable(accepted));
+        } catch (final Throwable t) {
+          Common.error(t, "Error whilst completing chat input.", false);
+        }
       }
     }
 

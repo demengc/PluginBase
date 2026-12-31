@@ -10,6 +10,7 @@ import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.Map;
 import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,6 +19,157 @@ import org.junit.jupiter.params.provider.ValueSource;
 class YamlMigrationTest {
 
   @TempDir Path dir;
+
+  @Test
+  void load_rejectsHyphenSeparatorBeforeMigrationCanReplaceConfigScalar() throws Exception {
+    final String original = "config: custom\n";
+    final Path file = settings(original);
+    final var builder = YamlConfig.builder(file).pathSeparator('-');
+    assertThat(builder.load().getConfig().get("config")).isEqualTo("custom");
+
+    builder.version(1).migrate(0, m -> m.add("limit", 10));
+    assertThatThrownBy(builder::load)
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("config-version");
+    assertThat(Files.readString(file)).isEqualTo(original);
+    try (var entries = Files.list(dir)) {
+      assertThat(entries).containsExactly(file);
+    }
+  }
+
+  @Test
+  void load_rejectsSeparatorInVersionKeyBeforeReadingEvenAtVersionZero() {
+    final var builder =
+        YamlConfig.builder(dir.resolve("missing.yml")).version(0).pathSeparator('c');
+    assertThatThrownBy(builder::load)
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("config-version");
+  }
+
+  @Test
+  void reload_rejectsChangedSeparatorBeforeWritingTheVersion() throws Exception {
+    final Path file = settings("config-version: 1\n");
+    final var config =
+        YamlConfig.builder(file).version(1).migrate(0, m -> m.add("limit", 10)).load();
+    config.getConfig().set("config", "unsaved");
+    config.getConfig().options().pathSeparator('-');
+    final String original = "config: custom\n";
+    Files.writeString(file, original);
+
+    assertThatThrownBy(config::reload)
+        .isInstanceOf(InvalidConfigurationException.class)
+        .hasMessageContaining("separator");
+    assertThat(Files.readString(file)).isEqualTo(original);
+    assertThat(config.getConfig().get("config")).isEqualTo("unsaved");
+    try (var entries = Files.list(dir)) {
+      assertThat(entries).containsExactly(file);
+    }
+  }
+
+  @Test
+  void save_rejectsChangedSeparatorAndKeepsUnsavedEdits() throws Exception {
+    final String original = "vip.plus: 2\n";
+    final Path file = settings(original);
+    final var config = YamlConfig.builder(file).pathSeparator('/').load();
+    config.getConfig().set("vip.plus", 3);
+    config.getConfig().options().pathSeparator('.');
+
+    assertThatThrownBy(config::save)
+        .isInstanceOf(IOException.class)
+        .hasMessageContaining("separator");
+    assertThat(Files.readString(file)).isEqualTo(original);
+    config.getConfig().options().pathSeparator('/');
+    assertThat(config.getConfig().get("vip.plus")).isEqualTo(3);
+    config.save();
+    assertThat(Files.readString(file)).isEqualTo("vip.plus: 3\n");
+  }
+
+  @Test
+  void migrate_rejectsNestedLiteralKeysThatWouldBecomePathsInTheDestination() throws Exception {
+    final String source = "ranks:\n  vip.plus: 2\n  vip: 1\n";
+    final Path ranks = Files.writeString(dir.resolve("ranks.yml"), source);
+    final var imported = YamlConfig.builder(ranks).pathSeparator('/').load().getConfig();
+    final String original = "name: Lobby\n";
+    final Path file = settings(original);
+    final var builder =
+        YamlConfig.builder(file).version(1).migrate(0, m -> m.add("imported", imported));
+
+    assertThatThrownBy(builder::load)
+        .isInstanceOf(InvalidConfigurationException.class)
+        .hasMessageContaining("separator");
+    assertThat(Files.readString(file)).isEqualTo(original);
+    assertThat(Files.readString(ranks)).isEqualTo(source);
+
+    final var config = builder.pathSeparator('/').load();
+    config.reload();
+    assertThat(config.getConfig().get("imported/ranks/vip.plus")).isEqualTo(2);
+    assertThat(config.getConfig().get("imported/ranks/vip")).isEqualTo(1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void migrate_checksLiteralSectionKeysInNestedMaps(final boolean wrapInSection) throws Exception {
+    final Path ranks = Files.writeString(dir.resolve("ranks.yml"), "ranks:\n  vip.plus: 2\n");
+    final var imported = YamlConfig.builder(ranks).pathSeparator('/').load().getConfig();
+    final var nested = Map.of("imported", imported);
+    final var wrapper = new YamlConfiguration();
+    wrapper.set("inner", nested);
+    final String original = "name: Lobby\n";
+    final Path file = settings(original);
+    final var builder =
+        YamlConfig.builder(file)
+            .version(1)
+            .migrate(0, m -> m.add("outer", wrapInSection ? wrapper : Map.of("inner", nested)));
+
+    assertThatThrownBy(builder::load)
+        .isInstanceOf(InvalidConfigurationException.class)
+        .hasMessageContaining("separator");
+    assertThat(Files.readString(file)).isEqualTo(original);
+
+    final var config = builder.pathSeparator('/').load();
+    config.reload();
+    assertThat(config.getConfig().get("outer/inner/imported/ranks/vip.plus")).isEqualTo(2);
+  }
+
+  @Test
+  void migrate_keepsDotPathsInPlainMapsAndLiteralKeysInLists() throws Exception {
+    final var entry = new YamlConfiguration();
+    entry.options().pathSeparator('/');
+    entry.set("vip.plus", 2);
+    final var config =
+        YamlConfig.builder(settings("name: Lobby\n"))
+            .version(1)
+            .migrate(0, m -> m.add("data", Map.of("ranks.vip", 1, "entries", List.of(entry))))
+            .load();
+
+    config.reload();
+    assertThat(config.getConfig().getConfigurationSection("data.ranks").get("vip")).isEqualTo(1);
+    assertThat(config.getConfig().get("data.entries")).isEqualTo(List.of(Map.of("vip.plus", 2)));
+  }
+
+  @Test
+  void customSeparator_appliesToImportedDefaultsAndMigrationMaps() throws Exception {
+    final Path file = settings("ranks: {}\n");
+    final Path defaults =
+        Files.writeString(dir.resolve("defaults.yml"), "ranks: {vip: 1, vip.plus: 2}\n");
+    final var config =
+        YamlConfig.builder(file)
+            .pathSeparator('/')
+            .defaults(defaults)
+            .version(2)
+            .migrate(
+                0,
+                m -> {
+                  m.addMissingDefaults();
+                  m.add("reasons", Map.of("Event", 3, "Event.reward", 4));
+                })
+            .migrate(1, m -> m.transform("reasons/Event.reward", Integer.class, n -> n + 1))
+            .load();
+
+    config.reload();
+    assertThat(config.getConfig().get("ranks/vip.plus")).isEqualTo(2);
+    assertThat(config.getConfig().get("reasons/Event.reward")).isEqualTo(5);
+  }
 
   @Test
   void load_upgradesUnversionedFileInOrderAndBacksUpOriginalOnce() throws Exception {

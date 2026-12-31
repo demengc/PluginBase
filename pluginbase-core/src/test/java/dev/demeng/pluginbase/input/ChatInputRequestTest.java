@@ -9,7 +9,8 @@ import dev.demeng.pluginbase.testing.TestPlayerMock;
 import dev.demeng.pluginbase.testing.TestServerMock;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +20,7 @@ class ChatInputRequestTest {
   private static final long FIVE_MINUTES_IN_TICKS = 5 * 60 * 20;
 
   private final List<Integer> accepted = new ArrayList<>();
-  private final AtomicInteger exits = new AtomicInteger();
+  private final List<Optional<Integer>> results = new ArrayList<>();
 
   private TestServerMock server;
   private TestPlayerMock player;
@@ -35,8 +36,93 @@ class ChatInputRequestTest {
         .withInitialMessage("Enter a number")
         .withRetryMessage("Not a number")
         .withTimeoutMessage("Too slow")
-        .onFinish(accepted::add)
-        .onExit(exits::incrementAndGet);
+        .onSuccess(accepted::add)
+        .onComplete(results::add);
+  }
+
+  @Test
+  void completion_reportsOneResultPerStartAfterRetriesOrCancellation() throws Exception {
+    final ChatInputRequest<Integer> request = request();
+    final Terminable first = request.start(player);
+    final Terminable queued = request.start(player);
+    request.start(player);
+    request.start(player);
+    request.start(player);
+    request.onComplete(null);
+
+    player.acceptConversationInput("invalid");
+    assertThat(results).isEmpty();
+    player.acceptConversationInput("42");
+    first.close();
+    queued.close();
+    queued.close();
+    player.acceptConversationInput("cancel");
+    server.getScheduler().performTicks(FIVE_MINUTES_IN_TICKS);
+    player.disconnect();
+
+    assertThat(results)
+        .containsExactly(
+            Optional.of(42),
+            Optional.empty(),
+            Optional.empty(),
+            Optional.empty(),
+            Optional.empty());
+    assertThat(accepted).containsExactly(42);
+  }
+
+  @Test
+  void parserClosingRequest_discardsItsResultAndCompletesAsCancelled() {
+    final AtomicReference<Terminable> handle = new AtomicReference<>();
+    handle.set(
+        ChatInputRequest.create(
+                input -> {
+                  handle.get().closeAndReportException();
+                  return Integer.valueOf(input);
+                })
+            .onSuccess(accepted::add)
+            .onComplete(results::add)
+            .start(player));
+
+    player.acceptConversationInput("42");
+
+    assertThat(accepted).isEmpty();
+    assertThat(results).containsExactly(Optional.empty());
+  }
+
+  @Test
+  void successClosingRequest_defersCompletionUntilItReturns() {
+    final AtomicReference<Terminable> handle = new AtomicReference<>();
+    final List<String> events = new ArrayList<>();
+    handle.set(
+        request()
+            .onSuccess(value -> {
+              events.add("start");
+              handle.get().closeAndReportException();
+              events.add("end");
+            })
+            .onComplete(value -> events.add("complete " + value.orElseThrow()))
+            .start(player));
+
+    player.acceptConversationInput("42");
+
+    assertThat(events).containsExactly("start", "end", "complete 42");
+  }
+
+  @Test
+  void nestedInput_doesNotReplaceAnAcceptedValueOrRepeatCallbacks() {
+    request()
+        .onSuccess(value -> {
+          accepted.add(value);
+          if (value == 1) {
+            player.acceptConversationInput("2");
+          }
+        })
+        .start(player);
+
+    player.acceptConversationInput("1");
+
+    assertThat(accepted).containsExactly(1);
+    assertThat(results).containsExactly(Optional.of(1));
   }
 
   @Test
@@ -55,7 +141,7 @@ class ChatInputRequestTest {
     player.acceptConversationInput("42");
 
     assertThat(accepted).containsExactly(42);
-    assertThat(exits).hasValue(1);
+    assertThat(results).containsExactly(Optional.of(42));
     assertThat(handle.isClosed()).isTrue();
     assertThat(player.getShownTitle()).isNull();
     assertThat(server.getScheduler().getPendingTasks()).isEmpty();
@@ -70,7 +156,7 @@ class ChatInputRequestTest {
     assertThat(player.nextPlainMessage()).as("echoed input").isEqualTo("abc");
     assertThat(player.nextPlainMessage()).isEqualTo("Not a number");
     assertThat(accepted).isEmpty();
-    assertThat(exits).hasValue(0);
+    assertThat(results).isEmpty();
 
     player.acceptConversationInput("7");
     assertThat(accepted).containsExactly(7);
@@ -84,7 +170,7 @@ class ChatInputRequestTest {
     player.acceptConversationInput("5");
 
     assertThat(accepted).isEmpty();
-    assertThat(exits).hasValue(1);
+    assertThat(results).containsExactly(Optional.empty());
     assertThat(player.getShownTitle()).isNull();
   }
 
@@ -94,10 +180,10 @@ class ChatInputRequestTest {
     player.nextPlainMessage();
 
     server.getScheduler().performTicks(FIVE_MINUTES_IN_TICKS - 1);
-    assertThat(exits).hasValue(0);
+    assertThat(results).isEmpty();
 
     server.getScheduler().performTicks(1);
-    assertThat(exits).hasValue(1);
+    assertThat(results).containsExactly(Optional.empty());
     assertThat(player.nextPlainMessage()).isEqualTo("Too slow");
 
     player.acceptConversationInput("5");
@@ -115,7 +201,7 @@ class ChatInputRequestTest {
 
     server.getScheduler().performOneTick();
     assertThat(handle.isClosed()).isTrue();
-    assertThat(exits).hasValue(1);
+    assertThat(results).containsExactly(Optional.empty());
   }
 
   @Test
@@ -129,7 +215,7 @@ class ChatInputRequestTest {
 
     assertThat(active.isClosed()).isTrue();
     assertThat(queued.isClosed()).isTrue();
-    assertThat(exits).hasValue(2);
+    assertThat(results).containsExactly(Optional.empty(), Optional.empty());
     assertThat(server.getScheduler().getPendingTasks()).isEmpty();
   }
 
@@ -148,7 +234,7 @@ class ChatInputRequestTest {
     player.acceptConversationInput("1");
 
     assertThat(accepted).containsExactly(2, 1);
-    assertThat(exits).hasValue(2);
+    assertThat(results).containsExactly(Optional.of(2), Optional.of(1));
   }
 
   @Test
@@ -162,7 +248,7 @@ class ChatInputRequestTest {
     player.acceptConversationInput("5");
 
     assertThat(handle.isClosed()).isTrue();
-    assertThat(exits).hasValue(1);
+    assertThat(results).containsExactly(Optional.empty());
     assertThat(accepted).isEmpty();
     assertThat(player.nextPlainMessage()).as("no timeout message").isNull();
     assertThat(player.getShownTitle()).isNull();
@@ -176,7 +262,7 @@ class ChatInputRequestTest {
 
     handle.close();
 
-    assertThat(exits).hasValue(1);
+    assertThat(results).containsExactly(Optional.of(1));
     assertThat(player.getShownTitle()).isEqualTo("Unrelated");
   }
 
@@ -184,21 +270,21 @@ class ChatInputRequestTest {
   void consumerStartingAnotherRequest_keepsItsTitleAndTakesNextInput() {
     final List<Integer> second = new ArrayList<>();
     request()
-        .onFinish(value -> {
+        .onSuccess(value -> {
           accepted.add(value);
-          request().withTitle("&6Second").onFinish(second::add).start(player);
+          request().withTitle("&6Second").onSuccess(second::add).start(player);
         })
         .start(player);
 
     player.acceptConversationInput("1");
     assertThat(accepted).containsExactly(1);
-    assertThat(exits).hasValue(1);
+    assertThat(results).containsExactly(Optional.of(1));
     assertThat(player.getShownTitle()).isEqualTo("§6Second");
 
     player.acceptConversationInput("2");
     assertThat(accepted).containsExactly(1);
     assertThat(second).containsExactly(2);
-    assertThat(exits).hasValue(2);
+    assertThat(results).containsExactly(Optional.of(1), Optional.of(2));
     assertThat(player.getShownTitle()).isNull();
   }
 
@@ -206,7 +292,7 @@ class ChatInputRequestTest {
   void throwingConsumer_isReportedAndStillEndsRequest() {
     final Terminable handle =
         request()
-            .onFinish(value -> {
+            .onSuccess(value -> {
               throw new IllegalStateException("Consumer failed");
             })
             .start(player);
@@ -214,20 +300,39 @@ class ChatInputRequestTest {
     player.acceptConversationInput("1");
 
     assertThat(handle.isClosed()).isTrue();
-    assertThat(exits).hasValue(1);
+    assertThat(results).containsExactly(Optional.of(1));
     assertThat(server.drainConsole()).contains("Description: Error whilst handling chat input.");
+  }
+
+  @Test
+  void throwingCompletion_isReportedAndDoesNotInterruptTheNextRequest() {
+    final Terminable first =
+        request()
+            .onComplete(result -> {
+              throw new IllegalStateException("Completion failed");
+            })
+            .start(player);
+    request().start(player);
+
+    player.acceptConversationInput("cancel");
+    player.acceptConversationInput("42");
+
+    assertThat(first.isClosed()).isTrue();
+    assertThat(server.drainConsole()).contains("Description: Error whilst completing chat input.");
+    assertThat(results).containsExactly(Optional.of(42));
+    assertThat(server.getScheduler().getPendingTasks()).isEmpty();
   }
 
   @Test
   void throwingParser_isReportedAndEndsRequest() {
     final Terminable handle =
-        ChatInputRequest.create(Integer::valueOf).onExit(exits::incrementAndGet).start(player);
+        ChatInputRequest.create(Integer::valueOf).onComplete(results::add).start(player);
 
     player.acceptConversationInput("abc");
 
     assertThat(handle.isClosed()).isTrue();
     assertThat(player.isConversing()).isFalse();
-    assertThat(exits).hasValue(1);
+    assertThat(results).containsExactly(Optional.empty());
     assertThat(player.getShownTitle()).isNull();
     assertThat(server.drainConsole()).contains("Description: Error whilst handling chat input.");
   }
@@ -290,7 +395,7 @@ class ChatInputRequestTest {
 
     server.getScheduler().performTicks(FIVE_MINUTES_IN_TICKS);
     assertThat(handle.isClosed()).isTrue();
-    assertThat(exits).hasValue(1);
+    assertThat(results).containsExactly(Optional.empty());
   }
 
   @Test
@@ -299,11 +404,11 @@ class ChatInputRequestTest {
     request().withTitle("mini:\u00a74Title").start(player);
 
     player.acceptConversationInput("1");
-    assertThat(exits).hasValue(1);
+    assertThat(results).containsExactly(Optional.of(1));
 
     player.acceptConversationInput("2");
     assertThat(accepted).containsExactly(1, 2);
-    assertThat(exits).hasValue(2);
+    assertThat(results).containsExactly(Optional.of(1), Optional.of(2));
   }
 
   @Test

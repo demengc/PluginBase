@@ -25,17 +25,65 @@
 package dev.demeng.pluginbase.model;
 
 import dev.demeng.pluginbase.DynamicPlaceholders;
+import dev.demeng.pluginbase.text.TextMode;
+import java.util.Comparator;
+import java.util.Map;
 import java.util.function.UnaryOperator;
-import lombok.Data;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import lombok.Value;
 
-/**
- * A shorthand version of {@link DynamicPlaceholders}, allowing for string placeholders to be easily
- * applied on strings, lists, and item stacks.
- */
-@Data(staticConstructor = "of")
+/** A reusable placeholder operator with a formatting mode for item text. */
+@Value(staticConstructor = "of")
 public class Placeholders implements DynamicPlaceholders {
 
   private final UnaryOperator<String> placeholderReplacer;
+  private final TextMode itemTextMode;
+
+  /** Creates a replacer that colorizes changed item text. */
+  public static Placeholders of(final UnaryOperator<String> placeholderReplacer) {
+    return of(placeholderReplacer, TextMode.COLORIZE);
+  }
+
+  /**
+   * Snapshots literal tokens for simultaneous replacement, preferring the longest token at each
+   * position. Apply to formatted text so inserted values are never colorized or expanded again.
+   *
+   * @throws IllegalArgumentException If a token is empty
+   */
+  public static Placeholders literal(final Map<String, String> replacements) {
+    final Map<String, String> values = Map.copyOf(replacements);
+    if (values.isEmpty()) {
+      return of(UnaryOperator.identity(), TextMode.LITERAL);
+    }
+    if (values.containsKey("")) {
+      throw new IllegalArgumentException("Replacement token cannot be empty");
+    }
+    final Pattern tokens =
+        Pattern.compile(
+            values.keySet().stream()
+                .sorted(Comparator.comparingInt(String::length).reversed())
+                .map(Pattern::quote)
+                .collect(Collectors.joining("|")));
+    return of(text -> replace(text, tokens, values), TextMode.LITERAL);
+  }
+
+  /**
+   * Replaces placeholders in one pass using the first capture group as the key, or the entire match
+   * if the pattern has no groups. Unknown placeholders remain intact. Values are inserted verbatim,
+   * including any existing section-sign formatting.
+   */
+  public static String replace(
+      final String text, final Pattern tokens, final Map<String, String> values) {
+    return tokens
+        .matcher(text)
+        .replaceAll(match -> {
+          final String key = match.group(match.groupCount() == 0 ? 0 : 1);
+          return Matcher.quoteReplacement(
+              key == null ? match.group() : values.getOrDefault(key, match.group()));
+        });
+  }
 
   @Override
   public String setPlaceholders(final String str) {

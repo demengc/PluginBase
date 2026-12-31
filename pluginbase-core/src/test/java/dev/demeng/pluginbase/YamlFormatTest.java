@@ -13,6 +13,41 @@ class YamlFormatTest {
   @TempDir Path dir;
 
   @Test
+  void customSeparator_keepsLiteralDotsFromDefaultsThroughSaveAndReload() throws Exception {
+    final String original = "ranks:\n  vip: 1\n  vip.plus:   2  # levels\n";
+    final Path defaults = Files.writeString(dir.resolve("defaults.yml"), original);
+    final Path file = dir.resolve("ranks.yml");
+    final var config =
+        YamlConfig.builder(file)
+            .defaults(defaults)
+            .pathSeparator('\0')
+            .validate(v -> v.requireInt("ranks\0vip.plus", 1, 5))
+            .load();
+
+    config.getConfig().set("ranks\0vip.plus", 3);
+    config.save();
+    assertThat(Files.readString(file)).isEqualTo(original.replace("2", "3"));
+    config.getConfig().set("ranks\0vip.plus", 4);
+    config.reload();
+    assertThat(config.getConfig().get("ranks\0vip.plus")).isEqualTo(3);
+    assertThat(config.getConfig().get("ranks\0vip")).isEqualTo(1);
+  }
+
+  @Test
+  void migrate_renamesLiteralDottedKeysInPlace() throws Exception {
+    final String original = "config-version: 1\nranks:\n    'vip.plus':   5   # levels\n";
+    final Path file = Files.writeString(dir.resolve("ranks.yml"), original);
+    YamlConfig.builder(file)
+        .pathSeparator('/')
+        .version(2)
+        .migrate(1, m -> m.rename("ranks/vip.plus", "ranks/vip.gold"))
+        .load();
+
+    assertThat(Files.readString(file))
+        .isEqualTo(original.replace("vip.plus", "vip.gold").replace("version: 1", "version: 2"));
+  }
+
+  @Test
   void save_editsScalarsInPlaceWithoutReformattingSurroundingYaml() throws Exception {
     final String original =
         """

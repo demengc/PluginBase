@@ -49,6 +49,7 @@ final class YamlFormat {
   private final String before;
   private final String after;
   private final Map<String, String> renames;
+  private final char separator;
   private final String newline;
   private final Yaml yaml;
   private final StringBuilder output = new StringBuilder();
@@ -58,7 +59,8 @@ final class YamlFormat {
       final String source,
       final String before,
       final String after,
-      final Map<String, String> renames) {
+      final Map<String, String> renames,
+      final char separator) {
     final LoaderOptions options = new LoaderOptions();
     options.setProcessComments(true);
     yaml = new Yaml(options);
@@ -67,15 +69,18 @@ final class YamlFormat {
     this.before = before;
     this.after = after;
     this.renames = renames;
+    this.separator = separator;
   }
 
   static String render(
       final String source,
       final String before,
       final String after,
-      final Map<String, String> renames) {
+      final Map<String, String> renames,
+      final char separator) {
     try {
-      return new YamlFormat(source, before, after, renames).render(source.endsWith("\n"));
+      return new YamlFormat(source, before, after, renames, separator)
+          .render(source.endsWith("\n"));
     } catch (final RuntimeException | StackOverflowError unsupported) {
       return after;
     }
@@ -105,7 +110,7 @@ final class YamlFormat {
       final String key = entry.getKey();
       final String path = prefix + key;
       final String renamed = renames.getOrDefault(path, path);
-      final String name = renamed.substring(renamed.lastIndexOf('.') + 1);
+      final String name = renamed.substring(renamed.lastIndexOf(separator) + 1);
       final NodeTuple pair = entry.getValue();
       final NodeTuple previous = old.get(key);
       if (previous == null) {
@@ -148,7 +153,7 @@ final class YamlFormat {
             end(source, value),
             fragment(next, raw, colon).stripLeading());
       } else if (!slice(before, from).equals(slice(after, to))) {
-        section(path + ".", value, from, to);
+        section(path + separator, value, from, to);
       }
     }
 
@@ -171,7 +176,7 @@ final class YamlFormat {
     return text.indent(indent).replace("\n", newline);
   }
 
-  private static Map<String, NodeTuple> entries(final Node node) {
+  private Map<String, NodeTuple> entries(final Node node) {
     if (!(node instanceof MappingNode map)
         || (map.getFlowStyle() != FlowStyle.BLOCK && !map.getValue().isEmpty())) {
       throw new IllegalArgumentException();
@@ -180,7 +185,7 @@ final class YamlFormat {
     for (final NodeTuple pair : map.getValue()) {
       if (!(pair.getKeyNode() instanceof ScalarNode key)
           || !Tag.STR.equals(key.getTag())
-          || key.getValue().contains(".")
+          || key.getValue().indexOf(separator) >= 0
           || pair.getValueNode().getAnchor() != null
           || result.put(key.getValue(), pair) != null) {
         throw new IllegalArgumentException();

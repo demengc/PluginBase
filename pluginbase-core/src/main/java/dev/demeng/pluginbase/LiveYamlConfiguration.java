@@ -25,10 +25,18 @@
 package dev.demeng.pluginbase;
 
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.MemoryConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.configuration.serialization.ConfigurationSerialization;
+import org.jspecify.annotations.Nullable;
 import org.yaml.snakeyaml.error.MarkedYAMLException;
 
 /** Keeps the root used by locale readers while discarding the parser after each load. */
@@ -43,6 +51,17 @@ final class LiveYamlConfiguration extends YamlConfiguration {
     this.rejectSerializedObjects = rejectSerializedObjects;
     this.versioned = versioned;
     this.file = file;
+  }
+
+  @Override
+  public void addDefault(final String path, final @Nullable Object value) {
+    // Bukkit otherwise creates a defaults tree with its own dot separator.
+    if (getDefaults() == null && options().pathSeparator() != '.') {
+      final var tree = new MemoryConfiguration();
+      tree.options().pathSeparator(options().pathSeparator());
+      setDefaults(tree);
+    }
+    super.addDefault(path, value);
   }
 
   @Override
@@ -90,14 +109,48 @@ final class LiveYamlConfiguration extends YamlConfiguration {
     options().setHeader(parsed.options().getHeader()).setFooter(parsed.options().getFooter());
   }
 
+  private static void checkSectionKey(final String key, final char separator) {
+    if (key.indexOf(separator) >= 0) {
+      throw new YamlConfig.Problem("Section key contains the destination path separator");
+    }
+  }
+
+  // Serialization turns embedded sections into plain maps, losing which keys were literal.
+  static void checkMap(final Map<?, ?> map, final char separator) {
+    checkMap(map, separator, Collections.newSetFromMap(new IdentityHashMap<>()));
+  }
+
+  private static void checkMap(
+      final Map<?, ?> map, final char separator, final Set<Object> visited) {
+    // Bukkit leaves keys in lists and serialized object data literal.
+    if (!visited.add(map)
+        || map.keySet().stream().anyMatch(ConfigurationSerialization.SERIALIZED_TYPE_KEY::equals)) {
+      return;
+    }
+    for (final Object child : map.values()) {
+      if (child instanceof ConfigurationSection section && visited.add(section)) {
+        final var entries = section.getValues(false);
+        entries.keySet().forEach(key -> checkSectionKey(key, separator));
+        checkMap(entries, separator, visited);
+      } else if (child instanceof Map<?, ?> nested) {
+        checkMap(nested, separator, visited);
+      }
+    }
+  }
+
   // A shallow copy would leave nested sections attached to the disposable parser.
   static void copy(final ConfigurationSection source, final ConfigurationSection target) {
+    final char separator = Objects.requireNonNull(target.getRoot()).options().pathSeparator();
     source
         .getValues(false)
         .forEach((key, value) -> {
+          checkSectionKey(key, separator);
           if (value instanceof ConfigurationSection section) {
             copy(section, target.createSection(key));
           } else {
+            if (value instanceof Map<?, ?> map) {
+              checkMap(map, separator);
+            }
             target.set(key, value);
           }
           target.setComments(key, source.getComments(key));

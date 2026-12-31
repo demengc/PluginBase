@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestServerMock;
+import dev.demeng.pluginbase.text.TextMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -29,6 +30,14 @@ class MenuTest {
   @BeforeEach
   void setUp() {
     menu = new Menu(27, "Test") {};
+  }
+
+  @Test
+  void preformattedTitle_preservesLiteralValues(final TestServerMock server) {
+    final var player = server.addPlayer();
+    new Menu(9, "§6R&D <#123456>", TextMode.LITERAL) {}.open(player);
+
+    assertThat(player.getOpenInventory().getTitle()).isEqualTo("§6R&D <#123456>");
   }
 
   @Test

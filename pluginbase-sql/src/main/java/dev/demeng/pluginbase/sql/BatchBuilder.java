@@ -29,74 +29,46 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.AccessLevel;
 import lombok.Getter;
 import org.intellij.lang.annotations.Language;
 
-/**
- * Represents a statement meant to be executed more than a single time. It will be executed all at
- * once, using a single database connection.
- *
- * <p>Pass it to {@link ISql#executeBatchStrict(BatchBuilder)} for an atomic batch that reports
- * failures, or to {@link ISql#executeBatch(BatchBuilder)} (or {@link #execute()}) for a best-effort
- * batch.
- */
-public class BatchBuilder {
+/** A reusable sequence of parameter bindings for a single SQL statement. */
+public final class BatchBuilder {
 
-  /** The {@link Sql} that owns this batch builder. */
-  private final Sql owner;
-
-  /** The statement to be executed. */
+  private final SqlExecutor owner;
   @Getter private final String statement;
 
-  /** The PreparedStatement handlers for this batch. */
-  @Getter private final List<SqlConsumer<PreparedStatement>> handlers = new ArrayList<>();
+  @Getter(AccessLevel.PACKAGE)
+  private final List<SqlConsumer<PreparedStatement>> handlers = new ArrayList<>();
 
-  public BatchBuilder(final Sql owner, @Language("SQL") final String statement) {
+  BatchBuilder(final SqlExecutor owner, @Language("SQL") final String statement) {
     this.owner = owner;
     this.statement = statement;
   }
 
-  /**
-   * Adds a handler which will be used on the statement.
-   *
-   * @param handler A new statement handler
-   * @return this
-   */
+  /** Adds one execution of a statement without parameters. */
+  public BatchBuilder batch() {
+    return batch(stmt -> {});
+  }
+
+  /** Adds an entry. Bind all parameters for each entry. */
   public BatchBuilder batch(final SqlConsumer<PreparedStatement> handler) {
     handlers.add(handler);
     return this;
   }
 
-  /**
-   * Executes the statement for this batch, with the handlers used to prepare it, using the
-   * best-effort {@link Sql#executeBatch(BatchBuilder)}.
-   *
-   * <p>Failures are logged and swallowed, so this method never actually throws {@link
-   * SQLException}. The {@code throws} clause remains only so that existing callers that catch it
-   * keep compiling. Use {@link Sql#executeBatchStrict(BatchBuilder)} to observe failures.
-   *
-   * @throws SQLException Never thrown
-   */
-  public void execute() throws SQLException {
-    owner.executeBatch(this);
+  /** Runs the batch on its creating pool or session and returns the driver's update counts. */
+  public int[] execute() throws SQLException {
+    return owner.executeBatch(this);
   }
 
-  /**
-   * Resets this BatchBuilder's handlers, making it possible to be reused.
-   *
-   * @return this
-   */
+  /** Clears the entries for reuse. */
   public BatchBuilder reset() {
     handlers.clear();
     return this;
   }
 
-  /**
-   * Copies this builder, so that an asynchronous execution runs the batch as it was when it was
-   * submitted even if this builder is changed or reset afterward.
-   *
-   * @return A new builder with the same owner, statement and handlers
-   */
   BatchBuilder snapshot() {
     final BatchBuilder copy = new BatchBuilder(owner, statement);
     copy.handlers.addAll(handlers);

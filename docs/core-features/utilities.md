@@ -146,7 +146,7 @@ The direct custom methods take the raw sound name without the `custom:` prefix.
 
 ## Chat input
 
-`ChatInputRequest` asks a player to type a value in chat, parses it, and asks again until the input is valid.
+`ChatInputRequest` prompts a player privately in chat. Return `null` from the parser to prompt again.
 
 ```java
 ChatInputRequest.create(Common::checkInt)
@@ -154,12 +154,10 @@ ChatInputRequest.create(Common::checkInt)
     .withSubtitle("&fType the new price in chat.")
     .withInitialMessage("&eEnter a price or type &6cancel&e.")
     .withRetryMessage("That is not a number!")
-    .onFinish(price -> shop.setPrice(price))
+    .onSuccess(shop::setPrice)
     .start(player)
     .bindWith(this);
 ```
-
-Return `null` from the parser to prompt again.
 
 | Method | Default | Description |
 |---|---|---|
@@ -169,58 +167,58 @@ Return `null` from the parser to prompt again.
 | `withRetryMessage(String)` | `Invalid input! Please try again.` | Message sent in red after invalid input. |
 | `withTimeoutMessage(String)` | `You did not respond in time!` | Message sent in red when the player types nothing for 5 minutes. |
 | `withExitValue(String)` | `cancel` | Input that cancels the request, case-sensitive. |
-| `onFinish(Consumer)` | None | Receives the parsed value. Can start another request. |
-| `onExit(Runnable)` | None | Runs whenever the request ends, including after `onFinish`, on disconnect, or on cancellation. |
+| `onSuccess(Consumer<T>)` | None | Receives the accepted value. |
+| `onComplete(Consumer<Optional<T>>)` | None | Runs once after any `onSuccess` callback. Receives the value or `Optional.empty()` on cancellation, timeout, disconnect or parser failure. |
 
-Start and close requests on the server thread. Bind the `Terminable` returned by `start(player)` to cancel the request on disable.
-
-The player's input is not sent to chat, and chat plugins can't intercept it. If the player already has a request in progress, the next one starts once it ends.
+Start and close requests on the server thread. A player's requests run one at a time in submission order. Bind the handle returned by `start(player)` to cancel on disable.
 
 ## UpdateChecker
 
-Checks for plugin updates against the SpigotMC API. The constructor performs a blocking HTTP request, so it should be called asynchronously. If SpigotMC does not connect or respond within 10 seconds, the result is `ERROR`.
-
-| Method | Return type | Description |
-|---|---|---|
-| `new UpdateChecker(int)` | `UpdateChecker` | Fetches the latest version for the given SpigotMC resource ID. |
-| `getResult()` | `UpdateChecker.Result` | `UP_TO_DATE`, `OUTDATED`, or `ERROR`. |
-| `getLatestVersion()` | `String` | The version string from SpigotMC (null on error). |
-| `getResourceId()` | `int` | The resource ID passed to the constructor. |
-| `notifyResult(CommandSender)` | `void` | Sends an update notification if outdated. Pass `null` for console. |
+Read the installed version on the server thread, then check SpigotMC asynchronously. `notifyResult(null)` alerts the console only when a newer release is available. Pass a player to notify them instead.
 
 ```java
+String installed = getDescription().getVersion();
 Schedulers.async()
-    .supply(() -> new UpdateChecker(spigotResourceId))
+    .supply(() -> new UpdateChecker(spigotResourceId, installed))
     .thenAcceptSync(checker -> checker.notifyResult(null));
 ```
 
-## Time
+Versions follow Java's `ModuleDescriptor.Version` ordering and may start with `v`. `getLatestVersion()` returns the published version or `null` if unavailable.
 
-Duration parsing, formatting, and timestamp utilities.
+| `getResult()` | Meaning |
+|---|---|
+| `OUTDATED` | SpigotMC has a newer release. |
+| `UP_TO_DATE` | The installed version is equal or newer. |
+| `ERROR` | The request failed or a version is missing or invalid. |
+
+## Time
 
 ### Duration parsing
 
-`Time.parse(String)` accepts human-readable duration strings. Supported units: `y` (years), `mo` (months), `w` (weeks), `d` (days), `h` (hours), `m` (minutes), `s` (seconds). A number without a unit counts as seconds. The whole string must be a duration: each unit can appear once, from largest to smallest, so `30m 1h`, `-1h`, and `1h later` are all rejected. Throws `IllegalArgumentException` on invalid input.
+`Time.parse` returns a `Duration` and throws `IllegalArgumentException` on invalid input or overflow. For player input, `Time.parseSafely` returns an empty `Optional` in those cases.
 
 ```java
-Duration d1 = Time.parse("1h 30m");
-Duration d2 = Time.parse("3d 2h");
-Duration d3 = Time.parse("1y 2mo 3w 4d 5h 6m 7s");
+Duration cooldown = Time.parse("1h30m");
+Duration expiry = Time.parse("3 days, 2 hours");
+Time.parseSafely("1h 30"); // Empty because 30 has no unit
 ```
 
-`Time.parseSafely(String)` returns `Optional<Duration>` instead of throwing.
+Give each nonnegative whole number a unit. Use each unit at most once, largest first (`y`, `mo`, `w`, `d`, `h`, `m`, `s`). Names and symbols are case-insensitive.
+
+Parsing and formatting use fixed lengths of 365 days per year, 30 days per month and 7 days per week. For example, `12mo` is 360 days.
 
 ### Duration formatting
 
-| Formatter | Example output for 2h 15m |
+| Formatter | Output for `1d 2h 15m 30s` |
 |---|---|
-| `DurationFormatter.LONG` | `2 hours 15 minutes` |
-| `DurationFormatter.CONCISE` | `2h 15m` |
-| `DurationFormatter.CONCISE_LOW_ACCURACY` | `2h 15m` (max 3 units) |
+| `DurationFormatter.LONG` | `1 day 2 hours 15 minutes 30 seconds` |
+| `DurationFormatter.CONCISE` | `1d 2h 15m 30s` |
+| `DurationFormatter.CONCISE_LOW_ACCURACY` | `1d 2h 15m` (first three units) |
 
 ```java
-long millis = Duration.ofHours(2).plusMinutes(15).toMillis();
-String formatted = Time.formatDuration(Time.DurationFormatter.LONG, millis);
+Duration duration = Time.parse("1d 2h 15m 30s");
+String label = Time.DurationFormatter.CONCISE.format(duration);
+String full = Time.formatDuration(Time.DurationFormatter.LONG, duration.toMillis());
 ```
 
 ### Timestamp formatting and conversion

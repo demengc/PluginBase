@@ -19,6 +19,23 @@ class YamlFileTest {
   @TempDir Path directory;
 
   @Test
+  void addDefault_usesTheCustomSeparatorForLiteralKeysAndNestedSections() throws Exception {
+    final Path file = Files.writeString(directory.resolve("ranks.yml"), "ranks: {}\n");
+    final var config = YamlConfig.builder(file).pathSeparator('/').load();
+    final var live = config.getConfig();
+    live.addDefault("ranks/vip", 1);
+    live.getConfigurationSection("ranks").addDefault("vip.plus", 2);
+
+    assertThat(live.get("ranks/vip")).isEqualTo(1);
+    assertThat(live.get("ranks/vip.plus")).isEqualTo(2);
+    live.options().copyDefaults(true);
+    config.save();
+    final var saved = YamlConfig.builder(file).pathSeparator('/').load().getConfig();
+    assertThat(saved.get("ranks/vip")).isEqualTo(1);
+    assertThat(saved.get("ranks/vip.plus")).isEqualTo(2);
+  }
+
+  @Test
   void standalone_reloadsOnWorkerWithoutAPluginAndKeepsTheLiveRoot() throws Exception {
     final Path file = Files.writeString(directory.resolve("world.yaml"), "old: true\n");
     try (var worker = Executors.newSingleThreadExecutor()) {

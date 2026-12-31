@@ -25,11 +25,10 @@
 package dev.demeng.pluginbase.menu.layout;
 
 import dev.demeng.pluginbase.Common;
-import dev.demeng.pluginbase.Schedulers;
 import dev.demeng.pluginbase.menu.IMenu;
 import dev.demeng.pluginbase.menu.MenuManager;
 import dev.demeng.pluginbase.menu.model.MenuButton;
-import dev.demeng.pluginbase.serialize.ItemSerializer;
+import dev.demeng.pluginbase.text.TextMode;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -45,7 +44,6 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 
@@ -67,6 +65,7 @@ public abstract class PagedMenu implements IMenu {
 
   private final int pageSize;
   private final String title;
+  private final TextMode titleMode;
   private final Settings settings;
 
   /**
@@ -78,8 +77,18 @@ public abstract class PagedMenu implements IMenu {
    * @param settings The settings for the paged menu
    */
   protected PagedMenu(final int pageSize, final String title, final Settings settings) {
+    this(pageSize, title, settings, TextMode.COLORIZE);
+  }
+
+  /**
+   * Replaces {@code %current-page%} with the one-based page number before applying the title mode.
+   * Use {@link TextMode#LITERAL} for a formatted title containing literal values.
+   */
+  protected PagedMenu(
+      final int pageSize, final String title, final Settings settings, final TextMode titleMode) {
     this.pageSize = pageSize;
     this.title = title;
+    this.titleMode = titleMode;
     this.settings = settings;
   }
 
@@ -95,7 +104,8 @@ public abstract class PagedMenu implements IMenu {
    * @throws IllegalArgumentException If a button slot is below {@code -1}, outside the page, or
    *     already used by another button or a navigation button, or if the settings place a slot
    *     outside the page, list an available slot twice, put the previous and next buttons in the
-   *     same slot, or leave no available slot free of navigation buttons
+   *     same slot, place a dummy in a different slot from its navigation button, or leave no
+   *     available slot free of navigation buttons
    */
   public void fill(final List<MenuButton> buttons) {
 
@@ -108,16 +118,13 @@ public abstract class PagedMenu implements IMenu {
     final MenuButton dummyPrevious = settings.getDummyPreviousButton();
     final MenuButton dummyNext = settings.getDummyNextButton();
 
-    final Set<Integer> navigationSlots = new HashSet<>();
-    for (final MenuButton button : List.of(previous, next, dummyPrevious, dummyNext)) {
-      navigationSlots.add(checkSlot(button.getSlot(), "Navigation button slot"));
+    final int previousSlot = navigationSlot("Previous", previous, dummyPrevious);
+    final int nextSlot = navigationSlot("Next", next, dummyNext);
+    if (previousSlot == nextSlot) {
+      throw new IllegalArgumentException("Previous and next page buttons share slot " + nextSlot);
     }
 
-    if (previous.getSlot() == next.getSlot()) {
-      throw new IllegalArgumentException(
-          "Previous and next page buttons share slot " + next.getSlot());
-    }
-
+    final Set<Integer> navigationSlots = Set.of(previousSlot, nextSlot);
     final Set<Integer> availableSlots = new HashSet<>();
     final List<Integer> listingSlots = new ArrayList<>();
 
@@ -183,8 +190,18 @@ public abstract class PagedMenu implements IMenu {
       page.addButton(MenuButton.create(freeSlots.next(), button.getStack(), button.getConsumer()));
     }
 
-    pages.getFirst().addButton(dummyPrevious);
-    pages.getLast().addButton(dummyNext);
+    pages.getFirst().addButton(previousSlot, dummyPrevious.getStack(), null);
+    pages.getLast().addButton(nextSlot, dummyNext.getStack(), null);
+  }
+
+  private int navigationSlot(
+      final String direction, final MenuButton button, final MenuButton dummy) {
+    final int slot = checkSlot(button.getSlot(), direction + " page button slot");
+    if (dummy.getSlot() != slot) {
+      throw new IllegalArgumentException(
+          direction + " page dummy must use slot " + slot + ", got " + dummy.getSlot());
+    }
+    return slot;
   }
 
   private int checkSlot(final int slot, final String name) {
@@ -271,7 +288,7 @@ public abstract class PagedMenu implements IMenu {
   private class Page extends Menu {
 
     Page(final String title, final MenuButton previous, final MenuButton next) {
-      super(pageSize, title);
+      super(pageSize, title, titleMode);
       super.addButton(previous.getSlot(), previous.getStack(), event -> navigate(event, -1));
       super.addButton(next.getSlot(), next.getStack(), event -> navigate(event, 1));
     }
@@ -281,7 +298,6 @@ public abstract class PagedMenu implements IMenu {
      * next tick, as Bukkit does not support opening inventories during a click event, and only if
      * the player is still online and has kept this page open.
      */
-    @SuppressWarnings("ReferenceEquality") // Each open creates a distinct view of the same page.
     private void navigate(final InventoryClickEvent event, final int offset) {
       final Player player = (Player) event.getWhoClicked();
       final UUID playerUuid = player.getUniqueId();
@@ -297,17 +313,7 @@ public abstract class PagedMenu implements IMenu {
         return;
       }
 
-      final InventoryView view = event.getView();
-      final Runnable openTarget =
-          () -> {
-            if (player.isOnline()
-                && player.getOpenInventory() == view
-                && getUuid().equals(MenuManager.getOpenedMenus().get(playerUuid))) {
-              PagedMenu.this.open(targetPage, player);
-            }
-          };
-
-      var _ = Schedulers.sync().runLater(openTarget, 1L);
+      MenuManager.deferOnce(event, () -> PagedMenu.this.open(targetPage, player));
     }
 
     @Override
@@ -327,8 +333,8 @@ public abstract class PagedMenu implements IMenu {
     MenuButton getPreviousButton();
 
     /**
-     * The previous page button if there are no more pages to go back to. The provided consumer will
-     * be ignored.
+     * The inactive button on the first page. It must use the same slot as {@link
+     * #getPreviousButton()}. Its consumer is ignored.
      *
      * @return The dummy previous page button
      */
@@ -342,8 +348,8 @@ public abstract class PagedMenu implements IMenu {
     MenuButton getNextButton();
 
     /**
-     * The next page button if there are no more pages to go to. The provided consumer will be
-     * ignored.
+     * The inactive button on the last page. It must use the same slot as {@link #getNextButton()}.
+     * Its consumer is ignored.
      *
      * @return The dummy next page button
      */
@@ -369,42 +375,43 @@ public abstract class PagedMenu implements IMenu {
      */
     static Settings fromConfig(final ConfigurationSection section) {
       return new Settings() {
+        private ConfigurationSection previousPage() {
+          return Objects.requireNonNull(
+              section.getConfigurationSection("previous-page"), "'Previous page' button is null");
+        }
+
+        private ConfigurationSection nextPage() {
+          return Objects.requireNonNull(
+              section.getConfigurationSection("next-page"), "'Next page' button is null");
+        }
+
         @Override
         public MenuButton getPreviousButton() {
-          return MenuButton.create(
-              Objects.requireNonNull(
-                  section.getConfigurationSection("previous-page"),
-                  "'Previous page' button is null"),
-              null);
+          return MenuButton.create(previousPage(), null);
         }
 
         @Override
         public MenuButton getDummyPreviousButton() {
           return MenuButton.create(
               getPreviousButton().getSlot(),
-              ItemSerializer.deserialize(
-                  Objects.requireNonNull(
-                      section.getConfigurationSection("previous-page.no-more-pages"),
-                      "'No more previous pages' button is null")),
+              Objects.requireNonNull(
+                  previousPage().getConfigurationSection("no-more-pages"),
+                  "'No more previous pages' button is null"),
               null);
         }
 
         @Override
         public MenuButton getNextButton() {
-          return MenuButton.create(
-              Objects.requireNonNull(
-                  section.getConfigurationSection("next-page"), "'Next page' button is null"),
-              null);
+          return MenuButton.create(nextPage(), null);
         }
 
         @Override
         public MenuButton getDummyNextButton() {
           return MenuButton.create(
               getNextButton().getSlot(),
-              ItemSerializer.deserialize(
-                  Objects.requireNonNull(
-                      section.getConfigurationSection("next-page.no-more-pages"),
-                      "'No more next pages' button is null")),
+              Objects.requireNonNull(
+                  nextPage().getConfigurationSection("no-more-pages"),
+                  "'No more next pages' button is null"),
               null);
         }
 

@@ -27,6 +27,7 @@ package dev.demeng.pluginbase.text;
 import dev.demeng.pluginbase.BaseSettings.ColorScheme;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import java.text.MessageFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
@@ -92,6 +93,9 @@ public final class Text {
 
   /** Pattern to match our HEX color format. */
   public static final Pattern HEX_PATTERN = Pattern.compile("<(#[A-Fa-f0-9]{6})>");
+
+  private static final Pattern LEGACY_CODE =
+      Pattern.compile("(?i)§(?:x(?:§[0-9a-f]){6}|[0-9a-fr]|(?<style>[k-o]))");
 
   /** Pattern to match our localized placeholders. */
   public static final Pattern LOCALIZED_PLACEHOLDER_PATTERN = Pattern.compile("#\\{([^}]+)}");
@@ -375,6 +379,82 @@ public final class Text {
     }
 
     return strList.stream().map(Text::colorize).collect(Collectors.toList());
+  }
+
+  /**
+   * Wraps formatted legacy text at spaces or, for long words, between Unicode code points. Legacy
+   * colors and styles carry across wraps. Explicit line breaks start fresh and preserve empty
+   * lines.
+   *
+   * @param lines Already formatted lines
+   * @param width Maximum visible code points per line
+   * @return The wrapped lines
+   * @throws IllegalArgumentException If the width is not positive
+   */
+  public static List<String> wrapLegacy(final List<String> lines, final int width) {
+    if (width < 1) {
+      throw new IllegalArgumentException("Line width must be positive");
+    }
+    final List<String> wrapped = new ArrayList<>();
+    for (final String line : lines) {
+      for (final String part : line.split("\\R", -1)) {
+        wrapLine(part, width, wrapped);
+      }
+    }
+    return wrapped;
+  }
+
+  private static void wrapLine(final String line, final int width, final List<String> wrapped) {
+    final Matcher codes = LEGACY_CODE.matcher(line);
+    int start = 0;
+    int visible = 0;
+    int space = -1;
+    String colors = "";
+    for (int index = 0; index < line.length(); ) {
+      final int code = line.codePointAt(index);
+      if (code == '§' && codes.region(index, line.length()).lookingAt()) {
+        index = codes.end();
+        continue;
+      }
+      if (code == ' ' && visible > 0) {
+        space = index;
+      }
+      if (visible == width) {
+        final int end = space < 0 ? index : space;
+        final String previous = colors + line.substring(start, end);
+        wrapped.add(previous);
+        colors = activeLegacyCodes(previous);
+        start = space < 0 ? end : end + 1;
+        index = start;
+        visible = 0;
+        space = -1;
+      } else {
+        visible++;
+        index += Character.charCount(code);
+      }
+    }
+    // Preserve explicit blank lines, but never wrap trailing formatting onto its own line.
+    if (visible > 0 || start == 0) {
+      wrapped.add(colors + line.substring(start));
+    }
+  }
+
+  private static String activeLegacyCodes(final String line) {
+    final Matcher codes = LEGACY_CODE.matcher(line);
+    final StringBuilder active = new StringBuilder();
+    while (codes.find()) {
+      if (codes.start("style") == -1) {
+        // Both colors and resets clear all preceding styles.
+        active.setLength(0);
+        active.append(codes.group());
+      } else {
+        final String style = codes.group().toLowerCase(Locale.ROOT);
+        if (active.indexOf(style) == -1) {
+          active.append(style);
+        }
+      }
+    }
+    return active.toString();
   }
 
   /**

@@ -189,11 +189,26 @@ Call `Text.miniMessage()` to access the underlying `MiniMessage` instance direct
 | `capitalizeFirst(String)` | `String` | `"hello"` -> `"Hello"` |
 | `titleCase(String, String)` | `String` | `"hello_world", "_"` -> `"Hello World"` |
 | `splitLines(String)` | `List<String>` | Splits on `\n` |
+| `wrapLegacy(List<String>, int)` | `List<String>` | Wraps at the given number of visible Unicode code points, preferring spaces and preserving styles and blank lines. |
 | `line(CommandSender)` | `String` | `CHAT_LINE` for players, `CONSOLE_LINE` for console |
 | `getPrefix()` | `String` | Current plugin prefix |
 | `getLocale(CommandSender)` | `Locale` | Player's client locale, or default locale for console/null |
 
 Constants: `Text.CHAT_LINE` (player chat separator), `Text.CONSOLE_LINE` (console separator).
+
+### Literal Values
+
+Colorize the template before inserting names or other text that may contain color codes such as `&D`. Bukkit still interprets `§`, so remove it from untrusted input.
+
+```java
+var names = Placeholders.literal(Map.of("%name%", name.replace("§", "")));
+String title = names.replace(Text.colorize("&6Shop for %name%"));
+ItemStack item = names.replace(templateItem);
+```
+
+`Placeholders.literal` matches the longest token first and never expands inserted values. For regex tokens, `Placeholders.replace(text, pattern, values)` looks up the first capture group or, if there are no groups, the whole match.
+
+Pass `TextMode.LITERAL` as the last argument to a [menu constructor](menus.md#single-page-menu), `Common.applyOperator` or `Placeholders.of` to skip a second color pass. `Placeholders.literal` already does this for item names and lore.
 
 ## Ignoring Messages
 

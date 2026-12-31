@@ -19,3 +19,7 @@ dependencies {
 tasks.shadowJar {
     relocate("revxrsal.commands", "dev.demeng.pluginbase.lib.lamp")
 }
+
+publishing.publications.named<MavenPublication>("shadow") {
+    artifact(tasks.named("testFixturesJar"))
+}

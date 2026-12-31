@@ -28,7 +28,7 @@ Full Lamp documentation: [https://github.com/Revxrsal/Lamp/wiki](https://github.
 
 ## Creating the Command Handler
 
-`createCommandHandler()` returns a `Lamp.Builder<BukkitCommandActor>`. Call `.build()` to produce the `Lamp` instance, then register command classes on it.
+Build the handler in `enable()` and register your command classes. Add [suggestion providers](#programmatic-registration-via-the-builder) or parameter types before calling `.build()`.
 
 ```java
 import dev.demeng.pluginbase.lib.lamp.Lamp;
@@ -45,7 +45,7 @@ public class MyPlugin extends BasePlugin {
 }
 ```
 
-You can customize the builder before calling `.build()`, for example to add suggestion providers or parameter types.
+To customize Bukkit settings while keeping PluginBase's error handlers, pass a `BukkitLampConfig` to `createCommandHandler(config)`. Lamp's custom builder requires `.enableAsyncCompletion()` to retain async tab completion on Paper.
 
 ## Defining a Command
 

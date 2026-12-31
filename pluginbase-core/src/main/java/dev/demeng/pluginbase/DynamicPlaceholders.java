@@ -24,6 +24,7 @@
 
 package dev.demeng.pluginbase;
 
+import dev.demeng.pluginbase.text.TextMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -31,10 +32,7 @@ import java.util.function.UnaryOperator;
 import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 
-/**
- * An easy way to provides methods for setting placeholders in lists and item stacks, simply by
- * defining how to set the placeholders in a string.
- */
+/** Applies string replacements to strings, lists and item stacks. */
 public interface DynamicPlaceholders {
 
   /**
@@ -81,15 +79,20 @@ public interface DynamicPlaceholders {
     return replaced;
   }
 
+  /** Controls formatting of changed item text. String and list replacements never add colors. */
+  default TextMode getItemTextMode() {
+    return TextMode.COLORIZE;
+  }
+
   /**
-   * Sets the placeholders in the display name, item name and lore of an item stack. Text without
-   * placeholders is left untouched.
+   * Sets placeholders in the display name, item name and lore of an item stack. Only changed text
+   * is formatted according to {@link #getItemTextMode()}.
    *
    * @param stack The item stack to replace
    * @return The replaced item stack, or air if the provided stack is null
    */
   default ItemStack replace(@Nullable final ItemStack stack) {
-    return Common.applyOperator(stack, this::setPlaceholders);
+    return Common.applyOperator(stack, this::setPlaceholders, getItemTextMode());
   }
 
   /**

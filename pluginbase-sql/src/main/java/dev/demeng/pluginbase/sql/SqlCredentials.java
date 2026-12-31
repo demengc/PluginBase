@@ -50,11 +50,8 @@ public final class SqlCredentials {
   @NonNull @ToString.Exclude private final String password;
 
   /**
-   * If the connection should require TLS and verify the server's certificate and host name. The
-   * certificate must be trusted by the JVM. Requires MySQL Connector/J 8.0.13 or newer (the default
-   * {@link Sql#MYSQL_DRIVER}). Other drivers ignore this option and need TLS configured in their
-   * JDBC URL. When false, the JDBC URL and the driver's defaults decide: with the default URL, the
-   * connection is encrypted if the server offers TLS, but the server is not verified.
+   * Whether the selected {@link SqlDriver} must require TLS and verify the server's identity. When
+   * false, plaintext connections are possible.
    */
   private final boolean ssl;
 

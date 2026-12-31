@@ -1,6 +1,7 @@
 package dev.demeng.pluginbase.text;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -12,6 +13,7 @@ import dev.demeng.pluginbase.testing.PluginBaseTest;
 import dev.demeng.pluginbase.testing.TestPlayerMock;
 import dev.demeng.pluginbase.testing.TestPlugin;
 import dev.demeng.pluginbase.testing.TestServerMock;
+import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
@@ -32,6 +34,40 @@ class TextTest {
   })
   void colorize_translatesLegacyAndHexCodes(final String input, final String expected) {
     assertThat(Text.colorize(input)).isEqualTo(expected);
+  }
+
+  @Test
+  void wrapLegacy_preservesHexAndFormattingUntilReset() {
+    final String style = "§x§3§b§8§2§f§6§l";
+    assertThat(Text.wrapLegacy(List.of("Hi " + style + "word more §rplain text"), 5))
+        .containsExactly("Hi", style + "word", style + "more", style + "§rplain", "§rtext");
+  }
+
+  @Test
+  void wrapLegacy_carriesRepeatedStylesOnlyOnce() {
+    final String line = "§l§o" + "§Lword ".repeat(1_000) + "end";
+    assertThat(Text.wrapLegacy(List.of(line), 4)).hasSize(1_001).endsWith("§l§oend");
+  }
+
+  @Test
+  void wrapLegacy_hexAndLegacyColorsClearEarlierStyles() {
+    final String hex = "§x§F§0§a§1§B§2";
+    assertThat(Text.wrapLegacy(List.of("§lA " + hex + "§oB C §dD E"), 1))
+        .containsExactly("§lA", "§l" + hex + "§oB", hex + "§oC", hex + "§o§dD", "§dE");
+  }
+
+  @Test
+  void wrapLegacy_skipsFormattingOnlyRemaindersAndPreservesExplicitBlankLines() {
+    assertThat(Text.wrapLegacy(List.of("§6Hello §r\n\nWorld §a§l\n", ""), 5))
+        .containsExactly("§6Hello", "", "World", "", "");
+  }
+
+  @Test
+  void wrapLegacy_countsCodePointsAndKeepsExplicitLineBreaks() {
+    assertThat(Text.wrapLegacy(List.of("§eA😀B😀\r\n\n猫\n", "xy "), 2))
+        .containsExactly("§eA😀", "§eB😀", "", "猫", "", "xy");
+    assertThatThrownBy(() -> Text.wrapLegacy(List.of("text"), 0))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test

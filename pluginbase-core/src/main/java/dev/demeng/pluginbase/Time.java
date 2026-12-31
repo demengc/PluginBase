@@ -26,47 +26,26 @@
 
 package dev.demeng.pluginbase;
 
-import com.google.common.collect.ImmutableMap;
 import dev.demeng.pluginbase.plugin.BaseManager;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /** Utilities for time/duration parsing and formatting. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Time {
 
-  private static final Map<ChronoUnit, String> UNITS_PATTERNS =
-      ImmutableMap.<ChronoUnit, String>builder()
-          .put(ChronoUnit.YEARS, "y(?:ear)?s?")
-          .put(ChronoUnit.MONTHS, "mo(?:nth)?s?")
-          .put(ChronoUnit.WEEKS, "w(?:eek)?s?")
-          .put(ChronoUnit.DAYS, "d(?:ay)?s?")
-          .put(ChronoUnit.HOURS, "h(?:our|r)?s?")
-          .put(ChronoUnit.MINUTES, "m(?:in(?:ute)?s?)?")
-          .put(ChronoUnit.SECONDS, "(?:s(?:econd|ec)?s?)?")
-          .build();
-
-  private static final ChronoUnit[] UNITS = UNITS_PATTERNS.keySet().toArray(new ChronoUnit[0]);
-
-  private static final String PATTERN_STRING =
-      UNITS_PATTERNS.values().stream()
-          .map(pattern -> "(?:(\\d+)\\s*" + pattern + "[,\\s]*)?")
-          .collect(Collectors.joining());
-
-  private static final Pattern PATTERN = Pattern.compile(PATTERN_STRING, Pattern.CASE_INSENSITIVE);
+  private static final DurationUnit[] UNITS = DurationUnit.values();
+  private static final Pattern DURATION = durationPattern();
 
   /**
    * Formats the date and time using {@link BaseSettings#dateTimeFormat()} and the system time zone.
@@ -89,58 +68,50 @@ public final class Time {
   }
 
   /**
-   * Parses a duration string such as {@code 1h 30m}. Supported time units include years (y), months
-   * (mo), weeks (w), days (d), hours (h), minutes (m), and seconds (s). A number without a unit is
-   * read as seconds.
+   * Parses nonnegative whole amounts with explicit units, as in {@code 1h30m} or {@code 1 hour, 30
+   * minutes}. Use each unit at most once, largest first. Units are case-insensitive and range from
+   * years (y, 365 days) and months (mo, 30 days) through weeks (w), days (d), hours (h), minutes
+   * (m) and seconds (s).
    *
-   * <p>The whole input, ignoring leading and trailing whitespace, must be a duration. Each unit may
-   * appear at most once, from largest to smallest, and at least one number is required.
-   *
-   * @param input The duration string
-   * @return The parsed duration
-   * @throws IllegalArgumentException If the input could not be parsed
+   * @throws IllegalArgumentException If the input is invalid or overflows
    */
-  public static Duration parse(final String input) throws IllegalArgumentException {
-
-    final Matcher matcher = PATTERN.matcher(input.trim());
-
-    if (!matcher.matches()) {
-      throw new IllegalArgumentException("Unable to parse duration: " + input);
-    }
-
-    Duration duration = Duration.ZERO;
-    boolean matchedAny = false;
-
-    for (int i = 0; i < UNITS.length; i++) {
-      final String group = matcher.group(i + 1);
-
-      if (group != null) {
-        matchedAny = true;
-        duration = duration.plus(UNITS[i].getDuration().multipliedBy(Integer.parseInt(group)));
-      }
-    }
-
-    if (!matchedAny) {
-      throw new IllegalArgumentException("Unable to parse duration: " + input);
-    }
-
-    return duration;
+  public static Duration parse(@Nullable final String input) {
+    return parseSafely(input)
+        .orElseThrow(() -> new IllegalArgumentException("Unable to parse duration: " + input));
   }
 
-  /**
-   * Attempts to parse a {@link Duration} and returns the result as an {@link Optional}-wrapped
-   * object.
-   *
-   * @param input The input string
-   * @return An Optional Duration
-   * @see #parse(String)
-   */
-  public static Optional<Duration> parseSafely(final String input) {
-    try {
-      return Optional.of(parse(input));
-    } catch (final IllegalArgumentException ignored) {
+  private static Pattern durationPattern() {
+    final StringBuilder regex = new StringBuilder();
+    // One optional group per unit enforces order. A comma must precede another amount.
+    for (final DurationUnit unit : UNITS) {
+      regex.append("(?:(\\d++)\\s*+").append(unit.pattern).append("\\s*+(?:,\\s*+(?=\\d))?)?");
+    }
+    return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE);
+  }
+
+  /** Like {@link #parse(String)}, returning an empty result for invalid input or overflow. */
+  public static Optional<Duration> parseSafely(@Nullable final String input) {
+    if (input == null || input.isBlank()) {
       return Optional.empty();
     }
+    final Matcher matcher = DURATION.matcher(input.strip());
+    if (!matcher.matches()) {
+      return Optional.empty();
+    }
+
+    long seconds = 0;
+    try {
+      for (int i = 0; i < UNITS.length; i++) {
+        final String amount = matcher.group(i + 1);
+        if (amount != null) {
+          final long component = Math.multiplyExact(Long.parseLong(amount), UNITS[i].seconds);
+          seconds = Math.addExact(seconds, component);
+        }
+      }
+    } catch (final NumberFormatException | ArithmeticException ignored) {
+      return Optional.empty();
+    }
+    return Optional.of(Duration.ofSeconds(seconds));
   }
 
   /**
@@ -180,6 +151,26 @@ public final class Time {
         .format(Instant.ofEpochMilli(time));
   }
 
+  private enum DurationUnit {
+    YEAR(Duration.ofDays(365), "y", "years?"),
+    MONTH(Duration.ofDays(30), "mo", "months?"),
+    WEEK(Duration.ofDays(7), "w", "weeks?"),
+    DAY(Duration.ofDays(1), "d", "days?"),
+    HOUR(Duration.ofHours(1), "h", "hours?|hrs?"),
+    MINUTE(Duration.ofMinutes(1), "m", "minutes?|mins?"),
+    SECOND(Duration.ofSeconds(1), "s", "seconds?|secs?");
+
+    private final long seconds;
+    private final String symbol;
+    private final String pattern;
+
+    DurationUnit(final Duration duration, final String symbol, final String names) {
+      this.seconds = duration.toSeconds();
+      this.symbol = symbol;
+      this.pattern = "(?:" + names + "|" + symbol + ")";
+    }
+  }
+
   /** The duration formatters. */
   public enum DurationFormatter {
 
@@ -189,17 +180,6 @@ public final class Time {
     CONCISE(true, Integer.MAX_VALUE),
     /** The concise, but low accuracy (maximum 3 time units) format. */
     CONCISE_LOW_ACCURACY(true, 3);
-
-    private static final Unit[] UNITS =
-        new Unit[] {
-          new Unit(ChronoUnit.YEARS),
-          new Unit(ChronoUnit.MONTHS),
-          new Unit(ChronoUnit.WEEKS),
-          new Unit(ChronoUnit.DAYS),
-          new Unit(ChronoUnit.HOURS),
-          new Unit(ChronoUnit.MINUTES),
-          new Unit(ChronoUnit.SECONDS)
-        };
 
     private final int accuracy;
     private final boolean concise;
@@ -221,8 +201,8 @@ public final class Time {
     }
 
     /**
-     * Formats {@code duration} as a string, either in a {@code concise} (1 letter) or full length
-     * format, displaying up to the specified number of {@code elements}.
+     * Formats {@code duration} as a string, either in a {@code concise} or full length format,
+     * displaying up to the specified number of {@code elements}.
      *
      * @param duration The duration
      * @param concise If the output should be concisely formatted
@@ -235,11 +215,11 @@ public final class Time {
       final StringBuilder output = new StringBuilder();
       int outputSize = 0;
 
-      for (final Unit unit : UNITS) {
-        final long n = seconds / unit.duration;
+      for (final DurationUnit unit : UNITS) {
+        final long n = seconds / unit.seconds;
         if (n > 0) {
-          seconds -= unit.duration * n;
-          output.append(' ').append(n).append(unit.toString(concise, n));
+          seconds -= unit.seconds * n;
+          output.append(' ').append(n).append(label(unit, concise, n));
           outputSize++;
         }
         if (seconds <= 0 || outputSize >= elements) {
@@ -248,14 +228,14 @@ public final class Time {
       }
 
       if (output.isEmpty()) {
-        return "0" + UNITS[UNITS.length - 1].toString(concise, 0);
+        return "0" + label(DurationUnit.SECOND, concise, 0);
       }
       return output.substring(1);
     }
 
     /**
-     * Formats {@code duration} as a string, either in a {@code concise} (1 letter) or full length
-     * format, displaying all possible elements.
+     * Formats {@code duration} as a string, either in a {@code concise} or full length format,
+     * displaying all possible elements.
      *
      * @param duration The duration
      * @param concise If the output should be concisely formatted
@@ -265,38 +245,11 @@ public final class Time {
       return format(duration, concise, Integer.MAX_VALUE);
     }
 
-    private static final class Unit {
-
-      private static final Map<ChronoUnit, String> CONCISE_LABELS =
-          ImmutableMap.<ChronoUnit, String>builder()
-              .put(ChronoUnit.YEARS, "y")
-              .put(ChronoUnit.MONTHS, "mo")
-              .put(ChronoUnit.WEEKS, "w")
-              .put(ChronoUnit.DAYS, "d")
-              .put(ChronoUnit.HOURS, "h")
-              .put(ChronoUnit.MINUTES, "m")
-              .put(ChronoUnit.SECONDS, "s")
-              .build();
-
-      private final long duration;
-      private final String formalStringPlural;
-      private final String formalStringSingular;
-      private final String conciseString;
-
-      Unit(final ChronoUnit unit) {
-        this.duration = unit.getDuration().toSeconds();
-        this.formalStringPlural = " " + unit.name().toLowerCase(Locale.ROOT);
-        this.formalStringSingular =
-            " " + unit.name().substring(0, unit.name().length() - 1).toLowerCase(Locale.ROOT);
-        this.conciseString = Objects.requireNonNull(CONCISE_LABELS.get(unit));
+    private static String label(final DurationUnit unit, final boolean concise, final long n) {
+      if (concise) {
+        return unit.symbol;
       }
-
-      String toString(final boolean concise, final long n) {
-        if (concise) {
-          return this.conciseString;
-        }
-        return n == 1 ? this.formalStringSingular : this.formalStringPlural;
-      }
+      return " " + unit.name().toLowerCase(Locale.ROOT) + (n == 1 ? "" : "s");
     }
   }
 }

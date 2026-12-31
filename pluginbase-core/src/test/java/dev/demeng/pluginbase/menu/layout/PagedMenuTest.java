@@ -7,6 +7,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.demeng.pluginbase.item.ItemBuilder;
 import dev.demeng.pluginbase.menu.model.MenuButton;
 import dev.demeng.pluginbase.testing.PluginBaseTest;
+import dev.demeng.pluginbase.testing.TestServerMock;
+import dev.demeng.pluginbase.text.TextMode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -19,6 +21,7 @@ import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -27,6 +30,24 @@ class PagedMenuTest {
 
   private static final int PAGE_SIZE = 9;
   private static final List<Integer> ALL_SLOTS = IntStream.range(0, PAGE_SIZE).boxed().toList();
+
+  @Test
+  void titles_colorizeByDefaultAndPreserveLiteralValuesAcrossPages(final TestServerMock server) {
+    final var player = server.addPlayer();
+    final PagedMenu.Settings settings = settings(List.of(0));
+    final PagedMenu colored = new PagedMenu(PAGE_SIZE, "&6Page %current-page%", settings) {};
+    colored.fill(List.of());
+    colored.open(player);
+    assertThat(player.getOpenInventory().getTitle()).isEqualTo("§6Page 1");
+
+    final PagedMenu literal =
+        new PagedMenu(PAGE_SIZE, "§6R&D <#123456> %current-page%", settings, TextMode.LITERAL) {};
+    literal.fill(listed("item", 2));
+    literal.open(player);
+    assertThat(player.getOpenInventory().getTitle()).isEqualTo("§6R&D <#123456> 1");
+    literal.open(1, player);
+    assertThat(player.getOpenInventory().getTitle()).isEqualTo("§6R&D <#123456> 2");
+  }
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
@@ -77,6 +98,25 @@ class PagedMenuTest {
   }
 
   @Test
+  void fill_keepsOnlyUsableNavigationActionsWhenDummiesHaveHandlers() {
+    final PagedMenu menu = menu(List.of(0));
+    menu.fill(listed("item", 2));
+
+    assertThat(menu.getPages().getFirst().getActions()).containsOnlyKeys(8);
+    assertThat(menu.getPages().getLast().getActions()).containsOnlyKeys(7);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"8,8", "7,7", "1,8", "7,1"})
+  void fill_rejectsMisplacedDummiesBeforeBuildingPages(final int previous, final int next) {
+    final PagedMenu menu =
+        new PagedMenu(PAGE_SIZE, "Paged", settings(ALL_SLOTS, previous, next)) {};
+
+    assertThatThrownBy(() -> menu.fill(List.of())).isInstanceOf(IllegalArgumentException.class);
+    assertThat(menu.getPages()).isEmpty();
+  }
+
+  @Test
   void fill_withNoButtons_createsSinglePageWithBothDummies() {
     final PagedMenu menu = menu(ALL_SLOTS);
 
@@ -84,6 +124,7 @@ class PagedMenuTest {
 
     assertThat(menu.getPages()).hasSize(1);
     assertThat(layout(menu, 0).subList(7, 9)).containsExactly("no-previous", "no-next");
+    assertThat(menu.getPages().getFirst().getActions()).isEmpty();
   }
 
   @Test
@@ -169,24 +210,26 @@ class PagedMenuTest {
     assertThatThrownBy(settings::getAvailableSlots).isInstanceOf(IllegalArgumentException.class);
   }
 
-  @Test
-  void settingsFromConfig_readsOneIndexedSlotsAndButtons() {
-    final PagedMenu.Settings settings =
-        PagedMenu.Settings.fromConfig(
-            yaml(
-                """
-                available-slots: "10-12,20"
-                previous-page:
-                  slot: 19
-                  material: ARROW
-                  no-more-pages:
-                    material: BARRIER
-                next-page:
-                  slot: 27
-                  material: SPECTRAL_ARROW
-                  no-more-pages:
-                    material: STRUCTURE_VOID
-                """));
+  @ParameterizedTest
+  @ValueSource(chars = {'.', '/'})
+  void settingsFromConfig_readsOneIndexedSlotsAndButtons(final char separator) throws Exception {
+    final var config = new YamlConfiguration();
+    config.options().pathSeparator(separator);
+    config.loadFromString(
+        """
+        available-slots: "10-12,20"
+        previous-page:
+          slot: 19
+          material: ARROW
+          no-more-pages:
+            material: BARRIER
+        next-page:
+          slot: 27
+          material: SPECTRAL_ARROW
+          no-more-pages:
+            material: STRUCTURE_VOID
+        """);
+    final PagedMenu.Settings settings = PagedMenu.Settings.fromConfig(config);
 
     assertThat(settings.getAvailableSlots()).containsExactly(9, 10, 11, 19);
     assertThat(settings.getPreviousButton().getSlot()).isEqualTo(18);
@@ -194,38 +237,47 @@ class PagedMenuTest {
     assertThat(settings.getDummyPreviousButton().getStack().getType()).isEqualTo(Material.BARRIER);
     assertThat(settings.getNextButton().getSlot()).isEqualTo(26);
     assertThat(settings.getNextButton().getStack().getType()).isEqualTo(Material.SPECTRAL_ARROW);
+    assertThat(settings.getDummyNextButton().getSlot()).isEqualTo(26);
+    assertThat(settings.getDummyNextButton().getStack().getType())
+        .isEqualTo(Material.STRUCTURE_VOID);
   }
 
   private static PagedMenu menu(final List<Integer> availableSlots) {
-    final PagedMenu.Settings settings =
-        new PagedMenu.Settings() {
-          @Override
-          public MenuButton getPreviousButton() {
-            return MenuButton.create(7, stack("previous"), null);
-          }
+    return new PagedMenu(PAGE_SIZE, "Paged", settings(availableSlots)) {};
+  }
 
-          @Override
-          public MenuButton getDummyPreviousButton() {
-            return MenuButton.create(7, stack("no-previous"), null);
-          }
+  private static PagedMenu.Settings settings(final List<Integer> availableSlots) {
+    return settings(availableSlots, 7, 8);
+  }
 
-          @Override
-          public MenuButton getNextButton() {
-            return MenuButton.create(8, stack("next"), null);
-          }
+  private static PagedMenu.Settings settings(
+      final List<Integer> availableSlots, final int dummyPrevious, final int dummyNext) {
+    return new PagedMenu.Settings() {
+      @Override
+      public MenuButton getPreviousButton() {
+        return MenuButton.create(7, stack("previous"), null);
+      }
 
-          @Override
-          public MenuButton getDummyNextButton() {
-            return MenuButton.create(8, stack("no-next"), null);
-          }
+      @Override
+      public MenuButton getDummyPreviousButton() {
+        return MenuButton.create(dummyPrevious, stack("no-previous"), event -> {});
+      }
 
-          @Override
-          public List<Integer> getAvailableSlots() {
-            return availableSlots;
-          }
-        };
+      @Override
+      public MenuButton getNextButton() {
+        return MenuButton.create(8, stack("next"), null);
+      }
 
-    return new PagedMenu(PAGE_SIZE, "Paged", settings) {};
+      @Override
+      public MenuButton getDummyNextButton() {
+        return MenuButton.create(dummyNext, stack("no-next"), event -> {});
+      }
+
+      @Override
+      public List<Integer> getAvailableSlots() {
+        return availableSlots;
+      }
+    };
   }
 
   private static List<MenuButton> listed(final String prefix, final int count) {

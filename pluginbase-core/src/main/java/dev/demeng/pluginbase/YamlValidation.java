@@ -35,8 +35,24 @@ public final class YamlValidation {
 
   private final ConfigurationSection config;
 
-  YamlValidation(final ConfigurationSection config) {
+  /** Checks the current values in a section without modifying it. */
+  public YamlValidation(final ConfigurationSection config) {
     this.config = config;
+  }
+
+  /** A failed requirement. Catch individual failures to collect multiple diagnostics. */
+  public static final class Failure extends RuntimeException {
+    private final String path;
+
+    private Failure(final String path, final String expectation) {
+      super(path + ": " + expectation);
+      this.path = path;
+    }
+
+    /** Returns the failing path, including the index for an invalid list element. */
+    public String path() {
+      return path;
+    }
   }
 
   /** Requires a value of the given type. Use boxed types for primitives. */
@@ -48,7 +64,7 @@ public final class YamlValidation {
   public int requireInt(final String path, final int min, final int max) {
     final int value = require(path, Integer.class);
     if (value < min || value > max) {
-      throw new YamlConfig.Problem(path + ": expected an integer between " + min + " and " + max);
+      throw new Failure(path, "expected an integer between " + min + " and " + max);
     }
     return value;
   }
@@ -57,7 +73,7 @@ public final class YamlValidation {
   public double requireNumber(final String path, final double min, final double max) {
     final double value = require(path, Number.class).doubleValue();
     if (!(value >= min && value <= max)) {
-      throw new YamlConfig.Problem(path + ": expected a number between " + min + " and " + max);
+      throw new Failure(path, "expected a number between " + min + " and " + max);
     }
     return value;
   }
@@ -66,7 +82,7 @@ public final class YamlValidation {
   public String requireOneOf(final String path, final String... allowed) {
     final String value = require(path, String.class);
     if (!Arrays.asList(allowed).contains(value)) {
-      throw new YamlConfig.Problem(path + ": expected one of " + Arrays.toString(allowed));
+      throw new Failure(path, "expected one of " + Arrays.toString(allowed));
     }
     return value;
   }
@@ -84,10 +100,10 @@ public final class YamlValidation {
   private static <T> T checked(
       final String path, final @Nullable Object value, final Class<T> type) {
     if (value == null || !type.isInstance(value)) {
-      throw new YamlConfig.Problem(path + ": expected " + type.getSimpleName());
+      throw new Failure(path, "expected " + type.getSimpleName());
     }
     if (value instanceof Number number && !Double.isFinite(number.doubleValue())) {
-      throw new YamlConfig.Problem(path + ": expected a finite number");
+      throw new Failure(path, "expected a finite number");
     }
     return type.cast(value);
   }

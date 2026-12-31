@@ -41,6 +41,8 @@ List<String> worlds = settings.getStringList("worlds");
 
 A fallback such as `"My Server"` applies only to that read.
 
+If keys contain dots, choose another separator before loading. With `YamlConfig.builder("ranks.yml").pathSeparator('/').load()`, `ranks/vip.plus` reads the key `vip.plus` under `ranks`. Defaults, validation and migrations use the same separator.
+
 ## Saving and Reloading
 
 Use `YamlConfig` for file operations. Calling Bukkit's file methods directly bypasses validation and atomic saves.
@@ -123,6 +125,8 @@ YamlConfig config = YamlConfig.builder("config.yml")
 
 Use `requireNumber` for a finite number in a range and `requireOneOf` for case-sensitive string choices.
 
+To report multiple errors, create `new YamlValidation(section)` and catch `YamlValidation.Failure` around each check. Its `path()` identifies the failing value, including list indices such as `ports[1]`. Uncaught failures become the cause of the load, reload or save exception.
+
 ## Migrations
 
 Set `config-version` in the bundled file to match the target version (here, `2`). Each `migrate(n, ...)` upgrades version `n` to `n + 1`. An unversioned file starts at zero and runs both steps below.
@@ -145,6 +149,8 @@ YamlConfig config = YamlConfig.builder("config.yml")
 ```
 
 `add` and `addMissingDefaults` fill gaps without overwriting existing settings. A rename moves comments with the key and fails if the destination is occupied. Missing source keys are skipped.
+
+Migrations reject imported sections whose literal keys contain the destination path separator.
 
 PluginBase rejects newer versions and missing steps. Before upgrading an existing file, it creates a `.bak` copy beside the original. It replaces the file only after parsing and validating the result.
 
