@@ -95,7 +95,7 @@ public final class Text {
   public static final Pattern HEX_PATTERN = Pattern.compile("<(#[A-Fa-f0-9]{6})>");
 
   private static final Pattern LEGACY_CODE =
-      Pattern.compile("(?i)§(?:x(?:§[0-9a-f]){6}|[0-9a-fk-or])");
+      Pattern.compile("(?i)§(?:x(?:§[0-9a-f]){6}|[0-9a-fr]|(?<style>[k-o]))");
 
   /** Pattern to match our localized placeholders. */
   public static final Pattern LOCALIZED_PLACEHOLDER_PATTERN = Pattern.compile("#\\{([^}]+)}");
@@ -423,7 +423,7 @@ public final class Text {
         final int end = space < 0 ? index : space;
         final String previous = colors + line.substring(start, end);
         wrapped.add(previous);
-        colors = ChatColor.getLastColors(previous);
+        colors = activeLegacyCodes(previous);
         start = space < 0 ? end : end + 1;
         index = start;
         visible = 0;
@@ -436,6 +436,24 @@ public final class Text {
     if (start < line.length() || line.isEmpty()) {
       wrapped.add(colors + line.substring(start));
     }
+  }
+
+  private static String activeLegacyCodes(final String line) {
+    final Matcher codes = LEGACY_CODE.matcher(line);
+    final StringBuilder active = new StringBuilder();
+    while (codes.find()) {
+      if (codes.start("style") == -1) {
+        // Both colors and resets clear all preceding styles.
+        active.setLength(0);
+        active.append(codes.group());
+      } else {
+        final String style = codes.group().toLowerCase(Locale.ROOT);
+        if (active.indexOf(style) == -1) {
+          active.append(style);
+        }
+      }
+    }
+    return active.toString();
   }
 
   /**

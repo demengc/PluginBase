@@ -44,6 +44,19 @@ class TextTest {
   }
 
   @Test
+  void wrapLegacy_carriesRepeatedStylesOnlyOnce() {
+    final String line = "§l§o" + "§Lword ".repeat(1_000) + "end";
+    assertThat(Text.wrapLegacy(List.of(line), 4)).hasSize(1_001).endsWith("§l§oend");
+  }
+
+  @Test
+  void wrapLegacy_hexAndLegacyColorsClearEarlierStyles() {
+    final String hex = "§x§F§0§a§1§B§2";
+    assertThat(Text.wrapLegacy(List.of("§lA " + hex + "§oB C §dD E"), 1))
+        .containsExactly("§lA", "§l" + hex + "§oB", hex + "§oC", hex + "§o§dD", "§dE");
+  }
+
+  @Test
   void wrapLegacy_countsCodePointsAndKeepsExplicitLineBreaks() {
     assertThat(Text.wrapLegacy(List.of("§eA😀B😀\r\n\n猫\n", "xy "), 2))
         .containsExactly("§eA😀", "§eB😀", "", "猫", "", "xy");
