@@ -1,3 +1,4 @@
+import java.util.concurrent.Callable
 import net.ltgt.gradle.errorprone.errorprone
 
 plugins {
@@ -131,14 +132,19 @@ publishing {
 }
 
 signing {
+    val release = !version.toString().endsWith("-SNAPSHOT")
+    setRequired(Callable {
+        // Central Portal stages through PublishToMavenRepository, even in a mixed invocation.
+        val scheduled = gradle.taskGraph.allTasks
+        val localOnly = scheduled.any { it is PublishToMavenLocal } &&
+            scheduled.none { it is PublishToMavenRepository }
+        release && !localOnly
+    })
+
     val signingKey = findProperty("signingInMemoryKey") as String?
     val signingPassword = findProperty("signingInMemoryKeyPassword") as String?
     if (signingKey != null) {
         useInMemoryPgpKeys(signingKey, signingPassword)
     }
     sign(publishing.publications["shadow"])
-}
-
-tasks.withType<Sign>().configureEach {
-    isRequired = !version.toString().endsWith("-SNAPSHOT")
 }
