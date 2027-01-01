@@ -53,6 +53,8 @@ import org.bukkit.ChatColor;
 import org.bukkit.Server;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.map.MapFont.CharacterSprite;
+import org.bukkit.map.MinecraftFont;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -93,6 +95,9 @@ public final class Text {
 
   /** Pattern to match our HEX color format. */
   public static final Pattern HEX_PATTERN = Pattern.compile("<(#[A-Fa-f0-9]{6})>");
+
+  /** The widest line that the client shows in an item tooltip without breaking it. */
+  private static final int TOOLTIP_WIDTH = 170;
 
   private static final Pattern LEGACY_CODE =
       Pattern.compile("(?i)§(?:x(?:§[0-9a-f]){6}|[0-9a-fr]|(?<style>[k-o]))");
@@ -402,6 +407,76 @@ public final class Text {
       }
     }
     return wrapped;
+  }
+
+  /**
+   * Wraps lore to the width of an item tooltip, which recent clients otherwise break on their own.
+   * Uses as few lines as fit, with similar lengths. Colorize lines first, since unprocessed color
+   * codes and tags count as text. Colors, styles and explicit line breaks behave as in {@link
+   * #wrapLegacy(List, int)}.
+   *
+   * @param lines Already colorized lines
+   * @return The wrapped lines
+   */
+  public static List<String> wrapTooltip(final List<String> lines) {
+    final List<String> wrapped = new ArrayList<>();
+    for (final String line : wrapLegacy(lines, Integer.MAX_VALUE)) {
+      wrapped.addAll(wrapTooltipLine(line));
+    }
+    return wrapped;
+  }
+
+  private static List<String> wrapTooltipLine(final String line) {
+    List<String> best = Collections.singletonList(line);
+    if (pixelWidth(line) <= TOOLTIP_WIDTH) {
+      return best;
+    }
+    boolean fits = false;
+    // No character is narrower than two pixels.
+    for (int width = TOOLTIP_WIDTH / 2; width > 0; width--) {
+      final List<String> next = wrapLegacy(Collections.singletonList(line), width);
+      if (fits && next.size() > best.size()) {
+        break;
+      }
+      best = next;
+      fits = fits || next.stream().allMatch(part -> pixelWidth(part) <= TOOLTIP_WIDTH);
+    }
+    return best;
+  }
+
+  /**
+   * Measures text in the default Minecraft font, ignoring {@code §} formatting codes. Characters
+   * that Bukkit cannot measure count as wide.
+   */
+  static int pixelWidth(final String line) {
+    int width = 0;
+    boolean bold = false;
+    for (int index = 0; index < line.length(); index++) {
+      final char letter = line.charAt(index);
+      if (letter == '§' && index + 1 < line.length()) {
+        final char code = Character.toLowerCase(line.charAt(++index));
+        if (code == 'l') {
+          bold = true;
+        } else if ("kmno".indexOf(code) == -1) {
+          bold = false;
+        }
+        continue;
+      }
+      width += glyphWidth(letter) + (bold ? 2 : 1);
+    }
+    return width;
+  }
+
+  private static int glyphWidth(final char letter) {
+    // Bukkit's font doesn't match the client's for these common separators.
+    if (letter == '·') {
+      return 1;
+    }
+    if (letter == '›') {
+      return 3;
+    }
+    final CharacterSprite sprite = MinecraftFont.Font.getChar(letter);
+    return sprite == null ? 8 : sprite.getWidth();
   }
 
   private static void wrapLine(final String line, final int width, final List<String> wrapped) {

@@ -71,6 +71,32 @@ class TextTest {
   }
 
   @Test
+  void wrapTooltip_balancesLinesAndKeepsOnesThatFit() {
+    final String narrow = "i".repeat(80);
+    assertThat(
+            Text.wrapTooltip(
+                List.of(narrow, "", "§7Manage it in GrantX with the same access and expiry.")))
+        .containsExactly(narrow, "", "§7Manage it in GrantX with", "§7the same access and expiry.");
+  }
+
+  @Test
+  void wrapTooltip_neverExceedsTheClientWidth() {
+    for (final String line :
+        List.of("W".repeat(200), "§l" + "Wide words ".repeat(18), "漢字".repeat(60))) {
+      assertThat(Text.wrapTooltip(List.of(line)))
+          .hasSizeGreaterThan(1)
+          .allSatisfy(part -> assertThat(Text.pixelWidth(part)).isLessThanOrEqualTo(170));
+    }
+  }
+
+  @Test
+  void pixelWidth_countsBoldButNotFormatting() {
+    assertThat(Text.pixelWidth("§x§3§b§8§2§f§6il")).isEqualTo(5);
+    assertThat(Text.pixelWidth("§lil§r il")).isEqualTo(16);
+    assertThat(Text.pixelWidth("· ›")).isEqualTo(10);
+  }
+
+  @Test
   void sendTitle_colorizesTextAndUsesDefaultOrExplicitTimings() {
     final Player player = mock(Player.class);
 

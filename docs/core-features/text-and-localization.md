@@ -190,6 +190,7 @@ Call `Text.miniMessage()` to access the underlying `MiniMessage` instance direct
 | `titleCase(String, String)` | `String` | `"hello_world", "_"` -> `"Hello World"` |
 | `splitLines(String)` | `List<String>` | Splits on `\n` |
 | `wrapLegacy(List<String>, int)` | `List<String>` | Wraps at the given number of visible Unicode code points, preferring spaces and preserving styles and blank lines. |
+| `wrapTooltip(List<String>)` | `List<String>` | Wraps colorized lore to the width of an item tooltip with balanced lines. Use it so that the client does not break lines again. |
 | `line(CommandSender)` | `String` | `CHAT_LINE` for players, `CONSOLE_LINE` for console |
 | `getPrefix()` | `String` | Current plugin prefix |
 | `getLocale(CommandSender)` | `Locale` | Player's client locale, or default locale for console/null |
